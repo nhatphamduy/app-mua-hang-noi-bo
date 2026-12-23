@@ -7,7 +7,10 @@ export const noteParts = (note) => String(note || '').split(/\.\s+|\n/).map((x) 
 const has = (l, words) => noteParts(l.note).some((x) => x.toLowerCase() === words.toLowerCase());
 export const withoutOrdered = (note) => noteParts(note).filter((x) => x.toLowerCase() !== ORDERED.toLowerCase());
 
-export const statusOf = (l) => (l.issued >= total(l) && l.issued > 0 ? 'done' : l.issued > 0 ? 'part' : has(l, 'tồn kho') ? 'stock' : has(l, ORDERED) ? 'ordered' : 'todo');
+/** Dòng lấy từ kho, không phải mua. */
+export const fromStock = (l) => has(l, 'tồn kho');
+
+export const statusOf = (l) => (l.issued >= total(l) && l.issued > 0 ? 'done' : l.issued > 0 ? 'part' : fromStock(l) ? 'stock' : has(l, ORDERED) ? 'ordered' : 'todo');
 
 /** Phiếu: need là số món phải mua (không tính món lấy kho), done là số món đã về đủ. */
 export function requestStatus(lines) {

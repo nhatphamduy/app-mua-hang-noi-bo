@@ -10,8 +10,9 @@ export const loose = (s) => codeKey(s).replace(/[^A-Z0-9]/g, '').replaceAll('O',
 const plain = (s) => fold(s).replace(/\s+/g, ' ').trim();
 
 /** Hai mã giống nhau phần lớn từ đầu. Chỉ dùng để gợi ý, người dùng phải xác nhận. */
-export function nearCode(x, y) {
-  const [a, b] = [loose(x), loose(y)];
+export const nearCode = (x, y) => nearLoose(loose(x), loose(y));
+/** Như nearCode, nhận mã đã qua loose() để khỏi tính lại khi so nhiều mã. */
+export function nearLoose(a, b) {
   if (a.length < 6) return false;
   let n = 0;
   while (n < a.length && a[n] === b[n]) n += 1;
@@ -64,11 +65,23 @@ export function guessColumns(headings) {
   return map;
 }
 
-const toNumber = (v) => {
-  if (typeof v === 'number') return v;
-  const s = /^\d[\d.,]*/.exec(String(v ?? '').trim())?.[0] || '';
-  return Number(/^\d{1,3}([.,]\d{3})+$/.test(s) ? s.replace(/[.,]/g, '') : s.replace(',', '.')) || 0;
-};
+/**
+ * Đọc số viết kiểu Việt lẫn kiểu Mỹ: "1.234,5" và "1,234.5" đều là 1234,5. Trả về null nếu không phải số.
+ * Chỉ có một dấu và đúng ba chữ số phía sau ("1.500") thì là dấu ngăn nghìn; "0,125" vẫn là số lẻ.
+ */
+export function parseNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const [, sign, s] = /^(-?)(\d[\d.,]*?)[.,]?$/.exec(String(v ?? '').trim()) || [];
+  if (!s) return null;
+  const last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  const mixed = s.includes('.') && s.includes(',');
+  const thousands = mixed ? /^\d{1,3}([.,]\d{3})*$/.test(s.slice(0, last)) : /^[1-9]\d{0,2}([.,]\d{3})+$/.test(s);
+  const plainText = mixed && thousands ? `${s.slice(0, last).replace(/[.,]/g, '')}.${s.slice(last + 1)}` : thousands ? s.replace(/[.,]/g, '') : s.replace(',', '.');
+  const n = Number(plainText);
+  return Number.isFinite(n) ? (sign ? -n : n) : null;
+}
+/** Ô số lượng có thể kèm chữ, như "5 cái": lấy số đứng đầu. */
+const toNumber = (v) => (typeof v === 'number' ? v : parseNumber(/^\d[\d.,]*/.exec(String(v ?? '').trim())?.[0]) || 0);
 const toDate = (v) => {
   const s = String(v ?? '').trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
@@ -164,6 +177,9 @@ export function mergeLine(a, b) {
   else { a.qty = Math.round((total(a) + added) * 1e6) / 1e6; a.sets = 1; }
   a.issued = n(a.issued, 0) + n(b.issued, 0);
   a.marked = Boolean(a.marked || b.marked);
+  // Ô nào dòng giữ lại còn trống thì lấy của dòng bị gộp.
+  for (const k of ['spec', 'brand', 'unit', 'emcCode', 'image', 'link', 'actualDate']) if (!a[k] && b[k]) a[k] = b[k];
+  if (!a.variantId && b.variantId) Object.assign(a, { variantId: b.variantId, deviceId: b.deviceId });
   const day = (v) => v.split('-').reverse().join('/');
   const own = [['deliveryDate', 'giao', day], ['contract', 'hợp đồng', String], ['type', 'kiểu', String], ['reason', 'lý do', String]]
     .filter(([k]) => b[k] && b[k] !== a[k]).map(([k, label, show]) => `${label} ${show(b[k])}`);
@@ -171,6 +187,9 @@ export function mergeLine(a, b) {
   for (const x of [b.note, own.length && `${added} ${b.unit || 'món'}: ${own.join(', ')}`]) if (x && !notes.includes(x)) notes.push(x);
   a.note = notes.filter(Boolean).join('\n');
 }
+
+/** Sửa mã (hoặc tên, quy cách của món không có mã) xong, dòng này còn là món đang nối trong danh mục không. */
+export const stillLinked = (line, name, v) => (line.code || v.code ? codeKey(line.code) === codeKey(v.code) : isDuplicate(line, { ...v, name }));
 
 /** Dòng cũ và món này có phải cùng một món: cùng mục trong danh mục, hoặc cùng mã và không lệch hãng. */
 export function sameItem(a, b) {

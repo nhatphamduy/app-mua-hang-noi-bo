@@ -1,5 +1,5 @@
 import { h, icon, iconBtn, api, toast, openDialog } from './util.js';
-import { matchLine } from './match.js';
+import { matchLine, nameOf } from './match.js';
 import { catalog } from './catalog.js';
 import { reviewList } from './import.js';
 
@@ -45,7 +45,7 @@ export async function aiDialog(onDone) {
     const rows = items.map((x) => {
       const device = catalog.devices.find((d) => d.variants.some((v) => v.id === x.variantId));
       const v = device?.variants.find((y) => y.id === x.variantId);
-      const line = { name: device?.name || x.name, brand: v ? v.brand : x.brand, code: v ? v.code : x.code, spec: v ? v.spec : x.spec, unit: device?.unit || x.unit, qty: x.qty, sets: 1 };
+      const line = { name: device ? nameOf(device, v) : x.name, brand: v ? v.brand : x.brand, code: v ? v.code : x.code, spec: v ? v.spec : x.spec, unit: device?.unit || x.unit, qty: x.qty, sets: 1 };
       if (v) return { line, why: x.why, state: 'ok', label: 'AI chọn', options: [], pick: { d: device, v } };
       const m = matchLine(line, catalog.devices);
       // Kể cả khi trùng mã, món AI tự viết ra vẫn để người dùng xác nhận.
