@@ -1,7 +1,10 @@
 import http from 'node:http';
 import path from 'node:path';
-import { createReadStream, existsSync, statSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { isIP } from 'node:net';
+import { hostname } from 'node:os';
+import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { buildWorkbook, fileName } from './lib/excel.js';
@@ -21,6 +24,18 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
 };
 const MAX_BODY = 8 * 1024 * 1024;
+const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
+
+/**
+ * Chỉ nhận yêu cầu gọi app bằng địa chỉ IP hoặc tên máy trong mạng. Trang web lạ có thể trỏ tên miền của họ về
+ * máy này để đọc phiếu, khi đó Host là tên miền đó. Tên miền nội bộ của công ty thì khai báo ở ALLOWED_HOSTS.
+ */
+function trustedHost(value, allowed) {
+  const name = String(value || '').toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+  return Boolean(isIP(name)) || !name.includes('.') || name.endsWith('.local') || name === hostname().toLowerCase() || allowed.includes(name);
+}
+
+const SIGNATURES = { 'image/png': '89504e47', 'image/jpeg': 'ffd8ff' };
 
 async function readBody(req) {
   const chunks = [];
@@ -36,29 +51,35 @@ async function readBody(req) {
 async function readJson(req) {
   // Bắt buộc application/json để trang web lạ không gửi lệnh thay người dùng được.
   if (!(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Cần gửi dữ liệu dạng JSON.');
+  let data;
   try {
-    return JSON.parse((await readBody(req)).toString('utf8'));
+    data = JSON.parse((await readBody(req)).toString('utf8'));
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    throw new HttpError(400, 'Dữ liệu gửi lên không đọc được.');
   }
+  if (!data || typeof data !== 'object') throw new HttpError(400, 'Dữ liệu gửi lên không đọc được.');
+  return data;
 }
 
 function sendJson(res, status, data) {
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  if (res.headersSent) { res.destroy(); return; }
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SAFE_HEADERS });
   res.end(JSON.stringify(data));
 }
 
-function sendFile(res, file) {
-  if (!existsSync(file) || !statSync(file).isFile()) throw new HttpError(404, 'Không tìm thấy.');
-  res.writeHead(200, {
-    'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-    'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
-  });
-  createReadStream(file).pipe(res);
+function sendFile(req, res, file) {
+  const info = statSync(file, { throwIfNoEntry: false });
+  if (!info?.isFile()) throw new HttpError(404, 'Không tìm thấy.');
+  // Trình duyệt hỏi lại mỗi lần nhưng chỉ tải lại file đã đổi. Ảnh tải lên có tên theo nội dung nên không bao giờ đổi.
+  const etag = `W/"${info.size.toString(36)}-${Math.round(info.mtimeMs).toString(36)}"`;
+  const headers = { ETag: etag, 'Cache-Control': /^[0-9a-f-]{32,36}_/.test(path.basename(file)) ? 'private, max-age=31536000, immutable' : 'no-cache', ...SAFE_HEADERS };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); return; }
+  res.writeHead(200, { ...headers, 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Content-Length': info.size });
+  // Người xem đóng trang giữa chừng hoặc đọc file lỗi thì chỉ bỏ lượt tải này, app vẫn chạy.
+  pipeline(createReadStream(file), res, (e) => { if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(e); });
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl } = {}) {
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [] } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed') });
   const stockLink = () => store.getMeta('stockLink') ?? DEFAULT_STOCK_LINK;
   const stock = createStock({ getLink: stockLink, onItems: store.addStockItems, fetchImpl });
@@ -112,20 +133,26 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl } = {})
       const type = req.headers['content-type'];
       const [, w, h] = /^(\d{1,5})x(\d{1,5})$/.exec(req.headers['x-image-size'] || '') || [];
       if (!['image/png', 'image/jpeg'].includes(type) || !Number(w) || !Number(h)) throw new HttpError(415, 'Chỉ nhận ảnh PNG hoặc JPG.');
-      const name = `${randomUUID()}_${w}x${h}.${type === 'image/png' ? 'png' : 'jpg'}`;
-      writeFileSync(path.join(store.imageDir, name), await readBody(req));
+      const body = await readBody(req);
+      if (!body.toString('hex', 0, 4).startsWith(SIGNATURES[type])) throw new HttpError(415, 'File này không phải ảnh PNG hoặc JPG.');
+      // Tên theo nội dung: cùng một ảnh gửi lên nhiều lần chỉ lưu một file.
+      const name = `${createHash('sha256').update(body).digest('hex').slice(0, 32)}_${w}x${h}.${type === 'image/png' ? 'png' : 'jpg'}`;
+      const file = path.join(store.imageDir, name);
+      if (!existsSync(file)) { writeFileSync(`${file}.tmp`, body); renameSync(`${file}.tmp`, file); }
       return { image: name };
     }],
   ];
 
   const server = http.createServer(async (req, res) => {
     try {
-      const { pathname } = new URL(req.url, 'http://x');
+      if (!trustedHost(req.headers.host, allowedHosts)) throw new HttpError(403, 'Tên miền này chưa được phép mở app. Xem mục "Cho máy khác dùng chung" trong README.');
+      const pathname = URL.parse(req.url, 'http://x')?.pathname;
+      if (!pathname) throw new HttpError(400, 'Địa chỉ không hợp lệ.');
       if (req.method === 'POST' && pathname === '/api/web-image') {
         const { link } = await readJson(req);
         try {
           const image = await webImage(String(link || ''), { fetchImpl });
-          res.writeHead(200, { 'Content-Type': image.type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+          res.writeHead(200, { 'Content-Type': image.type, 'Cache-Control': 'no-store', ...SAFE_HEADERS });
           res.end(image.body);
         } catch (e) {
           if (!(e instanceof ImageError)) throw e;
@@ -141,7 +168,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl } = {})
         res.writeHead(200, {
           'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           'Content-Disposition': `attachment; filename="DNMH.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName(request.header))}`,
-          'Cache-Control': 'no-store',
+          'Cache-Control': 'no-store', ...SAFE_HEADERS,
         });
         res.end(buffer);
         return;
@@ -157,12 +184,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl } = {})
       if (pathname.startsWith('/images/')) {
         const name = pathname.slice(8);
         if (!IMAGE_NAME.test(name)) throw new HttpError(404, 'Không tìm thấy ảnh.');
-        sendFile(res, path.join(store.imageDir, name));
+        sendFile(req, res, path.join(store.imageDir, name));
         return;
       }
-      const file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : decodeURIComponent(pathname)));
+      let name;
+      try { name = decodeURIComponent(pathname); } catch { throw new HttpError(404, 'Không tìm thấy.'); }
+      const file = path.normalize(path.join(PUBLIC, name === '/' ? 'index.html' : name));
       if (!file.startsWith(PUBLIC + path.sep)) throw new HttpError(404, 'Không tìm thấy.');
-      sendFile(res, file);
+      sendFile(req, res, file);
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(e);
       sendJson(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'App gặp lỗi. Xem chi tiết ở cửa sổ đang chạy app.' });
@@ -175,7 +204,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl } = {})
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 3210;
   const host = process.env.HOST || '127.0.0.1';
-  const server = createApp({ dataDir: process.env.DATA_DIR || undefined });
+  const server = createApp({
+    dataDir: process.env.DATA_DIR || undefined,
+    allowedHosts: (process.env.ALLOWED_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean),
+  });
+  // Đóng cửa sổ thì ghi nốt và đóng file dữ liệu tử tế trước khi thoát.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { server.close(() => process.exit(0)); server.closeAllConnections(); });
   server.on('error', (e) => {
     console.error(e.code === 'EADDRINUSE' ? `Cổng ${port} đang được dùng. Có thể app đã mở sẵn: http://localhost:${port}` : e);
     process.exit(1);

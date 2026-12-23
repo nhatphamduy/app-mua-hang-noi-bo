@@ -19,6 +19,7 @@ export function importDialog(start, onDone) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       review(data);
+      if (data.cut) toast('File dài quá 2000 dòng, app chỉ đọc 2000 dòng đầu.', { bad: true });
     } catch (e) { toast(e.message, { bad: true }); }
     drop.classList.remove('busy');
   };

@@ -12,6 +12,7 @@ export async function openOwnFile(file, requests) {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   if (!data.own) return null;
+  if (data.cut) toast('File dài quá 2000 dòng, app chỉ đọc 2000 dòng đầu.', { bad: true });
 
   const known = data.uid && requests.find((r) => r.uid === data.uid);
   if (known && !await confirmBox('Phiếu này đã có trong app', `${known.header.project || 'Chưa đặt tên'}. Lấy nội dung trong file thay cho bản đang có?`, 'Lấy theo file', { cancel: 'Giữ bản trong app', danger: false })) return known.id;
