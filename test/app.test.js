@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -488,4 +488,52 @@ test('hai dòng chung ảnh thì file Excel chỉ chứa ảnh một lần', asy
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
   assert.deepEqual([wb.model.media.length, wb.getWorksheet('Đề nghị mua hàng').getImages().length], [2, 3]);
+});
+
+test('thùng rác: phiếu xóa được lấy lại nguyên vẹn, xóa hẳn thì mất', async () => {
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'Rác' }, lines: [{ name: 'Van', qty: 3 }] });
+  await api('DELETE', `/api/requests/${r.id}`);
+  assert.equal((await api('GET', `/api/requests/${r.id}`)).status, 404);
+  assert.equal((await api('PUT', `/api/requests/${r.id}`, r)).status, 404);
+  assert.equal((await api('GET', '/api/history')).data.some((x) => x.requestId === r.id), false);
+  assert.deepEqual((await api('GET', '/api/trash')).data.find((x) => x.id === r.id).items, ['Van']);
+  assert.equal((await api('POST', `/api/trash/${r.id}/restore`, {})).data.lines[0].qty, 3);
+  assert.equal((await api('DELETE', `/api/trash/${r.id}`)).status, 404);
+  await api('DELETE', `/api/requests/${r.id}`);
+  assert.equal((await api('DELETE', `/api/trash/${r.id}`)).data.some((x) => x.id === r.id), false);
+});
+
+test('sao lưu: mỗi ngày một bản, không chứa khóa AI, khôi phục được và quay lại được', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dnmh-sl-'));
+  const backupDir = path.join(mkdtempSync(path.join(tmpdir(), 'dnmh-o-khac-')), 'sao-luu');
+  const store = openStore({ dataDir: dir, seedDir: path.join(import.meta.dirname, '..', 'seed'), backupDir });
+  const { backup } = store;
+  store.setMeta('aiKey', 'KHOA-BI-MAT-123');
+  const a = store.createRequest({ header: { project: 'Trước' }, lines: [{ name: 'A', qty: 1 }] });
+  assert.equal(backup.daily(), true);
+  assert.equal(backup.daily(), false);
+  const [first] = backup.list().items;
+  assert.equal(backup.list().outside, true);
+  assert.ok(existsSync(path.join(backupDir, 'images', 'seed-con-lan_564x220.png')));
+  assert.equal(readFileSync(path.join(backupDir, first.name)).includes('KHOA-BI-MAT-123'), false);
+  store.updateRequest(a.id, { ...a, header: { project: 'Sau' } });
+  const b = store.createRequest({ header: { project: 'Mới' }, lines: [] });
+  const count = store.catalog().length;
+  store.deleteDevice(store.catalog()[0].id);
+  backup.restore(first.name);
+  assert.deepEqual(store.listRequests().map((r) => [r.id, r.header.project]), [[a.id, 'Trước']]);
+  assert.equal(store.catalog().length, count);
+  assert.equal(store.getMeta('aiKey'), 'KHOA-BI-MAT-123');
+  assert.ok(store.createRequest({ header: {}, lines: [] }).id > b.id);
+  assert.throws(() => store.updateRequest(a.id, { ...a, version: 2 }), { status: 409 });
+  backup.restore(backup.list().items.find((x) => x.safety).name);
+  assert.deepEqual(store.listRequests().map((r) => r.header.project).sort(), ['Mới', 'Sau']);
+  assert.throws(() => backup.restore('../app.db'), { status: 404 });
+  store.close();
+});
+
+test('trang web khác không gửi lệnh thay người dùng được', async () => {
+  const post = (origin) => fetch(`${base}/api/variants/1/split`, { method: 'POST', headers: { Origin: origin } });
+  assert.equal((await post('https://trang-la.example')).status, 403);
+  assert.notEqual((await post(base)).status, 403);
 });

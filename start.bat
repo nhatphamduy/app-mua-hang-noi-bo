@@ -24,6 +24,8 @@ if not exist "node_modules\exceljs" (
     exit /b 1
   )
 )
+rem Noi luu ban sao luu. Bo chu "rem " o dong duoi va sua duong dan de luu sang o khac.
+rem set "BACKUP_DIR=D:\Sao luu mua hang"
 start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:3210"
 node --disable-warning=ExperimentalWarning server.js
 pause

@@ -479,3 +479,14 @@ dialog .dlg-body form{max-height:none}
   .vblock{grid-template-columns:minmax(0,1fr) 32px}.vblock .grid{grid-column:1/-1;grid-row:2}.grid .wide{grid-column:1/-1}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Cài đặt */
+.settings{max-width:900px}
+.set{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.set-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:10px}
+.set-head>div{flex:1;min-width:0}
+.set-head p{color:var(--ink2)}
+.set-list .warn-text{color:#8a4b00;padding:8px 0}
+.set-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.set-row small{display:block}
+.set-row .btn{height:32px;padding:0 12px;font-size:13px}

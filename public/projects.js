@@ -94,9 +94,10 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     toast(`Đã chuyển sang ${same?.name || to}`);
   });
   const remove = guard(async (r) => {
-    if (!await confirmBox('Xóa hẳn phiếu này?', `Phiếu #${r.id}, ${r.lineCount} món.`, 'Xóa')) return;
+    if (!await confirmBox('Xóa phiếu này?', `Phiếu #${r.id}, ${r.lineCount} món. Phiếu vào thùng rác trong mục Cài đặt.`, 'Xóa')) return;
     await api('DELETE', `/api/requests/${r.id}`);
     await reload();
+    toast(`Đã xóa phiếu #${r.id}`, { action: 'Hoàn tác', onAction: guard(async () => { await api('POST', `/api/trash/${r.id}/restore`, {}); await reload(); }) });
   });
   const rename = () => askProject('Đổi tên dự án', 'Lưu', project.name, async (to) => {
     await api('PUT', '/api/projects', { name: project.name, newName: to });

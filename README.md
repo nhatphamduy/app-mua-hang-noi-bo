@@ -41,7 +41,15 @@ Món đã có trong phiếu khác trong 30 ngày thì hiện nhãn "Đã đề n
 
 Phiếu tự lưu sau mỗi thay đổi. Mất kết nối với app thì app tự thử lại và giữ bạn ở phiếu cho tới khi lưu xong. Phiếu hoặc thiết bị vừa được sửa ở nơi khác thì app báo, không ghi đè. Số phiếu đã xóa không được dùng lại.
 
-Toàn bộ dữ liệu nằm trong thư mục `data/`: `app.db` là danh mục và phiếu, `images/` là ảnh. Muốn sao lưu thì tắt app rồi chép cả thư mục này. Xóa `data/` sẽ đưa app về danh mục ban đầu trong `seed/`.
+Toàn bộ dữ liệu nằm trong thư mục `data/`: `app.db` là danh mục và phiếu, `images/` là ảnh. `backups/` là bản sao lưu. Xóa `data/` sẽ đưa app về danh mục ban đầu trong `seed/`.
+
+## Sao lưu và thùng rác
+
+Khi đang chạy, app tự sao lưu mỗi ngày một bản vào `data/backups/` và giữ 30 bản mới nhất. Trong ngày, bản hôm nay được ghi lại mỗi giờ nếu dữ liệu có đổi. Mục Cài đặt cho sao lưu ngay và khôi phục; trước khi khôi phục, app chép lại dữ liệu hiện tại.
+
+Nên để bản sao lưu ở ổ khác: đặt biến môi trường `BACKUP_DIR`, hoặc sửa dòng `BACKUP_DIR` trong `start.bat`. Khi đó ảnh cũng được chép theo. Bản sao lưu không chứa khóa AI.
+
+Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục được cho tới khi xóa hẳn.
 
 ## Tồn kho từ Google Sheet
 

@@ -5,6 +5,7 @@ import { loadHistory } from './history.js';
 import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
 import { projectsView, projectView, projectLink } from './projects.js';
+import { settingsView } from './settings.js';
 import { openOwnFile, pickExcel } from './open-file.js';
 
 const view = document.getElementById('view');
@@ -55,6 +56,7 @@ async function openFile(project = '') {
   else await newRequest('/import', file, project);
 }
 
+const PAGES = new Set(['catalog', 'settings']);
 let routing = 0;
 let here = location.hash;
 /** Trả về false nếu phải ở lại vì phiếu đang mở chưa lưu được. */
@@ -76,12 +78,14 @@ async function route() {
   here = location.hash;
   topActions.replaceChildren();
   const [, page, id, action] = location.hash.split('/');
-  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'catalog' ? 'catalog' : 'requests'));
+  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (PAGES.has(page) ? page : 'requests'));
   try {
     if (page === 'catalog') {
       await loadStock();
       await Promise.all([loadCatalog(), loadHistory(config.recentDays)]);
       if (turn === routing) catalogView(view);
+    } else if (page === 'settings') {
+      await settingsView(view);
     } else if (page === 'request' && Number(id)) {
       const [request] = await Promise.all([api('GET', `/api/requests/${id}`), rememberPeople(), loadStock().then(loadCatalog), loadHistory(config.recentDays)]);
       if (turn !== routing) return;

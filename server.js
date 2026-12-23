@@ -24,6 +24,7 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
 };
 const MAX_BODY = 8 * 1024 * 1024;
+const BACKUP_EVERY_MS = 60 * 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
 /**
@@ -79,8 +80,8 @@ function sendFile(req, res, file) {
   pipeline(createReadStream(file), res, (e) => { if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(e); });
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [] } = {}) {
-  const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed') });
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir } = {}) {
+  const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
   const stockLink = () => store.getMeta('stockLink') ?? DEFAULT_STOCK_LINK;
   const stock = createStock({ getLink: stockLink, onItems: store.addStockItems, fetchImpl });
 
@@ -112,6 +113,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => store.getRequest(Number(id))],
     ['PUT', /^\/api\/requests\/(\d+)$/, async (req, id) => store.updateRequest(Number(id), await readJson(req))],
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
+    ['GET', /^\/api\/trash$/, () => store.trash()],
+    ['POST', /^\/api\/trash\/(\d+)\/restore$/, (req, id) => store.restoreRequest(Number(id))],
+    ['DELETE', /^\/api\/trash\/(\d+)$/, (req, id) => { store.purgeRequest(Number(id)); return store.trash(); }],
+    ['GET', /^\/api\/backups$/, () => store.backup.list()],
+    ['POST', /^\/api\/backups$/, async (req) => { await readJson(req); store.backup.daily(); return store.backup.list(); }],
+    ['POST', /^\/api\/backups\/restore$/, async (req) => { store.backup.restore((await readJson(req)).name); return store.backup.list(); }],
     // Khóa AI chỉ nằm trên máy này, không bao giờ trả về trình duyệt.
     ['GET', /^\/api\/ai$/, () => ({ ready: Boolean(store.getMeta('aiKey')) })],
     ['PUT', /^\/api\/ai$/, async (req) => {
@@ -146,6 +153,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   const server = http.createServer(async (req, res) => {
     try {
       if (!trustedHost(req.headers.host, allowedHosts)) throw new HttpError(403, 'Tên miền này chưa được phép mở app. Xem mục "Cho máy khác dùng chung" trong README.');
+      // Trang web khác không được gửi lệnh thay người dùng, kể cả lệnh không kèm dữ liệu.
+      const { origin } = req.headers;
+      if (req.method !== 'GET' && origin && URL.parse(origin)?.host !== req.headers.host) throw new HttpError(403, 'Yêu cầu này đến từ trang khác.');
       const pathname = URL.parse(req.url, 'http://x')?.pathname;
       if (!pathname) throw new HttpError(400, 'Địa chỉ không hợp lệ.');
       if (req.method === 'POST' && pathname === '/api/web-image') {
@@ -198,6 +208,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     }
   });
   server.on('close', () => store.close());
+  server.backup = store.backup;
   return server;
 }
 
@@ -206,6 +217,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const host = process.env.HOST || '127.0.0.1';
   const server = createApp({
     dataDir: process.env.DATA_DIR || undefined,
+    backupDir: process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : undefined,
     allowedHosts: (process.env.ALLOWED_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean),
   });
   // Đóng cửa sổ thì ghi nốt và đóng file dữ liệu tử tế trước khi thoát.
@@ -214,5 +226,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(e.code === 'EADDRINUSE' ? `Cổng ${port} đang được dùng. Có thể app đã mở sẵn: http://localhost:${port}` : e);
     process.exit(1);
   });
-  server.listen(port, host, () => console.log(`App đang chạy tại http://localhost:${port}  (đóng cửa sổ này để tắt app)`));
+  server.listen(port, host, () => {
+    console.log(`App đang chạy tại http://localhost:${port}  (đóng cửa sổ này để tắt app)`);
+    server.backup.daily();
+    setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();
+  });
 }
