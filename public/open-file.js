@@ -1,5 +1,5 @@
 import { api, toast, chooseFile, confirmBox, storeImage, today } from './util.js';
-import { toLines, matchLine, liftCommon } from './match.js';
+import { toLines, matchLine, liftCommon, isDuplicate } from './match.js';
 import { catalog, loadCatalog } from './catalog.js';
 
 /**
@@ -31,7 +31,9 @@ export async function openOwnFile(file, requests) {
   const header = { date: today(), ...data.header, deliveryDate: '', type: '', contract: '' };
   liftCommon(lines, header);
   if (known) {
-    const { version } = await api('GET', `/api/requests/${known.id}`);
+    const { version, lines: old } = await api('GET', `/api/requests/${known.id}`);
+    // File theo form chung không có cột giá: giữ giá và nhà cung cấp đang có trong app.
+    if (!('price' in data.map)) for (const l of lines) Object.assign(l, (({ price = 0, supplier = '' } = {}) => ({ price, supplier }))(old.find((x) => isDuplicate(x, l))));
     await api('PUT', `/api/requests/${known.id}`, { version, header, lines });
     toast('Đã cập nhật theo file');
     return known.id;

@@ -7,11 +7,12 @@ import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
-import { buildWorkbook, fileName } from './lib/excel.js';
+import { buildBuyList, buildWorkbook, fileName } from './lib/excel.js';
 import { suggestList } from './lib/ai.js';
 import { readTable } from './lib/import.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
+import { groupItems } from './public/group-items.js';
 import { createStock, csvUrl } from './lib/stock.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,17 @@ function sendFile(req, res, file) {
   pipeline(createReadStream(file), res, (e) => { if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.error(e); });
 }
 
+async function sendExcel(res, wb, name) {
+  const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': `attachment; filename="DNMH.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'Cache-Control': 'no-store', ...SAFE_HEADERS,
+  });
+  res.end(buffer);
+}
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
   const stockLink = () => store.getMeta('stockLink') ?? DEFAULT_STOCK_LINK;
@@ -113,6 +125,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => store.getRequest(Number(id))],
     ['PUT', /^\/api\/requests\/(\d+)$/, async (req, id) => store.updateRequest(Number(id), await readJson(req))],
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
+    ['GET', /^\/api\/to-buy$/, () => store.toBuy()],
+    ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return store.toBuy(); }],
     ['GET', /^\/api\/trash$/, () => store.trash()],
     ['POST', /^\/api\/trash\/(\d+)\/restore$/, (req, id) => store.restoreRequest(Number(id))],
     ['DELETE', /^\/api\/trash\/(\d+)$/, (req, id) => { store.purgeRequest(Number(id)); return store.trash(); }],
@@ -170,17 +184,18 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         }
         return;
       }
+      if (req.method === 'GET' && pathname === '/api/to-buy/excel') {
+        const query = URL.parse(req.url, 'http://x').searchParams;
+        const status = query.get('status');
+        const lines = store.toBuy().filter((l) => !status || l.status === status);
+        await sendExcel(res, await buildBuyList(groupItems(lines, query.get('by') === 'supplier' ? 'supplier' : 'brand')), `Danh sách cần mua ${localDay()}.xlsx`);
+        return;
+      }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
       if (req.method === 'GET' && excel) {
         const request = store.getRequest(Number(excel[1]));
-        const wb = await buildWorkbook(request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png') });
-        const buffer = Buffer.from(await wb.xlsx.writeBuffer());
-        res.writeHead(200, {
-          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'Content-Disposition': `attachment; filename="DNMH.xlsx"; filename*=UTF-8''${encodeURIComponent(fileName(request.header))}`,
-          'Cache-Control': 'no-store', ...SAFE_HEADERS,
-        });
-        res.end(buffer);
+        const wb = await buildWorkbook(request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice: URL.parse(req.url, 'http://x').searchParams.has('price') });
+        await sendExcel(res, wb, fileName(request.header));
         return;
       }
       for (const [method, pattern, handler] of routes) {

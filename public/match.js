@@ -24,8 +24,11 @@ export const FIELDS = [
   ['qty', 'Số lượng'], ['sets', 'Số bộ'], ['total', 'Tổng'], ['emcCode', 'EMC code'], ['deliveryDate', 'Ngày giao'],
   ['issued', 'Thực tế xuất'], ['actualDate', 'Ngày giao thực tế'],
   ['type', 'Kiểu đề xuất'], ['reason', 'Lý do'], ['note', 'Ghi chú'], ['contract', 'Mã hợp đồng'],
+  ['price', 'Đơn giá'], ['supplier', 'Nhà cung cấp'],
 ];
 const HEADS = [
+  ['price', /^(don gia\b|gia( mua| ban)?$|unit price|price)/],
+  ['supplier', /^(nha cung cap|ncc|supplier|vendor)\b/],
   ['total', /^tong( so luong|$| yeu cau)|^total/],
   ['sets', /^so bo\b|^sets?$/],
   ['qty', /^(so luong|sl|s\.l|qty|q'ty|quantity)\b/],
@@ -94,7 +97,7 @@ export function toLines(rows, map) {
   return rows.flatMap((r, row) => {
     const get = (k) => (k in map ? r[map[k]] ?? '' : '');
     const str = (k) => String(get(k)).replace(/\s*\n\s*/g, '\n').trim();
-    const line = Object.fromEntries(['code', 'brand', 'spec', 'unit', 'emcCode', 'type', 'reason', 'note', 'contract'].map((k) => [k, str(k)]));
+    const line = Object.fromEntries(['code', 'brand', 'spec', 'unit', 'emcCode', 'type', 'reason', 'note', 'contract', 'supplier'].map((k) => [k, str(k)]));
     line.name = str('name') || line.code;
     if (!line.name) return [];
     const sets = toNumber(get('sets')) || 1;
@@ -103,6 +106,7 @@ export function toLines(rows, map) {
     line.deliveryDate = toDate(get('deliveryDate'));
     line.actualDate = toDate(get('actualDate'));
     line.issued = toNumber(get('issued'));
+    line.price = toNumber(get('price'));
     return [{ line, row, skip: !line.qty && !line.code }];
   });
 }
@@ -175,14 +179,17 @@ export function mergeLine(a, b) {
   const added = total(b);
   if (n(a.sets, 1) === n(b.sets, 1)) a.qty = Math.round((n(a.qty, 0) + n(b.qty, 0)) * 1e6) / 1e6;
   else { a.qty = Math.round((total(a) + added) * 1e6) / 1e6; a.sets = 1; }
+  let priceNote = '';
   a.issued = n(a.issued, 0) + n(b.issued, 0);
   a.marked = Boolean(a.marked || b.marked);
   // Ô nào dòng giữ lại còn trống thì lấy của dòng bị gộp.
-  for (const k of ['spec', 'brand', 'unit', 'emcCode', 'image', 'link', 'actualDate']) if (!a[k] && b[k]) a[k] = b[k];
+  for (const k of ['spec', 'brand', 'unit', 'emcCode', 'image', 'link', 'actualDate', 'price', 'supplier']) if (!a[k] && b[k]) a[k] = b[k];
   if (!a.variantId && b.variantId) Object.assign(a, { variantId: b.variantId, deviceId: b.deviceId });
   const day = (v) => v.split('-').reverse().join('/');
-  const own = [['deliveryDate', 'giao', day], ['contract', 'hợp đồng', String], ['type', 'kiểu', String], ['reason', 'lý do', String]]
+  if (a.price > 0 && b.price > 0 && a.price !== b.price) priceNote = `đơn giá ${Number(b.price).toLocaleString('vi-VN')} đ`;
+  let own = [['deliveryDate', 'giao', day], ['contract', 'hợp đồng', String], ['type', 'kiểu', String], ['reason', 'lý do', String]]
     .filter(([k]) => b[k] && b[k] !== a[k]).map(([k, label, show]) => `${label} ${show(b[k])}`);
+  if (priceNote) own = [...own, priceNote];
   const notes = String(a.note || '').split('\n');
   for (const x of [b.note, own.length && `${added} ${b.unit || 'món'}: ${own.join(', ')}`]) if (x && !notes.includes(x)) notes.push(x);
   a.note = notes.filter(Boolean).join('\n');

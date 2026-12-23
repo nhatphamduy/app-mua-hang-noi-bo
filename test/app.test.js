@@ -11,7 +11,8 @@ import { openStore } from '../lib/db.js';
 import { csvUrl, readStock } from '../lib/stock.js';
 import { suggestGroups } from '../public/group.js';
 import { canonBrand } from '../public/brands.js';
-import { groupProjects, statusOf } from '../public/status.js';
+import { groupItems } from '../public/group-items.js';
+import { groupProjects, lateness, requestStatus, statusOf } from '../public/status.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
 import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
 
@@ -536,4 +537,61 @@ test('trang web khác không gửi lệnh thay người dùng được', async (
   const post = (origin) => fetch(`${base}/api/variants/1/split`, { method: 'POST', headers: { Origin: origin } });
   assert.equal((await post('https://trang-la.example')).status, 403);
   assert.notEqual((await post(base)).status, 403);
+});
+
+test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đánh dấu đặt một lần', async () => {
+  const make = async (project, lines, deliveryDate = '') => (await api('POST', '/api/requests', { header: { project, deliveryDate }, lines })).data;
+  const van = { name: 'Van gom', code: 'VG-1', brand: 'SMC', unit: 'Cái', qty: 2 };
+  const a = await make('Gom A', [van, { name: 'Đã về', qty: 1, issued: 1 }, { name: 'Có sẵn', qty: 1, note: 'Tồn kho' }], '2026-12-20');
+  const b = await make('Gom B', [{ name: 'Khác', qty: 1 }, { ...van, code: 'vg-1', brand: 'smc', sets: 3, issued: 1, spec: 'G1/4' }, { ...van, unit: 'Hộp' }], '2026-12-10');
+  const c = await make('Gom C', [van]);
+  await api('PUT', '/api/projects', { name: 'Gom C', closed: true });
+  const mine = (data) => data.filter((l) => [a.id, b.id, c.id].includes(l.requestId));
+  const { data } = await api('GET', '/api/to-buy');
+  assert.deepEqual(mine(data).map((l) => [l.requestId, l.index, l.left, l.status]).sort(), [[a.id, 0, 2, 'todo'], [b.id, 0, 1, 'todo'], [b.id, 1, 5, 'part'], [b.id, 2, 2, 'todo']].sort());
+  const smc = groupItems(mine(data)).find((g) => g.title.toUpperCase() === 'SMC');
+  assert.deepEqual(smc.items.map((x) => [x.unit, x.left, x.due, x.spec, x.lines.length]).sort(), [['Cái', 7, '2026-12-10', 'G1/4', 2], ['Hộp', 2, '2026-12-10', '', 1]]);
+  const pick = (l) => ({ requestId: l.requestId, index: l.index, name: l.name, code: l.code, spec: l.spec });
+  const todo = mine(data).filter((l) => l.code && l.status === 'todo').map(pick);
+  assert.equal((await api('POST', '/api/to-buy/order', { on: true, lines: [...todo, { ...todo[0], name: 'Tên cũ' }] })).status, 409);
+  assert.equal(mine((await api('GET', '/api/to-buy')).data).some((l) => l.status === 'ordered'), false);
+  const { data: after } = await api('POST', '/api/to-buy/order', { on: true, lines: todo });
+  assert.equal(mine(after).filter((l) => l.status === 'ordered').length, 2);
+  assert.equal((await api('PUT', `/api/requests/${a.id}`, a)).status, 409);
+  assert.equal((await api('POST', '/api/to-buy/order', { on: false, lines: todo })).status, 200);
+  assert.equal((await api('GET', `/api/requests/${a.id}`)).data.lines[0].note, '');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await (await fetch(`${base}/api/to-buy/excel?by=brand&status=part`)).arrayBuffer());
+  const ws = wb.getWorksheet('Cần mua');
+  assert.ok(ws.getColumn(2).values.includes('Van gom'));
+  assert.equal(JSON.stringify(ws.getSheetValues()).includes('Gom B'), false);
+  for (const r of [a, b, c]) await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('trễ hàng: chỉ tính món còn chờ, hạn riêng của món được ưu tiên', () => {
+  const { dues } = requestStatus([{ name: 'A', qty: 1 }, { name: 'B', qty: 1, deliveryDate: '2027-01-30' }, { name: 'C', qty: 1, issued: 1 }, { name: 'D', qty: 1, note: 'Tồn kho' }, { name: '', qty: 1 }], { deliveryDate: '2026-12-31' });
+  assert.deepEqual(dues, ['2026-12-31', '2027-01-30']);
+  assert.deepEqual(['2026-12-27', '2026-12-28', '2026-12-31', '2027-01-01', '2027-02-01'].map((d) => Object.values(lateness(dues, d))), [[0, 0], [0, 1], [0, 1], [1, 0], [2, 0]]);
+});
+
+test('đơn giá: tổng tiền, không tính hàng kho, xuất kèm giá rồi đọc lại đúng, form chung không đổi', async () => {
+  const lines = [{ name: 'Van', code: 'GIA-1', unit: 'Cái', qty: 2, sets: 3, price: 1500000, supplier: 'NCC A' }, { name: 'Kho', qty: 5, price: 100, note: 'Tồn kho' }, { name: 'Chưa giá', qty: 1 }];
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'Giá' }, lines });
+  const { cost, unpriced } = (await api('GET', '/api/requests')).data.find((x) => x.id === r.id);
+  assert.deepEqual([cost, unpriced], [9000000, 1]);
+  assert.deepEqual((await api('GET', '/api/history')).data.filter((x) => x.requestId === r.id && x.price).map((x) => [x.price, x.supplier])[0], [1500000, 'NCC A']);
+  const read = async (query) => { const wb = new ExcelJS.Workbook(); const buffer = await (await fetch(`${base}/api/requests/${r.id}/excel${query}`)).arrayBuffer(); await wb.xlsx.load(buffer); return { ws: wb.getWorksheet('Đề nghị mua hàng'), data: (await upload(Buffer.from(buffer))).data }; };
+  const plain = await read('');
+  assert.equal(plain.ws.columnCount, 19);
+  assert.equal(JSON.stringify(plain.ws.getSheetValues()).includes('1500000'), false);
+  assert.equal('price' in plain.data.map, false);
+  const priced = await read('?price');
+  assert.deepEqual([priced.ws.getCell('T16').value, priced.ws.getCell('U16').value.formula, priced.ws.getCell('U16').value.result, priced.ws.getCell('V16').value, priced.ws.getCell('U17').value], [1500000, 'T16*J16', 9000000, 'NCC A', null]);
+  assert.equal(priced.data.own, true);
+  assert.deepEqual(toLines(priced.data.rows, priced.data.map).map(({ line: l }) => [l.price, l.supplier]), [[1500000, 'NCC A'], [100, ''], [0, '']]);
+  assert.deepEqual(guessColumns([{ head: 'Tên hàng' }, { head: 'ĐVT' }, { head: 'Đơn giá' }, { head: 'Nhà cung cấp' }, { head: 'Hãng' }]), { name: 0, unit: 1, price: 2, supplier: 3, brand: 4 });
+  const a = { code: 'A', qty: 1, sets: 1, price: 10 };
+  mergeLine(a, { code: 'A', qty: 1, sets: 1, price: 20, supplier: 'B' });
+  assert.deepEqual([a.price, a.supplier, a.note], [10, 'B', '1 món: đơn giá 20 đ']);
+  await api('DELETE', `/api/requests/${r.id}`);
 });

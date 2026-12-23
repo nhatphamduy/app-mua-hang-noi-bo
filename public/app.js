@@ -1,10 +1,11 @@
 import { h, icon, api, toast, today } from './util.js';
 import { loadCatalog, catalogView, fillDatalist, fetchPendingImages } from './catalog.js';
 import { loadStock } from './stock.js';
-import { loadHistory } from './history.js';
+import { loadHistory, suppliers } from './history.js';
 import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
 import { projectsView, projectView, projectLink } from './projects.js';
+import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
 import { openOwnFile, pickExcel } from './open-file.js';
 
@@ -56,7 +57,7 @@ async function openFile(project = '') {
   else await newRequest('/import', file, project);
 }
 
-const PAGES = new Set(['catalog', 'settings']);
+const PAGES = new Set(['catalog', 'to-buy', 'settings']);
 let routing = 0;
 let here = location.hash;
 /** Trả về false nếu phải ở lại vì phiếu đang mở chưa lưu được. */
@@ -84,11 +85,14 @@ async function route() {
       await loadStock();
       await Promise.all([loadCatalog(), loadHistory(config.recentDays)]);
       if (turn === routing) catalogView(view);
+    } else if (page === 'to-buy') {
+      await toBuyView(view);
     } else if (page === 'settings') {
       await settingsView(view);
     } else if (page === 'request' && Number(id)) {
       const [request] = await Promise.all([api('GET', `/api/requests/${id}`), rememberPeople(), loadStock().then(loadCatalog), loadHistory(config.recentDays)]);
       if (turn !== routing) return;
+      fillDatalist('dl-supplier', suppliers());
       if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
       leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? 'ai' : action === 'import' && (pendingFile || true));
       pendingFile = null;

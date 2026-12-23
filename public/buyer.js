@@ -1,4 +1,4 @@
-import { h, icon, dmy, today, toast, thumb, buyLink, stepper, downloadExcel } from './util.js';
+import { h, icon, dmy, today, toast, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
 import { autosave } from './autosave.js';
 import { findVariant } from './catalog.js';
 import { brandName } from './brands.js';
@@ -6,7 +6,10 @@ import { nameOf } from './match.js';
 import { stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
-import { total, statusOf, withoutOrdered, ORDERED } from './status.js';
+import { costOf, total, statusOf, markOrdered, requestStatus } from './status.js';
+import { priceField, costText } from './price.js';
+
+export const copyText = (text, done) => navigator.clipboard.writeText(text).then(() => toast(done), () => toast('Không chép được', { bad: true }));
 
 const STATUS = [['all', 'Tất cả'], ['todo', 'Chưa mua'], ['ordered', 'Đã đặt'], ['part', 'Về thiếu'], ['done', 'Đã về'], ['stock', 'Lấy kho']];
 
@@ -16,14 +19,15 @@ export function buyerView(root, topActions, request) {
   // Dòng trống chưa có tên không hiện ở đây nên cũng không được tính vào tiến độ.
   const lines = request.lines.filter((l) => l.name);
   const { saved, changed, flush, watch, drop } = autosave(request);
-  topActions.replaceChildren(saved, h('button', { type: 'button', class: 'btn excel', onclick: () => flush().then(() => downloadExcel(request.id)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Xuất Excel'));
+  topActions.replaceChildren(saved, h('button', { type: 'button', class: 'btn', title: 'Thêm cột đơn giá, thành tiền, nhà cung cấp', onclick: () => flush().then(() => downloadExcel(request.id, true)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Excel kèm giá'), h('button', { type: 'button', class: 'btn excel', onclick: () => flush().then(() => downloadExcel(request.id)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Xuất Excel'));
   let filter = 'all';
   const chips = h('div', { class: 'chips' });
   const list = h('div', { class: 'buy-list' });
   const bar = h('div', { class: 'progress', role: 'img' }, h('i'));
   const count = h('b');
+  const sum = h('span');
 
-  const setOrdered = (l, on) => { l.note = [...withoutOrdered(l.note), on && ORDERED].filter(Boolean).join('. '); };
+  const setOrdered = (l, on) => { l.note = markOrdered(l.note, on); };
   const receive = (l, n) => { l.issued = n; if (n > 0 && !l.actualDate) l.actualDate = today(); if (!(n > 0)) l.actualDate = ''; };
 
   const card = (l) => {
@@ -32,17 +36,22 @@ export function buyerView(root, topActions, request) {
     const kept = device && stockOf(nameOf(device, variant), variant);
     const toggle = (name, label, on, fn) => h('button', { type: 'button', class: `state${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { fn(!on); changed(); draw(); } }, icon(name), label);
     const need = l.deliveryDate || header.deliveryDate;
+    const cost = h('b');
+    const drawCost = () => { cost.textContent = costOf(l) > 0 ? money(costOf(l)) : ''; };
+    drawCost();
     return h('article', { class: `buy-row ${status}` },
       h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng: ${l.name}`, onclick: () => productDialog(l) }, thumb(l.image, '', l.name)),
       h('div', { class: 'info opens', onclick: opensProduct(() => l) },
         h('div', { class: 'nm' }, l.name),
-        h('div', { class: 'ident' }, l.code && h('span', { class: 'code' }, l.code), l.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${l.code}`, onclick: () => navigator.clipboard.writeText(l.code).then(() => toast('Đã chép mã'), () => toast('Không chép được', { bad: true })) }, icon('copy'))),
+        h('div', { class: 'ident' }, l.code && h('span', { class: 'code' }, l.code), l.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${l.code}`, onclick: () => copyText(l.code, 'Đã chép mã') }, icon('copy'))),
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           need && status !== 'done' && h('span', { class: `pill${need < today() ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
           stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
           l.contract && h('span', { class: 'pill' }, l.contract),
-          l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean))),
+          l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
+        status !== 'stock' && h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
+          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, buyLink(l.link),
         toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
@@ -56,6 +65,7 @@ export function buyerView(root, topActions, request) {
     const n = (s) => lines.filter((l) => statusOf(l) === s).length;
     const buy = lines.length - n('stock');
     count.textContent = `${n('done')} / ${buy}`;
+    sum.textContent = costText(requestStatus(lines, header));
     bar.firstChild.style.width = `${buy ? (n('done') / buy) * 100 : 0}%`;
     bar.setAttribute('aria-label', `Đã về ${n('done')} trên ${buy} món`);
     chips.replaceChildren(...STATUS.filter(([s]) => s === 'all' || n(s) || s === filter).map(([s, label]) => h('button', {
@@ -72,7 +82,7 @@ export function buyerView(root, topActions, request) {
 
   root.replaceChildren(h('div', { class: 'page buyer' },
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, header.project || 'Chưa đặt tên'),
-      h('p', { class: 'sum' }, h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract))),
+      h('p', { class: 'sum' }, h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
     h('div', { class: 'right done-count' }, icon('truck'), count)),
     bar, chips, list));
   draw();

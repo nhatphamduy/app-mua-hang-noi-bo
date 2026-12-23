@@ -490,3 +490,13 @@ dialog .dlg-body form{max-height:none}
 .set-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
 .set-row small{display:block}
 .set-row .btn{height:32px;padding:0 12px;font-size:13px}
+
+/* Đơn giá, danh sách cần mua */
+.price{display:grid;gap:4px;justify-items:start}
+.buy-price{display:grid;grid-template-columns:minmax(120px,170px) minmax(120px,220px) auto;gap:8px;align-items:start;margin-top:8px}
+.buy-price .in{height:32px}
+.buy-price>b{align-self:center;font-weight:600;font-variant-numeric:tabular-nums}
+.buyer h2.group .icon{margin-left:auto}
+a.pill{text-decoration:none;overflow:hidden;text-overflow:ellipsis}
+a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
+@media (max-width:700px){.buy-price{grid-template-columns:1fr 1fr}}

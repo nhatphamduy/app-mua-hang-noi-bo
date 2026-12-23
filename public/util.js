@@ -174,8 +174,10 @@ export const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export function downloadExcel(id) {
-  const a = h('a', { href: `/api/requests/${id}/excel`, download: '' });
+export const money = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
+
+export function downloadExcel(id, withPrice = false) {
+  const a = h('a', { href: `/api/requests/${id}/excel${withPrice ? '?price' : ''}`, download: '' });
   document.body.append(a);
   a.click();
   a.remove();

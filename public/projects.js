@@ -1,10 +1,15 @@
 import { h, icon, iconBtn, api, toast, thumb, dmy, today, confirmBox, fold, openDialog } from './util.js';
-import { groupProjects, projectKey, withoutOrdered, REQUEST_STATUS } from './status.js';
+import { latePill } from './tobuy.js';
+import { costText } from './price.js';
+import { groupProjects, lateness, projectKey, withoutOrdered, REQUEST_STATUS } from './status.js';
 
 export const projectLink = (name) => `#/project/${encodeURIComponent(name)}`;
 const NO_PROJECT = 'Chưa ghi dự án';
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, { bad: true }); } };
 const load = async () => { const [requests, saved] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]); return groupProjects(requests, saved); };
+const duesOf = (list) => list.flatMap((r) => r.dues);
+const isLate = (list) => lateness(duesOf(list), today()).late > 0;
+const costOfAll = (list) => costText({ cost: sum(list, 'cost'), unpriced: sum(list, 'unpriced') });
 const sum = (list, key) => list.reduce((n, r) => n + r[key], 0);
 const matches = (query, ...texts) => { const all = fold(texts.join(' ')); return fold(query).split(/\s+/).filter(Boolean).every((w) => all.includes(w)); };
 const textOf = (r) => [`#${r.id}`, ...Object.values(r.header), ...r.items].join(' ');
@@ -34,6 +39,7 @@ export async function projectsView(root, { role, newRequest, openFile }) {
   const projects = await load();
   let query = '';
   let closed = false;
+  let late = false;
   const cards = h('div', { class: 'cards' });
   const chips = h('div', { class: 'chips' });
   const add = () => askProject('Dự án mới', 'Tạo', '', async (name) => { await api('POST', '/api/projects', { name }); location.hash = projectLink(name); });
@@ -45,15 +51,18 @@ export async function projectsView(root, { role, newRequest, openFile }) {
     return h('article', { class: 'card' }, h('a', { class: 'card-main', href: projectLink(p.name) },
       h('div', { class: 'pics' }, (images.length ? images : ['']).map((x) => thumb(x, 'mid'))),
       h('b', {}, p.name || NO_PROJECT), progress(done, need),
-      h('small', {}, `${p.requests.length} phiếu · về ${done} / ${need} món`)));
+      h('small', {}, `${p.requests.length} phiếu · về ${done} / ${need} món`),
+      costOfAll(p.requests) && h('small', {}, costOfAll(p.requests)),
+      !p.closed && h('div', { class: 'pills' }, latePill(duesOf(p.requests)))));
   };
   const draw = () => {
     const of = (x) => projects.filter((p) => p.closed === x);
-    chips.replaceChildren(...[[false, 'Đang làm'], [true, 'Đã xong']].map(([x, label]) => chip(closed === x, label, of(x).length, () => { closed = x; draw(); })));
+    chips.replaceChildren(...[[false, 'Đang làm'], [true, 'Đã xong']].map(([x, label]) => chip(!late && closed === x, label, of(x).length, () => { closed = x; late = false; draw(); })),
+      ...[of(false).filter((p) => isLate(p.requests))].filter((x) => x.length || late).map((x) => chip(late, 'Trễ hàng', x.length, () => { late = !late; closed = false; draw(); })));
     // Khi tìm thì tìm trong mọi dự án, kể cả đã xong.
-    const shown = query.trim() ? projects.filter((p) => matches(query, p.name, ...p.requests.map(textOf))) : of(closed);
+    const shown = query.trim() ? projects.filter((p) => matches(query, p.name, ...p.requests.map(textOf))) : of(closed).filter((p) => !late || isLate(p.requests));
     const create = h('button', { type: 'button', class: 'card new', onclick: add }, icon('plus'), 'Dự án mới');
-    cards.replaceChildren(...(query.trim() || closed || role === 'buy' ? [] : [create]), ...shown.map(card));
+    cards.replaceChildren(...(query.trim() || closed || late || role === 'buy' ? [] : [create]), ...shown.map(card));
     if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : 'Chưa có dự án nào')));
   };
   root.replaceChildren(h('div', { class: 'page' },
@@ -81,7 +90,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   const copy = guard(async (r) => {
     const full = await api('GET', `/api/requests/${r.id}`);
     // Bản sao là một lần mua mới, nên bỏ ngày giao và mọi dấu đã đặt, đã về.
-    const lines = full.lines.map((l) => ({ ...l, deliveryDate: '', actualDate: '', issued: 0, note: withoutOrdered(l.note).join('. ') }));
+    const lines = full.lines.map((l) => ({ ...l, deliveryDate: '', actualDate: '', issued: 0, price: 0, note: withoutOrdered(l.note).join('. ') }));
     const made = await api('POST', '/api/requests', { header: { ...full.header, date: today(), number: '', deliveryDate: '' }, lines });
     location.hash = `#/request/${made.id}`;
     toast('Đã tạo bản sao, hãy chọn lại ngày giao');
@@ -121,7 +130,8 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
       h('div', { class: 'info' },
         h('div', { class: 'nm' }, `Phiếu #${r.id}`, r.header.number && h('small', {}, ` · Số ${r.header.number}`)),
         h('div', { class: 'sub' }, r.items.slice(0, 4).join(', ') || 'Chưa có món'),
-        h('small', {}, [r.header.requester, r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
+        !project.closed && h('div', { class: 'pills' }, latePill(r.dues)),
+        h('small', {}, [r.header.requester, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
       h('div', { class: 'req-state' }, h('span', { class: `pill st-${r.status}` }, REQUEST_STATUS[r.status]),
         r.status !== 'empty' && progress(r.done, r.need), h('small', {}, `${r.lineCount} món`))),
     h('div', { class: 'acts' },
@@ -144,7 +154,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     head.replaceChildren(
       h('div', {}, h('a', { class: 'back', href: '#/' }, icon('back'), 'Dự án'),
         h('h1', {}, project.name || NO_PROJECT),
-        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} / ${sum(requests, 'need')} món`)),
+        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
       h('div', { class: 'acts' }, ...(project.name ? [iconBtn('edit', 'Đổi tên dự án', rename), iconBtn('check', project.closed ? 'Mở lại dự án' : 'Đánh dấu dự án đã xong', close, project.closed ? 'on' : ''), iconBtn('trash', 'Xóa dự án', removeProject, 'del')] : [])),
       h('div', { class: 'right' }, search,
         role !== 'buy' && start('spark', 'Nhờ AI', () => newRequest('/ai', null, project.name)),

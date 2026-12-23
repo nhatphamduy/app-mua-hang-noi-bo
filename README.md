@@ -19,6 +19,20 @@ Nút "Đề nghị | Mua hàng" ở góc trên đổi màn hình. Đây không p
 - **Đề nghị:** lập phiếu, xuất Excel.
 - **Mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
 
+## Cần mua
+
+Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng hoặc theo nhà cung cấp. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
+
+## Trễ hàng
+
+Món chưa về đủ mà đã qua ngày giao thì dự án và phiếu hiện nhãn "món trễ"; còn 3 ngày thì hiện "sắp đến hạn" (đổi ở `SOON_DAYS` trong `public/status.js`). Ngày giao riêng của món được ưu tiên hơn ngày giao của phiếu. Món lấy kho và dự án đã xong không tính.
+
+## Đơn giá và nhà cung cấp
+
+Ghi được trong chi tiết từng dòng hoặc ở màn hình mua hàng. Đơn giá tính bằng đồng cho một đơn vị tính; app không tự cộng thuế. Món từng có giá ở phiếu trước thì app gợi ý, bấm mới lấy. Tổng tiền không tính món lấy kho và ghi rõ còn mấy món chưa có giá.
+
+File Excel theo form chung không có giá. Nút "Excel kèm giá" ở màn hình mua hàng thêm ba cột vào cuối bảng. Mở lại file không có cột giá thì app giữ giá đang có.
+
 ## Đọc file Excel
 
 File do app xuất được mở thẳng thành phiếu. Nếu phiếu đó đã có trong app thì app hỏi lấy bản nào. File khác (.xlsx, .csv) đi qua bước xem lại: chỉ mã trùng khớp chắc chắn mới tự ghép, còn lại bạn chọn.

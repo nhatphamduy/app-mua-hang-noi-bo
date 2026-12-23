@@ -1,10 +1,11 @@
-import { h, icon, iconBtn, api, toast, dmy, imageField, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
+import { h, icon, iconBtn, api, toast, dmy, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
 import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog } from './history.js';
 import { autosave } from './autosave.js';
 import { liftCommon, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
-import { total } from './status.js';
+import { costOf, requestStatus, total } from './status.js';
+import { priceField, costText } from './price.js';
 import { combobox } from './combo.js';
 import { groupDialog } from './group.js';
 import { importDialog } from './import.js';
@@ -16,7 +17,7 @@ import { productDialog, opensProduct } from './product.js';
 const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
 const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: d.unit, deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
-const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', contract: '', image: '', link: '', marked: false, deviceId: null, variantId: null };
+const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null };
 /** start: việc mở ngay khi vào phiếu: 'ai', file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
@@ -248,6 +249,8 @@ export function editorView(root, topActions, request, config, start) {
       field('Mã hàng', text(l, 'code', { onchange }, refresh)),
       field('Hãng', text(l, 'brand', { list: 'dl-brand', onchange }, refresh)),
       field('Đơn vị', text(l, 'unit', { list: 'dl-unit' }, refresh)),
+      group('Đơn giá (đ)', priceField(l, request.id, (all) => { changed(); if (all) draw(); else { refresh(); drawCount(); } })),
+      field('Nhà cung cấp', text(l, 'supplier', { list: 'dl-supplier' })),
       field('Quy cách', text(l, 'spec', { rows: 2, onchange }, refresh), 'wide'),
       field('Ghi chú', text(l, 'note', { rows: 2 }, refresh), 'wide'),
       group('Số bộ', stepper(() => Number(l.sets) || 1, (n) => { l.sets = n > 0 ? n : 1; changed(); refresh(); }, `số bộ, dòng ${i + 1}`)),
@@ -300,7 +303,7 @@ export function editorView(root, topActions, request, config, start) {
     const row = h('tr', { class: 'line' });
     const swapPill = (device, variant) => device?.variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(device, {
       current: variant.id, inList: new Map(lines.filter((x) => x.variantId).map((x) => [x.variantId, total(x)])), swap: true,
-      onPick: (v) => { Object.assign(l, fromVariant(device, v)); changed(); draw(); },
+      onPick: (v) => { Object.assign(l, fromVariant(device, v), { price: 0, supplier: '' }); changed(); draw(); },
     }) }, icon('refresh'), `Đổi mã (${device.variants.length})`);
     const merge = (at) => {
       mergeLine(lines[at], l);
@@ -323,7 +326,8 @@ export function editorView(root, topActions, request, config, start) {
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note),
         ].filter(Boolean)));
-      sum.replaceChildren(Number(l.sets) > 1 ? h('b', {}, `× ${l.sets} bộ = ${total(l)}`) : '', ' ', l.unit);
+      sum.replaceChildren(Number(l.sets) > 1 ? h('b', {}, `× ${l.sets} bộ = ${total(l)}`) : '', ' ', l.unit, costOf(l) > 0 ? h('div', {}, money(costOf(l))) : '');
+      drawCount();
       row.classList.toggle('marked', l.marked);
     };
     row.append(
@@ -345,8 +349,9 @@ export function editorView(root, topActions, request, config, start) {
   }
 
   const step = (name, label, n) => h('li', {}, h('span', {}, icon(name)), h('b', {}, `${n}. ${label}`));
+  const drawCount = () => { lineCount.textContent = [`Phiếu #${request.id}`, lines.length && `${lines.length} món`, costText(requestStatus(lines, header))].filter(Boolean).join(' · '); };
   function draw(flash = -1) {
-    lineCount.textContent = [`Phiếu #${request.id}`, lines.length && `${lines.length} món`].filter(Boolean).join(' · ');
+    drawCount();
     if (lines.length) {
       tbody.replaceChildren(...lines.flatMap(lineRow));
       linesBox.replaceChildren(h('table', {}, tbody));
