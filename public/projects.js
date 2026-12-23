@@ -1,0 +1,157 @@
+import { h, icon, iconBtn, api, toast, thumb, dmy, today, confirmBox, fold, openDialog } from './util.js';
+import { groupProjects, projectKey, withoutOrdered, REQUEST_STATUS } from './status.js';
+
+export const projectLink = (name) => `#/project/${encodeURIComponent(name)}`;
+const NO_PROJECT = 'Chưa ghi dự án';
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, { bad: true }); } };
+const load = async () => { const [requests, saved] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]); return groupProjects(requests, saved); };
+const sum = (list, key) => list.reduce((n, r) => n + r[key], 0);
+const matches = (query, ...texts) => { const all = fold(texts.join(' ')); return fold(query).split(/\s+/).filter(Boolean).every((w) => all.includes(w)); };
+const textOf = (r) => [`#${r.id}`, ...Object.values(r.header), ...r.items].join(' ');
+const searchBox = (label, onInput) => h('div', { class: 'search', style: 'width:260px' }, icon('search'),
+  h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
+const progress = (done, need) => h('div', { class: 'progress', role: 'img', 'aria-label': `Đã về ${done} trên ${need} món` }, h('i', { style: `width:${need ? (done / need) * 100 : 0}%` }));
+const chip = (on, label, n, onclick) => h('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick }, label, ' ', h('b', {}, n));
+const start = (name, label, onclick) => h('button', { type: 'button', class: 'btn', onclick: guard(onclick) }, icon(name), label);
+
+/** Hỏi tên dự án. Trả về tên, hoặc '' nếu đóng lại. submit báo lỗi thì hộp thoại vẫn mở. */
+function askProject(title, action, value, submit) {
+  const input = h('input', { class: 'in', value, required: true, maxlength: 300, list: action === 'Chuyển' && 'dl-project', 'aria-label': 'Tên dự án', placeholder: 'Tên dự án' });
+  const err = h('span', { class: 'err', role: 'alert' });
+  const dlg = openDialog(title, 'small', h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (!input.value.trim()) return;
+      try { await submit(input.value.trim()); dlg.close(); } catch (x) { err.textContent = x.message; }
+    },
+  }, input, h('div', { class: 'ask-foot' }, err, h('button', { class: 'btn primary' }, action))));
+  input.focus();
+  input.select();
+}
+
+/** Trang đầu: mỗi dự án một thẻ. */
+export async function projectsView(root, { role, newRequest, openFile }) {
+  const projects = await load();
+  let query = '';
+  let closed = false;
+  const cards = h('div', { class: 'cards' });
+  const chips = h('div', { class: 'chips' });
+  const add = () => askProject('Dự án mới', 'Tạo', '', async (name) => { await api('POST', '/api/projects', { name }); location.hash = projectLink(name); });
+
+  const card = (p) => {
+    const need = sum(p.requests, 'need');
+    const done = sum(p.requests, 'done');
+    const images = [...new Set(p.requests.flatMap((r) => r.images))].slice(0, 4);
+    return h('article', { class: 'card' }, h('a', { class: 'card-main', href: projectLink(p.name) },
+      h('div', { class: 'pics' }, (images.length ? images : ['']).map((x) => thumb(x, 'mid'))),
+      h('b', {}, p.name || NO_PROJECT), progress(done, need),
+      h('small', {}, `${p.requests.length} phiếu · về ${done} / ${need} món`)));
+  };
+  const draw = () => {
+    const of = (x) => projects.filter((p) => p.closed === x);
+    chips.replaceChildren(...[[false, 'Đang làm'], [true, 'Đã xong']].map(([x, label]) => chip(closed === x, label, of(x).length, () => { closed = x; draw(); })));
+    // Khi tìm thì tìm trong mọi dự án, kể cả đã xong.
+    const shown = query.trim() ? projects.filter((p) => matches(query, p.name, ...p.requests.map(textOf))) : of(closed);
+    const create = h('button', { type: 'button', class: 'card new', onclick: add }, icon('plus'), 'Dự án mới');
+    cards.replaceChildren(...(query.trim() || closed || role === 'buy' ? [] : [create]), ...shown.map(card));
+    if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : 'Chưa có dự án nào')));
+  };
+  root.replaceChildren(h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('h1', {}, 'Dự án'),
+      h('div', { class: 'right' }, searchBox('Tìm dự án, phiếu, thiết bị', (v) => { query = v; draw(); }),
+        role !== 'buy' && start('spark', 'Nhờ AI', () => newRequest('/ai')),
+        start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile()))),
+    chips, cards));
+  draw();
+}
+
+/** Trang một dự án: danh sách phiếu mua hàng của dự án đó. */
+export async function projectView(root, name, { role, newRequest, openFile }) {
+  let project;
+  let status = 'all';
+  let query = '';
+  const box = h('div', { class: 'req-list' });
+  const chips = h('div', { class: 'chips' });
+  const head = h('div', { class: 'page-head' });
+  const reload = async () => {
+    project = (await load()).find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [] };
+    draw();
+  };
+
+  const copy = guard(async (r) => {
+    const full = await api('GET', `/api/requests/${r.id}`);
+    // Bản sao là một lần mua mới, nên bỏ ngày giao và mọi dấu đã đặt, đã về.
+    const lines = full.lines.map((l) => ({ ...l, deliveryDate: '', actualDate: '', issued: 0, note: withoutOrdered(l.note).join('. ') }));
+    const made = await api('POST', '/api/requests', { header: { ...full.header, date: today(), number: '', deliveryDate: '' }, lines });
+    location.hash = `#/request/${made.id}`;
+    toast('Đã tạo bản sao, hãy chọn lại ngày giao');
+  });
+  const move = (r) => askProject(`Chuyển phiếu #${r.id}`, 'Chuyển', '', async (to) => {
+    const full = await api('GET', `/api/requests/${r.id}`);
+    const same = (await load()).find((p) => projectKey(p.name) === projectKey(to));
+    await api('PUT', `/api/requests/${r.id}`, { ...full, header: { ...full.header, project: same?.name || to } });
+    await reload();
+    toast(`Đã chuyển sang ${same?.name || to}`);
+  });
+  const remove = guard(async (r) => {
+    if (!await confirmBox('Xóa hẳn phiếu này?', `Phiếu #${r.id}, ${r.lineCount} món.`, 'Xóa')) return;
+    await api('DELETE', `/api/requests/${r.id}`);
+    await reload();
+  });
+  const rename = () => askProject('Đổi tên dự án', 'Lưu', project.name, async (to) => {
+    await api('PUT', '/api/projects', { name: project.name, newName: to });
+    location.replace(projectLink(to));
+  });
+  const close = guard(async () => {
+    await api('PUT', '/api/projects', { name: project.name, closed: !project.closed });
+    await reload();
+    toast(project.closed ? 'Đã chuyển vào mục Đã xong' : 'Đã mở lại dự án');
+  });
+  const removeProject = guard(async () => {
+    if (project.requests.length) throw new Error(`Dự án còn ${project.requests.length} phiếu. Hãy xóa hoặc chuyển phiếu trước.`);
+    if (!await confirmBox('Xóa dự án này?', project.name, 'Xóa')) return;
+    await api('DELETE', '/api/projects', { name: project.name });
+    location.hash = '#/';
+  });
+
+  const row = (r) => h('article', { class: 'req-row' },
+    h('a', { class: 'req-main', href: `#/request/${r.id}` },
+      thumb(r.images[0], '', r.items[0] || 'phiếu'),
+      h('div', { class: 'info' },
+        h('div', { class: 'nm' }, `Phiếu #${r.id}`, r.header.number && h('small', {}, ` · Số ${r.header.number}`)),
+        h('div', { class: 'sub' }, r.items.slice(0, 4).join(', ') || 'Chưa có món'),
+        h('small', {}, [r.header.requester, r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
+      h('div', { class: 'req-state' }, h('span', { class: `pill st-${r.status}` }, REQUEST_STATUS[r.status]),
+        r.status !== 'empty' && progress(r.done, r.need), h('small', {}, `${r.lineCount} món`))),
+    h('div', { class: 'acts' },
+      r.lineCount > 0 && h('a', { class: 'icon', href: `/api/requests/${r.id}/excel`, title: 'Xuất Excel', 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file')),
+      iconBtn('copy', 'Tạo bản sao', () => copy(r)),
+      iconBtn('move', 'Chuyển sang dự án khác', () => move(r)),
+      iconBtn('trash', 'Xóa phiếu', () => remove(r), 'del')));
+
+  const drawList = () => {
+    const all = project.requests;
+    const n = (s) => all.filter((r) => r.status === s).length;
+    if (status !== 'all' && !n(status)) status = 'all';
+    chips.replaceChildren(chip(status === 'all', 'Tất cả', all.length, () => { status = 'all'; drawList(); }),
+      ...Object.entries(REQUEST_STATUS).filter(([s]) => n(s)).map(([s, label]) => chip(status === s, label, n(s), () => { status = s; drawList(); })));
+    const shown = all.filter((r) => (status === 'all' || r.status === status) && matches(query, textOf(r)));
+    box.replaceChildren(...(shown.length ? shown.map(row) : [h('div', { class: 'empty' }, icon(all.length ? 'search' : 'sheet'), h('p', {}, all.length ? 'Không tìm thấy' : 'Dự án chưa có phiếu nào'))]));
+  };
+  const draw = () => {
+    const { requests } = project;
+    head.replaceChildren(
+      h('div', {}, h('a', { class: 'back', href: '#/' }, icon('back'), 'Dự án'),
+        h('h1', {}, project.name || NO_PROJECT),
+        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} / ${sum(requests, 'need')} món`)),
+      h('div', { class: 'acts' }, ...(project.name ? [iconBtn('edit', 'Đổi tên dự án', rename), iconBtn('check', project.closed ? 'Mở lại dự án' : 'Đánh dấu dự án đã xong', close, project.closed ? 'on' : ''), iconBtn('trash', 'Xóa dự án', removeProject, 'del')] : [])),
+      h('div', { class: 'right' }, search,
+        role !== 'buy' && start('spark', 'Nhờ AI', () => newRequest('/ai', null, project.name)),
+        start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile(project.name)),
+        role !== 'buy' && h('button', { type: 'button', class: 'btn primary', onclick: guard(() => newRequest('', null, project.name)) }, icon('plus'), 'Phiếu mới')));
+    drawList();
+  };
+  const search = searchBox('Tìm phiếu trong dự án', (v) => { query = v; drawList(); });
+  await reload();
+  root.replaceChildren(h('div', { class: 'page' }, head, chips, box));
+}

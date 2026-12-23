@@ -1,0 +1,42 @@
+import { api, toast, chooseFile, confirmBox, storeImage, today } from './util.js';
+import { toLines, matchLine, liftCommon } from './match.js';
+import { catalog, loadCatalog } from './catalog.js';
+
+/**
+ * Mở file Excel. File do app xuất thì dựng lại nguyên phiếu, giữ đúng nội dung trong file.
+ * File khác trả về null để người gọi đưa sang bước nhập có kiểm tra.
+ * Trả về id của phiếu đã mở.
+ */
+export async function openOwnFile(file, requests) {
+  const res = await fetch('/api/import', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  if (!data.own) return null;
+
+  const known = data.uid && requests.find((r) => r.uid === data.uid);
+  if (known && !await confirmBox('Phiếu này đã có trong app', `${known.header.project || 'Chưa đặt tên'}. Lấy nội dung trong file thay cho bản đang có?`, 'Lấy theo file', { cancel: 'Giữ bản trong app', danger: false })) return known.id;
+
+  await loadCatalog();
+  const lines = [];
+  for (const { line, row } of toLines(data.rows, data.map)) {
+    const extra = data.extras[row];
+    // Chỉ nối với danh mục khi chắc chắn; chữ và số luôn lấy đúng như trong file.
+    const m = matchLine(line, catalog.devices);
+    const hit = m.state === 'ok' ? m.options[0] : null;
+    if (extra.link) line.note = line.note.split('\n').filter((x) => x.trim() !== extra.link).join('\n');
+    const image = hit?.v.image || (extra.image && await storeImage(await (await fetch(extra.image)).blob()).catch(() => '')) || '';
+    lines.push({ ...line, link: extra.link, marked: extra.marked, image, deviceId: hit?.d.id ?? null, variantId: hit?.v.id ?? null });
+  }
+  const header = { date: today(), ...data.header, deliveryDate: '', type: '', contract: '' };
+  liftCommon(lines, header);
+  if (known) {
+    const { version } = await api('GET', `/api/requests/${known.id}`);
+    await api('PUT', `/api/requests/${known.id}`, { version, header, lines });
+    toast('Đã cập nhật theo file');
+    return known.id;
+  }
+  toast('Đã mở phiếu từ file');
+  return (await api('POST', '/api/requests', { uid: data.uid, header, lines })).id;
+}
+
+export const pickExcel = () => chooseFile('.xlsx');

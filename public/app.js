@@ -1,0 +1,102 @@
+import { h, icon, api, toast, today } from './util.js';
+import { loadCatalog, catalogView, fillDatalist, fetchPendingImages } from './catalog.js';
+import { loadStock } from './stock.js';
+import { loadHistory } from './history.js';
+import { editorView } from './editor.js';
+import { buyerView } from './buyer.js';
+import { projectsView, projectView, projectLink } from './projects.js';
+import { openOwnFile, pickExcel } from './open-file.js';
+
+const view = document.getElementById('view');
+const topActions = document.getElementById('top-actions');
+export const config = {};
+let leave = null;
+
+// Vai trò chỉ đổi cách hiển thị, không phải phân quyền.
+let role = localStorage.getItem('dnmh-role') === 'buy' ? 'buy' : 'request';
+const drawRole = () => { for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', String(b.dataset.role === role)); };
+for (const b of document.querySelectorAll('[data-role]')) {
+  b.prepend(icon(b.dataset.role === 'buy' ? 'cart' : 'pen'));
+  b.addEventListener('click', () => {
+    if (role === b.dataset.role) return;
+    role = b.dataset.role;
+    localStorage.setItem('dnmh-role', role);
+    drawRole();
+    route();
+  });
+}
+drawRole();
+
+async function rememberPeople() {
+  const [requests, projects] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]);
+  const of = (...keys) => requests.flatMap((r) => keys.map((k) => r.header[k]));
+  fillDatalist('dl-project', [...of('project'), ...projects.map((p) => p.name)]);
+  fillDatalist('dl-person', of('requester', 'checker', 'approver'));
+  fillDatalist('dl-department', of('department'));
+  fillDatalist('dl-position', of('position'));
+}
+
+let pendingFile = null;
+async function newRequest(then = '', file = null, project = '') {
+  pendingFile = file;
+  let last = {};
+  try { last = JSON.parse(localStorage.getItem('dnmh-me')) || {}; } catch { /* lần đầu dùng */ }
+  const r = await api('POST', '/api/requests', { header: { ...last, project, date: today(), type: config.requestTypes[0] }, lines: [] });
+  location.hash = `#/request/${r.id}${then}`;
+}
+
+/** File do app xuất thì mở thẳng thành phiếu, file khác thì sang bước nhập có kiểm tra. */
+async function openFile(project = '') {
+  const file = await pickExcel();
+  const id = await openOwnFile(file, await api('GET', '/api/requests'));
+  if (id) location.hash = `#/request/${id}`;
+  else await newRequest('/import', file, project);
+}
+
+let routing = 0;
+async function route() {
+  const turn = ++routing;
+  try {
+    if (leave) await leave();
+  } catch (e) { toast(e.message, { bad: true }); }
+  leave = null;
+  topActions.replaceChildren();
+  const [, page, id, action] = location.hash.split('/');
+  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'catalog' ? 'catalog' : 'requests'));
+  try {
+    if (page === 'catalog') {
+      await loadStock();
+      await Promise.all([loadCatalog(), loadHistory(config.recentDays)]);
+      if (turn === routing) catalogView(view);
+    } else if (page === 'request' && Number(id)) {
+      const [request] = await Promise.all([api('GET', `/api/requests/${id}`), rememberPeople(), loadStock().then(loadCatalog), loadHistory(config.recentDays)]);
+      if (turn !== routing) return;
+      if (action) history.replaceState(null, '', `#/request/${id}`);
+      leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? 'ai' : action === 'import' && (pendingFile || true));
+      pendingFile = null;
+      // Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm.
+      topActions.prepend(h('a', { class: 'btn', href: projectLink(request.header.project), onclick: (e) => { e.currentTarget.href = projectLink(request.header.project); } }, icon('back'), 'Dự án'));
+    } else {
+      const tools = { role, newRequest, openFile };
+      await rememberPeople();
+      if (turn !== routing) return;
+      if (page === 'project') await projectView(view, decodeURIComponent(id || ''), tools);
+      else await projectsView(view, tools);
+    }
+  } catch (e) {
+    view.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('h2', {}, 'Không mở được trang này'), h('p', {}, e.message), h('a', { class: 'btn', href: '#/' }, 'Về danh sách dự án'))));
+  }
+}
+
+try { Object.assign(config, await api('GET', '/api/config')); } catch (e) { toast(e.message, { bad: true }); }
+addEventListener('hashchange', route);
+await route();
+
+// Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.
+await loadStock();
+const added = await fetchPendingImages().catch(() => 0);
+if (added) {
+  await loadCatalog().catch(() => {});
+  if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) catalogView(view);
+  toast(`Đã tải ${added} ảnh mẫu`);
+}

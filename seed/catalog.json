@@ -1,0 +1,756 @@
+[
+ {
+  "name": "Aptomat chống giật",
+  "category": "Aptomat",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Schneider",
+    "code": "A9R30225",
+    "spec": "Residual current circuit breaker (RCCB), Acti9 iID, 2P, 25A, A-SI type, 10mA",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "Schneider",
+    "code": "EZ9D34632",
+    "spec": "Easy9 RCD with overcurrent protection - 1P + N - 32 A - C curve - 4500 A - 30 mA",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Aptomat",
+  "category": "Aptomat",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Schneider",
+    "code": "A9F74210",
+    "spec": "Acti9 iC60N A9F74210 2P 10A 6kA",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Contactor",
+  "category": "Contactor",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Schneider",
+    "code": "LC1D25M7",
+    "spec": "Contactor, TeSys Deca, 3P(3NO), AC-3/3e, <=440V, 25A, 220V AC 50/60Hz coil, screw clamp terminals",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Nguồn 24V",
+  "category": "Nguồn",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Meanwell",
+    "code": "EDR-240-24",
+    "spec": "Gắn trên DIN RAIL, Input 220VAC, Output 24VDC, 240W",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Khối truyền thông (Siron)",
+  "category": "Khối truyền thông",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Siron",
+    "code": "T110-3-C",
+    "spec": "Mô đun I/O mở rộng 16 DI / 16 DO NPN EtherCAT",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Card XPCIE1032H",
+  "category": "Card motion",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Zmotion",
+    "code": "XPCIE1032H",
+    "spec": "Điều khiển 12 trục trở lên EtherCAT, tích hợp 16 IN / 16 OUT",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Rơ le đơn (rơ le trung gian)",
+  "category": "Rơ le",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "OMRON",
+    "code": "MY2-GSDC24(8PIN",
+    "spec": "Cuộn hút 24VDC, 8 chân",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Đế rơ le đơn (đế rơ le trung gian)",
+  "category": "Rơ le",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "OMRON",
+    "code": "PYF08A-N",
+    "spec": "Mầu đen, gá trên DIN RAIL, 8 chân",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Rơ le khối",
+  "category": "Rơ le",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "SAMWON ACT",
+    "code": "R4T-16P-S",
+    "spec": "Cuộn hút 24VDC, 4 cặp tiếp điểm",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Ổ cắm đơn (loại gá trên thanh cài nhôm)",
+  "category": "Ổ cắm",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "ChiNT",
+    "code": "AC30-124",
+    "spec": "Ổ cắm cài thanh ray 3 chấu, 16A, 250VAC",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Ổ cắm (3 chân dẹt)",
+  "category": "Ổ cắm",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "HONG JIAN",
+    "code": "SY-T208",
+    "spec": "Khe cắm 3 chân dẹt, có che chắn khe cắm",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Nút ấn",
+  "category": "Nút ấn & công tắc",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "CML",
+    "code": "LA39-11",
+    "spec": "Màu đỏ Φ 22mm, không đèn",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "CML",
+    "code": "LA38-11",
+    "spec": "Màu vàng Φ 22mm, không đèn",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "CML",
+    "code": "LA38-11",
+    "spec": "Màu xanh Φ 22mm, không đèn",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Nút dừng khẩn cấp",
+  "category": "Nút ấn & công tắc",
+  "purpose": "",
+  "unit": "Bộ",
+  "variants": [
+   {
+    "brand": "CML",
+    "code": "LA38/203",
+    "spec": "Nút Estop + Nắp bảo vệ",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Công tắc",
+  "category": "Nút ấn & công tắc",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "CML",
+    "code": "LAY7, LAY37(Y090)",
+    "spec": "Tắt/ bật 2 trạng thái lưu vị trí",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Dây mạng lan",
+  "category": "Dây & cáp",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "Ugreen",
+    "code": "50175",
+    "spec": "Cáp đúc CAT6, dây dẹt, dài 3m",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "Ugreen",
+    "code": "50172",
+    "spec": "Cáp đúc CAT6, dây dẹt, dài 0.5m",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Đèn LED thanh chiếu sáng máy",
+  "category": "Đèn",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "Nguồn 24VDC, dài 0.5m, có nút bật/tắt",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Dây tín hiệu đơn",
+  "category": "Dây & cáp",
+  "purpose": "",
+  "unit": "Mét",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "Mầu đỏ, tiết diện 0.3mm",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "",
+    "code": "",
+    "spec": "Mầu lam, tiết diện 0.3mm",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "",
+    "code": "",
+    "spec": "Mầu đen, tiết diện 0.3mm",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Chốt chặn thanh ray 35mm",
+  "category": "Cầu đấu & phụ kiện",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Cầu đấu cắm 2 tầng",
+  "category": "Cầu đấu & phụ kiện",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Cầu đấu cắm 2 tầng FE",
+  "category": "Cầu đấu & phụ kiện",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Thanh ngắn mạch cầu đấu cắm",
+  "category": "Cầu đấu & phụ kiện",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Nắp che cầu đấu",
+  "category": "Cầu đấu & phụ kiện",
+  "purpose": "",
+  "unit": "Cái",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục z nâng tray in",
+  "category": "Trục",
+  "purpose": "Nâng tray in",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH22-L5-800-BR-M75B-C4-P",
+    "spec": "Z轴提升托盘（进料） · Motor: Leadshine 750W + brake ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Z nâng tray out",
+  "category": "Trục",
+  "purpose": "Nâng tray out",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH13-L10-800-BR-M40B-C4-P",
+    "spec": "Z轴下降托盘（出料） · Motor: Leadshine 400W + brake ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục X gắp sản phẩm từ tray",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm từ tray",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ECB17-L40-1600-RU-M75-C4-P",
+    "spec": "X轴从托盘抓取产品 · Motor: Leadshine 750W ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Y gắp sản phẩm từ tray",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm từ tray",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH13-L20-500-BC-M40-C4-P",
+    "spec": "Y轴从托盘抓取产品 · Motor: Leadshine 400W ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Z gắp sản phẩm từ tray",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm từ tray",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "",
+    "code": "KK60-10-C-400-A-1-F6-C-S2",
+    "spec": "Z轴从托盘抓取产品 · Motor: Leadshine 400W + brake ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Servo motor 750W have brake Leadshine",
+  "category": "Servo motor",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "Leadshine",
+    "code": "ELM0H-0750FA80E",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Servo motor 750W Leadshine",
+  "category": "Servo motor",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "Leadshine",
+    "code": "ELM0H-0750FA80F",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Driver 750W",
+  "category": "Driver",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "",
+    "code": "L5N-750",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Servo motor 400W have brake Leadshine",
+  "category": "Servo motor",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "Leadshine",
+    "code": "ELM0H-0400FA60E",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Servo motor 400W Leadshine",
+  "category": "Servo motor",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "Leadshine",
+    "code": "ELM0H-0400FA60F",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Driver 400W",
+  "category": "Driver",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "",
+    "code": "L5N-400",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Encoder cable",
+  "category": "Dây & cáp",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "",
+    "code": "CABLE-BMH5M0-114-TS",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Power cables",
+  "category": "Dây & cáp",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "",
+    "code": "CABLE-RZH5M0-114-TS",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Power cables for servo have brake",
+  "category": "Dây & cáp",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "",
+    "code": "CABLE-RZSH5M0-114-TS",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục X gắp sản phẩm bàn Aligh AVI 1",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm bàn Aligh AVI 1",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH14-L20-400-BM-M40-C4-P",
+    "spec": "X轴从Aligh AVI 1工作台抓取产品 · Motor: Leadshine 400W ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Y gắp sản phẩm bàn Aligh AVI 1",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm bàn Aligh AVI 1",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH13-L20-850-BC-M40-C4-P",
+    "spec": "Y轴从Aligh AVI 1工作台抓取产品 · Motor: Leadshine 400W ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Z gắp sản phẩm bàn Aligh AVI 1",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm bàn Aligh AVI 1",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "",
+    "code": "KK60-10-C-300-A-1-F6-C-S2",
+    "spec": "Z轴从Aligh AVI 1工作台抓取产品 · Motor: Leadshine 400W + brake ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục X gắp sản phẩm output",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm output",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH14-L20-850-BC-M40-C4-P",
+    "spec": "X轴将产品放置到输出位置 · Motor: Leadshine 400W ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Y gắp sản phẩm output",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm output",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "Toyo",
+    "code": "ETH13-L20-500-BC-M40-C4-P",
+    "spec": "Y轴将产品放置到输出位置 · Motor: Leadshine 400W ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục Z gắp sản phẩm output",
+  "category": "Trục",
+  "purpose": "Gắp sản phẩm output",
+  "unit": "Set",
+  "variants": [
+   {
+    "brand": "",
+    "code": "KK60-10-C-500-A-1-F0-C-S2",
+    "spec": "Z轴将产品放置到输出位置 · Motor: Leadshine 400W + brake ethercat",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Card motion",
+  "category": "Card motion",
+  "purpose": "",
+  "unit": "PCS",
+  "variants": [
+   {
+    "brand": "Zmotion",
+    "code": "XPCIE1032H 6 axis",
+    "spec": "",
+    "note": "",
+    "image": ""
+   },
+   {
+    "brand": "Zmotion",
+    "code": "XPCIE1032H 8 axis",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Dây USB to TYPEC full signal",
+  "category": "Dây & cáp",
+  "purpose": "",
+  "unit": "PCS",
+  "variants": [
+   {
+    "brand": "",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": "seed-usb-typec_593x323.png"
+   }
+  ]
+ },
+ {
+  "name": "DK-QCE08-20-140 2AA",
+  "category": "",
+  "purpose": "",
+  "unit": "PCS",
+  "variants": [
+   {
+    "brand": "",
+    "code": "DK-QCE08-20-140 2AA",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Trục",
+  "category": "Trục",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "Misumi",
+    "code": "E-SFJZ30-80-M6-N6-SC20",
+    "spec": "",
+    "note": "",
+    "image": ""
+   }
+  ]
+ },
+ {
+  "name": "Con lăn nhông đôi _SHORE 70-(Phi 55) W=654mm",
+  "category": "Con lăn",
+  "purpose": "",
+  "unit": "pcs",
+  "variants": [
+   {
+    "brand": "INTEC",
+    "code": "",
+    "spec": "",
+    "note": "",
+    "image": "seed-con-lan_564x220.png"
+   }
+  ]
+ }
+]

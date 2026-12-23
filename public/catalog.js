@@ -1,0 +1,272 @@
+import { h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
+import { stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
+import { historyOf, historyDialog } from './history.js';
+import { productDialog, opensProduct } from './product.js';
+import { useBrands } from './brands.js';
+import { nameOf } from './match.js';
+import { groupDialog, mergeDialog, suggestDialog, suggestGroups, valuesOf } from './group.js';
+
+export const catalog = { devices: [] };
+const NONE = '\u0000';
+
+/** Tìm theo mã, không theo thiết bị: gộp hay tách nhóm thì mã vẫn giữ nguyên id. */
+export function findVariant(id) {
+  const device = id ? catalog.devices.find((d) => d.variants.some((v) => v.id === id)) : null;
+  return { device, variant: device?.variants.find((v) => v.id === id) };
+}
+
+export async function loadCatalog() {
+  const [devices, aliases] = await Promise.all([api('GET', '/api/catalog'), api('GET', '/api/brands')]);
+  catalog.devices = devices;
+  useBrands(aliases, [...new Set(devices.flatMap((d) => d.variants.map((v) => v.brand)))].filter(Boolean));
+  refreshLists();
+}
+
+const options = (id, values) => {
+  const uniq = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  document.getElementById(id).replaceChildren(...uniq.map((value) => h('option', { value })));
+};
+export { options as fillDatalist };
+
+function refreshLists() {
+  const d = catalog.devices;
+  options('dl-category', d.map((x) => x.category));
+  options('dl-purpose', d.map((x) => x.purpose));
+  options('dl-unit', d.map((x) => x.unit));
+  options('dl-brand', d.flatMap((x) => x.variants.map((v) => v.brand)));
+}
+
+export const FACETS = [
+  { key: 'category', title: 'Loại', none: 'Chưa phân loại', of: (d) => [d.category] },
+  { key: 'brand', title: 'Hãng', none: 'Chưa ghi hãng', of: (d) => d.variants.map((v) => v.brand) },
+  { key: 'purpose', title: 'Công dụng', none: 'Chưa ghi công dụng', of: (d) => [d.purpose] },
+];
+
+/** Lọc danh mục. Từ khóa khớp từng từ, không cần đúng thứ tự hay đúng dấu. */
+export function filterCatalog(query, filters, skip) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const same = (value, wanted) => value === (wanted === NONE ? '' : wanted);
+  return catalog.devices.flatMap((d) => {
+    if (filters.category && skip !== 'category' && !same(d.category, filters.category)) return [];
+    if (filters.purpose && skip !== 'purpose' && !same(d.purpose, filters.purpose)) return [];
+    const head = fold([d.name, d.category, d.purpose].join(' '));
+    const variants = d.variants.filter((v) => {
+      if (filters.brand && skip !== 'brand' && !same(v.brand, filters.brand)) return false;
+      const all = `${head} ${fold([v.brand, v.code, v.spec, v.emcCode, v.barcode, v.label, ...Object.values(valuesOf(v))].join(' '))}`;
+      return words.every((w) => all.includes(w));
+    });
+    return variants.length ? [{ ...d, variants }] : [];
+  });
+}
+
+export function facetCounts(facet, query, filters) {
+  const counts = new Map();
+  for (const d of filterCatalog(query, filters, facet.key)) {
+    for (const v of new Set(facet.of(d))) counts.set(v || NONE, (counts.get(v || NONE) || 0) + d.variants.filter((x) => facet.key !== 'brand' || x.brand === v).length);
+  }
+  if (filters[facet.key] && !counts.has(filters[facet.key])) counts.set(filters[facet.key], 0);
+  return [...counts].sort(([a], [b]) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'vi'))
+    .map(([value, count]) => ({ value, count, label: value === NONE ? facet.none : value }));
+}
+
+const plain = (d) => ({ name: d.name, category: d.category, purpose: d.purpose, unit: d.unit, params: d.params, variants: d.variants });
+
+export async function saveDevice(id, data) {
+  const saved = await api(id ? 'PUT' : 'POST', id ? `/api/devices/${id}` : '/api/devices', data);
+  await loadCatalog();
+  return saved;
+}
+
+/** Hộp thoại thêm / sửa thiết bị. Trả về thiết bị đã lưu, hoặc null nếu đóng lại. */
+export function deviceDialog(device, preset = {}) {
+  return new Promise((resolve) => {
+    let result = null;
+    const model = structuredClone(device ? plain(device) : { name: '', category: '', purpose: '', unit: '', params: [], variants: [], ...preset });
+    if (!model.variants.length) model.variants.push({});
+    const bind = (obj, key, props = {}) => h('input', { class: 'in', value: obj[key] || '', oninput: (e) => { obj[key] = e.target.value; }, ...props });
+    const rows = h('div');
+    const label = (t, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, t), input);
+    const drawRows = () => rows.replaceChildren(...model.variants.map((v, i) => h('div', { class: 'vblock' },
+      imageField(() => v.image, (x) => { v.image = x; }, () => v.link),
+      h('div', { class: 'grid' },
+        label('Hãng', bind(v, 'brand', { list: 'dl-brand' })),
+        label('Mã hàng', bind(v, 'code')),
+        label('Quy cách', bind(v, 'spec'), 'wide'),
+        model.params.map((p) => label(p, h('input', { class: 'in', value: v.attrs?.[p] || '', placeholder: valuesOf({ ...v, attrs: {} })[p] || '', oninput: (e) => { v.attrs = { ...v.attrs, [p]: e.target.value }; } }))),
+        label('Link mua', bind(v, 'link', { type: 'url', placeholder: 'https://' }), 'full'),
+        h('details', { class: 'more full', open: Boolean(v.emcCode || v.stockId || v.barcode || v.label) }, h('summary', {}, 'Thêm'), h('div', { class: 'grid' },
+          model.variants.length > 1 && label('Tên riêng', bind(v, 'label', { placeholder: model.name })),
+          label('EMC code', bind(v, 'emcCode')),
+          label('Mã vạch', bind(v, 'barcode')),
+          stock.connected && label('Hàng trong kho', h('select', { class: 'in', onchange: (e) => { v.stockId = e.target.value; } },
+            h('option', { value: '' }, 'Tự khớp theo mã'),
+            stock.items.map((x) => h('option', { value: x.id, selected: v.stockId === x.id }, [x.name, x.code].filter(Boolean).join(' · ')))), 'wide')))),
+      model.variants.length > 1 ? iconBtn('trash', 'Xóa mã này', () => { model.variants.splice(i, 1); drawRows(); }, 'del') : h('span'))));
+    drawRows();
+    const err = h('span', { class: 'err', role: 'alert' });
+    const submit = async (e) => {
+      e.preventDefault();
+      try {
+        result = await saveDevice(device?.id, model);
+        dlg.close();
+        toast(device ? 'Đã lưu thiết bị' : 'Đã thêm vào danh mục');
+      } catch (x) { err.textContent = x.message; }
+    };
+    const dlg = h('dialog', { onclose: () => { dlg.remove(); resolve(result); } },
+      h('form', { onsubmit: submit },
+        h('div', { class: 'dlg-head' }, h('h2', {}, device ? 'Sửa sản phẩm' : 'Thêm sản phẩm'), iconBtn('close', 'Đóng', () => dlg.close())),
+        h('div', { class: 'dlg-body' },
+          h('div', { class: 'grid' },
+            label('Tên', bind(model, 'name', { required: true, autofocus: true }), 'wide'),
+            label('Loại', bind(model, 'category', { list: 'dl-category', placeholder: 'PLC' })),
+            label('Đơn vị', bind(model, 'unit', { list: 'dl-unit' })),
+            label('Công dụng', bind(model, 'purpose', { list: 'dl-purpose' }), 'wide'),
+            label('Thông số để so sánh', h('input', { class: 'in', value: model.params.join(', '), placeholder: 'Chiều cao, Bước tia', onchange: (e) => { model.params = [...new Set(e.target.value.split(/[,;]/).map((x) => x.trim()).filter(Boolean))]; drawRows(); } }), 'wide')),
+          rows,
+          h('button', { type: 'button', class: 'btn', onclick: () => { model.variants.push({}); drawRows(); rows.lastChild.querySelector('input').focus(); } }, icon('plus'), 'Mã khác')),
+        h('div', { class: 'dlg-foot' }, err,
+          h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'Hủy'),
+          h('button', { class: 'btn primary' }, 'Lưu'))));
+    document.body.append(dlg);
+    dlg.showModal();
+  });
+}
+
+/** Sửa tên hãng viết sai. Gõ trùng tên hãng khác thì hai hãng thành một. */
+function brandsDialog() {
+  return new Promise((resolve) => {
+    let done = false;
+    const counts = new Map();
+    for (const v of catalog.devices.flatMap((d) => d.variants)) if (v.brand) counts.set(v.brand, (counts.get(v.brand) || 0) + 1);
+    const rows = [...counts].sort(([a], [b]) => a.localeCompare(b, 'vi')).map(([name, n]) => ({ name, n, input: h('input', { class: 'in', value: name, list: 'dl-brand', 'aria-label': `Tên đúng của ${name}` }) }));
+    const save = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
+      const changes = rows.filter((r) => r.input.value.trim() && r.input.value.trim() !== r.name);
+      if (!changes.length) { dlg.close(); return; }
+      save.disabled = true;
+      try {
+        for (const r of changes) { await api('PUT', '/api/brands', { from: r.name, to: r.input.value.trim() }); done = true; }
+        toast(`Đã sửa ${changes.length} hãng`);
+        dlg.close();
+      } catch (e) { toast(e.message, { bad: true }); save.disabled = false; }
+    } }, 'Lưu');
+    const dlg = openDialog('Tên hãng', 'small', h('div', { class: 'brand-list' }, rows.map((r) => [r.input, h('small', {}, `${r.n} mã`)])), h('div', { class: 'ask-foot' }, save));
+    dlg.addEventListener('close', async () => { if (done) await loadCatalog().catch(() => {}); resolve(done); });
+  });
+}
+
+/** Tải dần ảnh mẫu đã tra sẵn về máy. Link hỏng thì bỏ qua hẳn, lỗi mạng thì để lần mở app sau. */
+export async function fetchPendingImages() {
+  let done = 0;
+  for (const { id, url } of await api('GET', '/api/pending-images')) {
+    try {
+      await api('PUT', `/api/variants/${id}/image`, { image: await imageFromWeb(url) });
+      done += 1;
+    } catch (e) {
+      if (e.status === 422) await api('PUT', `/api/variants/${id}/image`, { image: '' });
+    }
+  }
+  return done;
+}
+
+export function catalogView(root) {
+  const state = { query: '', filters: {} };
+  const facets = h('aside', { class: 'facets' });
+  const list = h('div', { class: 'products' });
+  const count = h('p');
+
+  const quick = (d, key, label) => h('input', {
+    class: 'in', list: `dl-${key}`, value: d[key], placeholder: label, 'aria-label': `${label} của ${d.name}`,
+    onchange: async (e) => {
+      try { await saveDevice(d.id, { ...plain(d), [key]: e.target.value }); toast('Đã lưu'); draw(); } catch (x) { toast(x.message, { bad: true }); }
+    },
+  });
+
+  const removeProduct = async (full, v) => {
+    const label = [full.name, v.brand, v.code].filter(Boolean).join(' · ');
+    if (!await confirmBox('Xóa sản phẩm?', `${label}. Các phiếu đã lập không thay đổi.`, 'Xóa')) return;
+    try {
+      if (full.variants.length > 1) await saveDevice(full.id, { ...plain(full), variants: full.variants.filter((x) => x.id !== v.id) });
+      else { await api('DELETE', `/api/devices/${full.id}`); await loadCatalog(); }
+      draw();
+      toast('Đã xóa sản phẩm');
+    } catch (x) { toast(x.message, { bad: true }); }
+  };
+
+  /** Mỗi sản phẩm (một hãng, một mã) là một thẻ riêng. */
+  const card = (d, v) => {
+    const full = catalog.devices.find((x) => x.id === d.id);
+    const kept = stockOf(nameOf(d, v), v);
+    const past = historyOf({ variantId: v.id, code: v.code, brand: v.brand });
+    const item = { ...v, name: nameOf(d, v) };
+    return h('article', { class: 'product' },
+      h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng: ${d.name} ${v.code}`, onclick: () => productDialog(item) }, thumb(v.image, 'big', d.name)), kept && stockTag(kept, () => stockDialog(kept)),
+      h('div', { class: 'product-body opens', onclick: opensProduct(() => item) },
+        h('h2', {}, d.name),
+        h('p', { class: 'ident' }, v.brand && h('b', {}, v.brand), v.code && h('span', { class: 'code' }, v.code)),
+        v.spec && h('p', { class: 'sub', title: v.spec }, v.spec)),
+      h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
+      h('div', { class: 'acts' },
+        past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
+        h('span', { class: 'grow' }), buyLink(v.link),
+        iconBtn('merge', 'Gộp với món cùng loại', async () => { if (await mergeDialog([full])) draw(); }),
+        iconBtn('edit', 'Sửa, thêm mã khác', async () => { if (await deviceDialog(full)) draw(); }),
+        iconBtn('trash', 'Xóa sản phẩm', () => removeProduct(full, v), 'del')));
+  };
+
+  const removeGroup = async (d) => {
+    if (!await confirmBox('Xóa cả nhóm?', `${d.name}, gồm ${d.variants.length} mã. Các phiếu đã lập không thay đổi.`, 'Xóa')) return;
+    try { await api('DELETE', `/api/devices/${d.id}`); await loadCatalog(); draw(); toast('Đã xóa nhóm'); } catch (x) { toast(x.message, { bad: true }); }
+  };
+
+  /** Thiết bị có nhiều mã: một thẻ, bấm vào để so sánh các mã. */
+  const groupCard = (d) => {
+    const full = catalog.devices.find((x) => x.id === d.id);
+    const open = () => groupDialog(full, { shown: d.variants, manage: { edit: async () => { if (await deviceDialog(full)) draw(); }, changed: draw } });
+    const pics = [...new Set(d.variants.map((v) => v.image).filter(Boolean))].slice(0, 4);
+    return h('article', { class: 'product multi' },
+      h('button', { type: 'button', class: 'pic', title: 'So sánh các mã', 'aria-label': `So sánh ${full.variants.length} mã: ${d.name}`, onclick: open },
+        pics.length > 1 ? h('div', { class: 'pics' }, pics.map((x) => thumb(x, 'mid'))) : thumb(pics[0], 'big', d.name)),
+      h('div', { class: 'product-body opens', onclick: (e) => { if (!String(getSelection())) open(e); } },
+        h('h2', {}, d.name),
+        h('p', { class: 'ident' }, h('b', {}, `${full.variants.length} mã`), h('span', {}, [...new Set(full.variants.map((v) => v.brand).filter(Boolean))].join(', '))),
+        h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', '))),
+      h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
+      h('div', { class: 'acts' }, h('span', { class: 'grow' }),
+        iconBtn('merge', 'Gộp thêm món cùng loại', async () => { if (await mergeDialog([full])) draw(); }),
+        iconBtn('edit', 'Sửa, thêm mã khác', async () => { if (await deviceDialog(full)) draw(); }),
+        iconBtn('trash', 'Xóa cả nhóm', () => removeGroup(full), 'del')));
+  };
+
+  const suggest = h('span');
+  const draw = () => {
+    const groups = suggestGroups(catalog.devices);
+    suggest.replaceChildren(groups.length ? h('button', { type: 'button', class: 'btn', onclick: async () => { if (await suggestDialog(groups)) draw(); } }, icon('merge'), `Gợi ý gộp (${groups.length})`) : '');
+    const opened = new Set([...facets.querySelectorAll('details[open]')].map((x) => x.dataset.key));
+    facets.replaceChildren(...FACETS.map((f, i) => h('details', { 'data-key': f.key, open: facets.children.length ? opened.has(f.key) : i === 0 }, h('summary', {}, f.title, icon('down')),
+      facetCounts(f, state.query, state.filters).map((o) => h('button', {
+        type: 'button', class: `facet${state.filters[f.key] === o.value ? ' on' : ''}${o.value === NONE ? ' none' : ''}`,
+        'aria-pressed': String(state.filters[f.key] === o.value),
+        onclick: () => { state.filters[f.key] = state.filters[f.key] === o.value ? '' : o.value; draw(); },
+      }, h('span', {}, o.label), h('span', {}, o.count))),
+      f.key === 'brand' && h('button', { type: 'button', class: 'facet edit', onclick: async () => { if (await brandsDialog()) { state.filters.brand = ''; draw(); } } }, h('span', {}, 'Sửa tên hãng'), icon('edit')))));
+    const found = filterCatalog(state.query, state.filters);
+    const codes = found.reduce((n, d) => n + d.variants.length, 0);
+    count.textContent = `${found.length} món${codes > found.length ? ` · ${codes} mã` : ''}`;
+    list.replaceChildren(...(found.length ? found.map((d) => (catalog.devices.find((x) => x.id === d.id).variants.length > 1 ? groupCard(d) : card(d, d.variants[0]))) : [h('div', { class: 'list empty' },
+      icon('search'), h('p', {}, 'Không tìm thấy'))]));
+  };
+
+  const kho = stockStatus(async () => { await loadCatalog(); draw(); });
+  const add = async () => {
+    const preset = { category: state.filters.category === NONE ? '' : state.filters.category || '', purpose: state.filters.purpose === NONE ? '' : state.filters.purpose || '' };
+    if (await deviceDialog(null, preset)) draw();
+  };
+  root.replaceChildren(h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Thiết bị'), count), kho.box,
+      h('div', { class: 'right' },
+        h('div', { class: 'search', style: 'width:260px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm thiết bị', oninput: (e) => { state.query = e.target.value; draw(); } })),
+        suggest,
+        h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm'))),
+    h('div', { class: 'catalog' }, facets, list)));
+  draw();
+}

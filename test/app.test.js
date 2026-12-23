@@ -1,0 +1,403 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import ExcelJS from 'exceljs';
+import { createApp } from '../server.js';
+import { webImage, findImage, isPrivate } from '../lib/web-image.js';
+import { openStore } from '../lib/db.js';
+import { csvUrl } from '../lib/stock.js';
+import { canonBrand } from '../public/brands.js';
+import { groupProjects } from '../public/status.js';
+import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
+import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine } from '../public/match.js';
+
+const CSV = [
+  ',Ngày nhập kho,THÙNG SỐ,TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE',
+  '1,,1,Cảm biến A,GT- 1,H,pcs,10,4,"a, ""b""\nc"',
+  '2,,2,Len,MH1,,pcs,4,,', '3,,3,Len,MH1,,pcs,3,,',
+  '4,,4,Công tắc vàng,GW1,,cái,5,,', '5,,4,Công tắc xanh,GW1,,cái,6,0,',
+  '6,,5,Hàng vision,,,,,,', '7,,6,Aptomat,A9F 74210,Schneider,cái,2,1,',
+].join('\r\n');
+let reply;
+const csvReply = () => new Response(CSV, { headers: { 'content-type': 'text/csv; charset=utf-8' } });
+
+let server;
+let base;
+before(async () => {
+  server = createApp({ dataDir: mkdtempSync(path.join(tmpdir(), 'dnmh-')), fetchImpl: async (url, init) => reply(url, init) });
+  reply = csvReply;
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  await api('PUT', '/api/stock', { link: 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz/edit?gid=1' });
+});
+after(() => { server.closeAllConnections(); server.close(); });
+
+const api = async (method, url, body) => {
+  const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  return { status: r.status, data: await r.json() };
+};
+
+test('danh mục được nạp sẵn từ các file mẫu', async () => {
+  const { data } = await api('GET', '/api/catalog');
+  const rccb = data.find((d) => d.name === 'Aptomat chống giật');
+  assert.deepEqual(rccb.variants.map((v) => v.code).sort(), ['A9R30225', 'EZ9D34632']);
+});
+
+test('thêm hãng cho thiết bị giữ nguyên các hãng cũ', async () => {
+  const { data: d } = await api('POST', '/api/devices', { name: 'PLC', category: 'PLC', variants: [{ brand: 'X', code: '1' }] });
+  const { data: u } = await api('PUT', `/api/devices/${d.id}`, { ...d, variants: [...d.variants, { brand: 'Y', code: '2' }] });
+  assert.deepEqual(u.variants.map((v) => v.brand), ['X', 'Y']);
+  assert.equal(u.variants[0].id, d.variants[0].id);
+  assert.equal((await api('POST', '/api/devices', { name: ' ', variants: [{}] })).status, 400);
+});
+
+test('không ghi đè phiếu vừa được sửa ở nơi khác', async () => {
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'P' }, lines: [] });
+  assert.equal((await api('PUT', `/api/requests/${r.id}`, r)).status, 200);
+  assert.equal((await api('PUT', `/api/requests/${r.id}`, r)).status, 409);
+});
+
+test('file Excel đúng form chung', async () => {
+  const { data: r } = await api('POST', '/api/requests', {
+    header: { project: 'Dự án/1', date: '2026-12-23', requester: 'Người A', checker: 'Người B', deliveryDate: '2026-12-31', type: 'Mua theo dự án', contract: 'PO1' },
+    lines: [
+      { name: 'Aptomat', brand: 'Schneider', code: 'A9F74210', unit: 'Cái', qty: 3, sets: 2, marked: true, note: 'Gấp', link: 'https://example.com/a' },
+      { name: 'Dây', unit: 'PCS', qty: 1, deliveryDate: '2027-01-05', image: 'seed-usb-typec_593x323.png' },
+    ],
+  });
+  const res = await fetch(`${base}/api/requests/${r.id}/excel`);
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /\[20261223\] Dự án-1-DNMH\.xlsx/);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await res.arrayBuffer());
+  const ws = wb.getWorksheet('Đề nghị mua hàng');
+  const at = (a) => ws.getCell(a).value;
+  assert.equal(at('A4'), 'PHIẾU ĐỀ NGHỊ MUA HÀNG');
+  assert.equal(at('F7'), 'Ngày 23 Tháng 12 Năm 2026');
+  assert.deepEqual([at('B16'), at('C16'), at('E16')], ['Aptomat', 'A9F74210', 'Schneider']);
+  assert.equal(at('J16').formula, 'H16*I16');
+  assert.equal(at('J16').result, 6);
+  assert.equal(at('L16').toISOString().slice(0, 10), '2026-12-31');
+  assert.equal(at('L17').toISOString().slice(0, 10), '2027-01-05');
+  assert.equal(at('S17'), 'PO1');
+  assert.equal(ws.getCell('A16').fill.fgColor.argb, 'FFFFFF00');
+  assert.equal(ws.getImages().length, 2);
+  assert.deepEqual(at('Q16'), { text: 'Gấp\nhttps://example.com/a', hyperlink: 'https://example.com/a' });
+  assert.deepEqual([at('A18'), at('H18'), at('P18')], ['Người lập phiếu', 'Người kiểm tra', 'Người duyệt']);
+  assert.deepEqual([at('A21'), at('H21')], ['Người A', 'Người B']);
+});
+
+test('đọc tồn kho, đưa vào danh mục, không thêm lại món đã xóa', async () => {
+  const { data: s } = await api('GET', '/api/stock?refresh');
+  const of = (name) => s.items.find((i) => i.name === name);
+  assert.equal(s.connected, true);
+  assert.deepEqual([of('Cảm biến A').qty, of('Cảm biến A').note], [4, 'a, "b"\nc']);
+  assert.deepEqual([of('Len').qty, of('Len').fromReceived], [7, true]);
+  assert.deepEqual([of('Công tắc vàng').qty, of('Công tắc xanh').qty], [5, 0]);
+  assert.equal(of('Hàng vision'), undefined);
+  let { data: c } = await api('GET', '/api/catalog');
+  const len = c.find((d) => d.name === 'Len');
+  assert.equal(len.variants.length, 1);
+  assert.equal(c.find((d) => d.name === 'Aptomat').variants.length, 1);
+  await api('DELETE', `/api/devices/${len.id}`);
+  await api('GET', '/api/stock?refresh');
+  ({ data: c } = await api('GET', '/api/catalog'));
+  assert.equal(c.some((d) => d.name === 'Len'), false);
+});
+
+test('mất kết nối kho thì báo rõ và không trả số cũ', async () => {
+  await api('GET', '/api/stock?refresh');
+  for (const bad of [() => { throw new TypeError('fetch failed'); }, () => new Response('<html>', { headers: { 'content-type': 'text/html' } })]) {
+    reply = bad;
+    const { status, data } = await api('GET', '/api/stock?refresh');
+    assert.equal(status, 200);
+    assert.equal(data.connected, false);
+    assert.equal(data.items, undefined);
+  }
+  reply = csvReply;
+});
+
+test('chỉ nhận link Google Sheet', async () => {
+  assert.equal(csvUrl('http://127.0.0.1/'), null);
+  assert.equal((await api('PUT', '/api/stock', { link: 'https://example.com' })).status, 400);
+});
+
+test('link và ảnh tra sẵn được điền một lần, link lạ bị bỏ', async () => {
+  const { data: c } = await api('GET', '/api/catalog');
+  const d = c.find((x) => x.name === 'Contactor');
+  assert.match(d.variants[0].link, /lc1d25m7/i);
+  assert.match(d.variants[0].image, /^anh-lc1d25m7_/);
+  assert.equal((await fetch(`${base}/images/${d.variants[0].image}`)).status, 200);
+  // Trùng mã nhưng khác màu thì ảnh cũng khác.
+  const buttons = c.flatMap((x) => x.variants).filter((v) => v.code === 'LA38-11');
+  assert.equal(new Set(buttons.map((v) => v.image)).size, 2);
+  await api('PUT', `/api/variants/${d.variants[0].id}/image`, { image: 'abc_10x10.jpg' });
+  const { data: u } = await api('PUT', `/api/devices/${d.id}`, { ...d, variants: [{ ...d.variants[0], image: 'abc_10x10.jpg', link: 'javascript:alert(1)' }] });
+  assert.deepEqual([u.variants[0].link, u.variants[0].image], ['', 'abc_10x10.jpg']);
+  assert.ok(!(await api('GET', '/api/pending-images')).data.some((j) => j.id === d.variants[0].id));
+});
+
+test('lấy ảnh từ trang sản phẩm, chặn địa chỉ nội bộ', async () => {
+  const pages = {
+    'https://shop.test/p': () => new Response('<meta property="og:image" content="/i.png?a=1&amp;b=2">', { headers: { 'content-type': 'text/html' } }),
+    'https://shop.test/i.png?a=1&b=2': () => new Response('PNG', { headers: { 'content-type': 'image/png' } }),
+    'https://shop.test/in': () => new Response(null, { status: 302, headers: { location: 'http://192.168.1.1/' } }),
+  };
+  const opts = { fetchImpl: async (u) => pages[u](), resolve: async (host) => [{ address: host === '192.168.1.1' ? host : '93.184.216.34' }] };
+  assert.equal((await webImage('https://shop.test/p', opts)).type, 'image/png');
+  await assert.rejects(webImage('https://shop.test/in', opts), /nội bộ/);
+  assert.deepEqual(['127.0.0.1', '::1', '::ffff:10.0.0.1', '8.8.8.8'].map(isPrivate), [true, true, true, false]);
+  assert.equal(findImage('<p>', 'https://a.b'), null);
+});
+
+const upload = async (buffer) => {
+  const r = await fetch(`${base}/api/import`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buffer });
+  return { status: r.status, data: await r.json() };
+};
+
+test('nhập lại file app xuất ra được đúng các dòng cũ', async () => {
+  const { data: r } = await api('POST', '/api/requests', {
+    header: { project: 'Dự án nhập', date: '2026-12-23', deliveryDate: '2026-12-31' },
+    lines: [{ name: 'Aptomat', brand: 'Schneider', code: 'A9F74210', unit: 'Cái', qty: 3, sets: 2 }, { name: 'Dây', qty: 1.125 }],
+  });
+  const file = await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer();
+  const { data } = await upload(Buffer.from(file));
+  assert.equal(data.header.project, 'Dự án nhập');
+  const lines = toLines(data.rows, data.map);
+  assert.deepEqual(lines.map(({ line: l }) => [l.name, l.code, l.brand, l.qty, l.sets, l.deliveryDate]),
+    [['Aptomat', 'A9F74210', 'Schneider', 3, 2, '2026-12-31'], ['Dây', '', '', 1.125, 1, '2026-12-31']]);
+});
+
+test('nhập BOM dạng CSV, cột nhãn hiệu của mẫu cũ, file không đọc được', async () => {
+  const { data } = await upload(Buffer.from('BOM tủ điện\nNo;Part Number;Manufacturer;Description;Qty\n1;ABC-1;Omron;Rơ le, 24V;1.500\n;;;Phần cơ khí;\n'));
+  const lines = toLines(data.rows, data.map);
+  assert.deepEqual([lines[0].line.name, lines[0].line.code, lines[0].line.brand, lines[0].line.qty], ['Rơ le, 24V', 'ABC-1', 'Omron', 1500]);
+  assert.equal(lines[1].skip, true);
+  const heads = (...h) => h.map((head) => ({ head, sub: '' }));
+  assert.equal(guessColumns(heads('Tên thiết bị', 'Nhãn hiệu', 'Maker')).code, 1);
+  assert.equal(guessColumns(heads('Tên thiết bị', 'Mã hàng', 'Nhãn hiệu')).brand, 2);
+  assert.equal((await upload(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]))).status, 400);
+  assert.equal((await upload(Buffer.from('PKhỏng'))).status, 400);
+});
+
+test('chỉ tự khớp khi chắc chắn, còn lại phải hỏi', () => {
+  const v = (id, brand, code, spec = '') => ({ id, brand, code, spec });
+  const devices = [
+    { id: 1, name: 'Aptomat', variants: [v(1, 'Schneider', 'A9F74210')] },
+    { id: 2, name: 'Nút ấn', variants: [v(2, 'CML', 'LA38-11', 'Màu xanh'), v(3, 'CML', 'LA38-11', 'Màu đỏ')] },
+    { id: 3, name: 'Dây', variants: [v(4, '', '', '0.3mm')] },
+  ];
+  const state = (line) => matchLine({ name: '', code: '', brand: '', spec: '', ...line }, devices).state;
+  assert.equal(state({ code: 'a9f 74210' }), 'ok');
+  assert.equal(state({ code: 'A9F74210', brand: 'LS' }), 'ask');
+  assert.equal(state({ code: 'A9F74210X' }), 'ask');
+  assert.equal(state({ code: 'LA38-11' }), 'ask');
+  assert.equal(state({ name: 'Nút ấn', code: 'LA38-11', spec: 'màu đỏ' }), 'ok');
+  assert.equal(state({ name: 'dây' }), 'ask');
+  assert.equal(state({ name: 'Dây', spec: '0.3mm' }), 'ok');
+  assert.equal(state({ name: 'Van', code: 'VX1' }), 'new');
+  assert.equal(matchScan('A9F74210', devices).sure, true);
+  assert.deepEqual([matchScan('https://x.vn/A9F74210?a=1', devices).sure, matchScan('https://x.vn/A9F74210?a=1', devices).options.length], [false, 1]);
+  assert.equal(matchScan('3606480000000', devices).options.length, 0);
+});
+
+test('mã vạch đã gán được nhớ lại', async () => {
+  const { data: d } = await api('POST', '/api/devices', { name: 'Có mã vạch', variants: [{ code: 'MV1', barcode: '8930000000019' }] });
+  assert.equal(d.variants[0].barcode, '8930000000019');
+  assert.equal(matchScan('8930000000019', (await api('GET', '/api/catalog')).data).sure, true);
+});
+
+test('bộ mẫu bỏ thông tin riêng của phiếu', async () => {
+  assert.equal((await api('POST', '/api/kits', { name: '', lines: [{ name: 'A' }] })).status, 400);
+  assert.equal((await api('POST', '/api/kits', { name: 'Rỗng', lines: [] })).status, 400);
+  const { data } = await api('POST', '/api/kits', { name: 'Tủ PLC', lines: [{ name: 'A', qty: 2, note: 'Gấp', contract: 'PO1', deliveryDate: '2026-12-31' }] });
+  const kit = data.find((k) => k.name === 'Tủ PLC');
+  assert.deepEqual([kit.lines[0].qty, kit.lines[0].note, kit.lines[0].contract, kit.lines[0].deliveryDate], [2, '', '', '']);
+  assert.equal((await api('DELETE', `/api/kits/${kit.id}`)).data.some((k) => k.id === kit.id), false);
+});
+
+test('lịch sử gồm mọi phiếu, mới nhất trước, nhân cả số bộ', async () => {
+  for (const [project, date, qty] of [['Cũ', '2026-01-02', 1], ['Mới', '2026-02-03', 4]]) {
+    await api('POST', '/api/requests', { header: { project, date }, lines: [{ name: 'Van', code: 'LS-01', brand: 'X', qty, sets: 2 }] });
+  }
+  const { data } = await api('GET', '/api/history');
+  const van = data.filter((r) => sameItem({ code: 'ls-01', brand: '' }, r));
+  assert.deepEqual(van.map((r) => [r.project, r.total]), [['Mới', 8], ['Cũ', 2]]);
+  assert.equal(sameItem({ code: 'LS-01', brand: 'Y' }, van[0]), false);
+});
+
+test('đọc ngược file app xuất không mất thông tin, kể cả phần người mua điền', async () => {
+  const header = { project: 'Dự án: A', number: '12', date: '2026-12-23', requester: 'Người A', position: 'KS', department: 'Điện', checker: 'Người B', approver: 'Người C', deliveryDate: '2026-12-31', type: 'Phát sinh', contract: 'PO1' };
+  const { data: r } = await api('POST', '/api/requests', { header, lines: [
+    { name: 'Aptomat', code: 'A9F74210', emcCode: 'E1', brand: 'Schneider', spec: '2P\n10A', unit: 'Cái', qty: 3, sets: 2, issued: 4, actualDate: '2026-12-30', note: 'Gấp\nĐã đặt', reason: 'Thay', marked: true, link: 'https://example.com/a' },
+    { name: 'Dây', qty: 1, image: 'seed-usb-typec_593x323.png' },
+  ] });
+  const file = await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer();
+  const { data } = await upload(Buffer.from(file));
+  assert.equal(data.own, true);
+  assert.equal(data.uid, r.uid);
+  const { deliveryDate, type, contract, ...rest } = header;
+  assert.deepEqual(data.header, rest);
+  const [a, b] = toLines(data.rows, data.map).map((x) => ({ ...x.line, ...data.extras[x.row] }));
+  assert.deepEqual([a.spec, a.emcCode, a.qty, a.sets, a.issued, a.actualDate, a.reason, a.marked, a.link, a.note], ['2P\n10A', 'E1', 3, 2, 4, '2026-12-30', 'Thay', true, 'https://example.com/a', 'Gấp\nĐã đặt\nhttps://example.com/a']);
+  assert.deepEqual([a.deliveryDate, a.type, a.contract], ['2026-12-31', 'Phát sinh', 'PO1']);
+  assert.match(b.image, /^data:image\/png;base64,/);
+  assert.deepEqual([b.marked, b.link, b.issued, b.actualDate], [false, '', 0, '']);
+});
+
+test('AI: chỉ gửi danh mục, bỏ id lạ và mã tự nghĩ ra, đổi model khi hết lượt', async () => {
+  const sent = [];
+  const answer = { items: [
+    { id: 1, name: 'x', brand: '', code: '', spec: '', unit: '', qty: 2, why: 'cần' },
+    { id: 999999, name: 'Van khí', brand: 'SMC', code: 'BIA-1', spec: '24V', unit: 'cái', qty: -1, why: '' },
+    { id: 0, name: 'Rơ le', brand: 'Omron', code: 'MY2N', spec: '', unit: '', qty: 1, why: '' },
+  ], ask: ['Điện áp?'] };
+  try {
+    assert.equal((await api('POST', '/api/ai/list', { text: 'a' })).status, 400);
+    assert.deepEqual((await api('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).data, { ready: true });
+    reply = (url, init) => {
+      sent.push({ url, ...init, body: JSON.parse(init.body) });
+      if (sent.length === 1) return new Response('{}', { status: 429 });
+      return Response.json({ status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(answer) }] }] });
+    };
+    const { data } = await api('POST', '/api/ai/list', { text: 'cần rơ le omron my2n' });
+    assert.deepEqual(data.items.map((x) => [x.variantId, x.brand, x.code, x.qty]), [[1, '', '', 2], [null, '', '', 0], [null, 'Omron', 'MY2N', 1]]);
+    assert.deepEqual(data.ask, ['Điện áp?']);
+    assert.notEqual(sent[0].body.model, sent[1].body.model);
+    assert.equal(sent[1].body.store, false);
+    assert.equal(/Người A|Dự án nhập|Dự án: A/.test(sent[1].body.input), false);
+    assert.equal(JSON.stringify((await api('GET', '/api/ai')).data).includes('khoa'), false);
+    reply = () => new Response('{"error":{"message":"API key not valid"}}', { status: 400 });
+    assert.match((await api('POST', '/api/ai/list', { text: 'a' })).data.error, /Khóa AI/);
+  } finally { reply = csvReply; }
+});
+
+test('danh mục không nhận món trùng mã, khác màu thì được', async () => {
+  const make = (v, name = 'Nút thử') => api('POST', '/api/devices', { name, variants: [].concat(v) });
+  const { data: d } = await make({ brand: 'X', code: 'NT-1', spec: 'Màu vàng' });
+  assert.equal((await make({ code: 'nt- 1', spec: 'màu vàng' }, 'Tên khác')).status, 409);
+  assert.equal((await make({ code: 'NT-1' })).status, 409);
+  assert.equal((await make([{ code: 'NT-2' }, { code: 'NT-2' }])).status, 409);
+  assert.equal((await make({ code: 'NT-1', spec: 'Màu xanh' })).status, 200);
+  assert.equal((await api('PUT', `/api/devices/${d.id}`, { ...d, purpose: 'Tủ điện' })).status, 200);
+  assert.equal((await api('PUT', `/api/devices/${d.id}`, { ...d, variants: [{ ...d.variants[0], spec: 'Màu xanh' }] })).status, 409);
+  await make({ spec: 'Đỏ' }, 'Dây thử');
+  assert.equal((await make({ spec: 'đỏ' }, 'dây thử')).status, 409);
+  assert.equal((await make({ spec: 'Đen' }, 'Dây thử')).status, 200);
+});
+
+test('dòng trùng: so theo mã và quy cách, gộp không mất số lượng và thông tin', () => {
+  assert.equal(isDuplicate({ code: 'A 1', spec: '' }, { code: 'a1', spec: 'đỏ' }), true);
+  assert.equal(isDuplicate({ code: 'A 1', spec: '' }, { code: 'a1', spec: 'đỏ' }, true), false);
+  assert.equal(isDuplicate({ code: 'A1', name: 'X' }, { code: 'A2', name: 'X' }), false);
+  assert.equal(isDuplicate({ name: '' }, { name: '' }), false);
+  const a = { qty: 2, sets: 3, note: 'Gấp', contract: '', deliveryDate: '' };
+  mergeLine(a, { qty: 4, sets: 1, note: 'Gấp', contract: 'PO2', deliveryDate: '2027-01-05', unit: 'Cái' });
+  assert.deepEqual([a.qty, a.sets, a.note], [10, 1, 'Gấp\n4 Cái: giao 05/01/2027, hợp đồng PO2']);
+  const b = { qty: 0.1, sets: 2 };
+  mergeLine(b, { qty: 0.2, sets: 2 });
+  assert.deepEqual([b.qty, b.sets, b.note], [0.3, 2, '']);
+});
+
+test('giải thích mã: đúng nghĩa từng đoạn, không đoán đoạn lạ, không nhận mã hãng khác', () => {
+  const read = (code, brand) => decode(code, brand)?.parts.filter((p) => !p.sep).map((p) => [p.text, p.mean]);
+  assert.deepEqual(read('LC1D25M7', 'Schneider').at(-1), ['M7', 'Cuộn hút 220 V AC, 50/60 Hz']);
+  assert.deepEqual(read('lc1d25b7').at(-1), ['B7', '']);
+  assert.equal(decode('LC1D25M7', 'Chint'), null);
+  assert.equal(decode('A9F77410'), null);
+  assert.equal(decode('LA38-11', 'CML'), null);
+  assert.equal(decode(''), null);
+  assert.deepEqual(read('ETH13-L10-800-BR-M40B-C4-P', 'TOYO').map(([t]) => t), ['ETH', '13', 'L10', '800', 'BR', 'M', '40', 'B', 'C', '4', 'P']);
+  assert.deepEqual(read('CABLE-RZSH5M0-114-TS').slice(1, 4).map(([, m]) => m), ['Cáp nguồn động cơ, loại có phanh', 'Cho servo AC', 'Dài 5 m']);
+  assert.deepEqual(read('MY2-GSDC24(8PIN', 'OMRON').slice(-2), [['DC24', 'Cuộn hút DC 24 V'], ['(8PIN', '']]);
+  // Ghép các đoạn lại phải ra đúng mã, và mỗi quy tắc có đủ nghĩa cho mọi đoạn.
+  for (const c of ['KK60-10-C-400-A-1-F6-C-S2', 'ELM0H-0750FA80E', 'T110-3-C', 'E-SFJZ30-80-M6-N6-SC20', 'ECB17-L40-1600-RU-M75-C4-P', 'SFAB-600U-HQ10-2SV-M12', 'HG-KN73BJ-S100', 'MFMCA0050EED']) {
+    assert.equal(decode(c)?.parts.map((p) => p.text).join(''), c);
+  }
+  for (const r of RULES) {
+    assert.equal(new RegExp(`${r.re.source}|`).exec('').length - 1, r.means.length, r.re.source);
+    assert.match(r.source, /^https:/);
+  }
+});
+
+test('dự án: gom phiếu, đổi tên theo phiếu, chỉ xóa khi trống', async () => {
+  const add = (project, lines = []) => api('POST', '/api/requests', { header: { project }, lines });
+  assert.equal((await api('POST', '/api/projects', { name: 'Dự án mẫu' })).status, 200);
+  assert.equal((await api('POST', '/api/projects', { name: 'dự án  mẫu' })).status, 409);
+  assert.equal((await api('POST', '/api/projects', { name: ' ' })).status, 400);
+  const { data: a } = await add('Dự án mẫu', [{ name: 'Van', code: 'V1', qty: 2, issued: 2 }, { name: 'Dây', qty: 1, note: 'Tồn kho' }]);
+  const { data: b } = await add('DỰ ÁN MẪU', [{ name: 'Van', qty: 2, note: 'Đã đặt' }]);
+  const { data: saved } = await api('GET', '/api/projects');
+  const { data: requests } = await api('GET', '/api/requests');
+  const mine = groupProjects(requests, saved).find((p) => p.name === 'Dự án mẫu');
+  assert.deepEqual(mine.requests.map((r) => [r.id, r.status, r.done, r.need]).sort(), [[a.id, 'done', 1, 1], [b.id, 'doing', 0, 1]].sort());
+  assert.equal((await api('DELETE', '/api/projects', { name: 'Dự án mẫu' })).status, 409);
+  assert.equal((await api('PUT', '/api/projects', { name: 'Dự án mẫu', closed: true })).status, 200);
+  assert.equal((await api('PUT', '/api/projects', { name: 'Dự án mẫu', newName: 'Dự án khác' })).status, 200);
+  assert.equal((await api('GET', `/api/requests/${b.id}`)).data.header.project, 'Dự án khác');
+  assert.equal((await api('PUT', `/api/requests/${b.id}`, b)).status, 409);
+  assert.equal((await api('GET', '/api/projects')).data.find((p) => p.name === 'Dự án khác').closed, true);
+  await api('POST', '/api/projects', { name: 'Dự án mẫu' });
+  assert.equal((await api('PUT', '/api/projects', { name: 'Dự án mẫu', newName: 'dự án khác' })).status, 409);
+  await Promise.all([a, b].map((r) => api('DELETE', `/api/requests/${r.id}`)));
+  for (const name of ['Dự án khác', 'Dự án mẫu']) assert.equal((await api('DELETE', '/api/projects', { name })).status, 200);
+});
+
+test('gộp và tách mã cùng loại: giữ id, tên riêng, thông số', async () => {
+  const make = async (name, code, extra = {}) => (await api('POST', '/api/devices', { name, unit: 'Cái', variants: [{ code, ...extra }] })).data;
+  const a = await make('QCE08-20-140 2AA', 'QCE08-20-140 2AA');
+  const b = await make('Cảm biến an toàn', 'DK-QCE 12-20-220-2AA');
+  assert.equal(familyOf(b.variants[0].code), 'Cảm biến vùng an toàn');
+  assert.equal(familyOf('QCE08-20-150'), '');
+  assert.equal(attrsOf(b.variants[0].code)['Chiều cao'], '220 mm');
+  assert.equal((await api('POST', '/api/devices/merge', { ids: [a.id], name: 'X' })).status, 400);
+  const { data: g } = await api('POST', '/api/devices/merge', { ids: [a.id, b.id], name: 'Cảm biến vùng', labels: { [b.variants[0].id]: 'Cảm biến an toàn' } });
+  assert.deepEqual([g.id, g.name, g.variants.map((v) => [v.id, v.label])], [a.id, 'Cảm biến vùng', [[a.variants[0].id, ''], [b.variants[0].id, 'Cảm biến an toàn']]]);
+  const { data: saved } = await api('PUT', `/api/devices/${g.id}`, { ...g, params: ['Tầm xa', 'Tầm xa', ''], variants: g.variants.map((v, i) => ({ ...v, attrs: { 'Tầm xa': i ? '6 m' : '' } })) });
+  assert.deepEqual([saved.params, saved.variants.map((v) => v.attrs)], [['Tầm xa'], [{}, { 'Tầm xa': '6 m' }]]);
+  const { data: out } = await api('POST', `/api/variants/${b.variants[0].id}/split`, {});
+  assert.deepEqual([out.name, out.unit, out.variants.map((v) => [v.id, v.label, v.attrs['Tầm xa']])], ['Cảm biến an toàn', 'Cái', [[b.variants[0].id, '', '6 m']]]);
+  assert.equal((await api('POST', `/api/variants/${a.variants[0].id}/split`, {})).status, 400);
+  for (const id of [a.id, out.id]) await api('DELETE', `/api/devices/${id}`);
+});
+
+test('tên hãng: sửa lỗi chính tả đã biết, nhớ cách sửa của người dùng', async () => {
+  assert.deepEqual(['zmotion', 'Misuni', 'HIK', 'Hilrobot', 'ADvantech', 'Hãng Lạ', ''].map((x) => canonBrand(x)), ['Zmotion', 'Misumi', 'Hikrobot', 'Hikrobot', 'Advantech', 'Hãng Lạ', '']);
+  assert.equal(canonBrand('omron', {}, ['OMRON']), 'OMRON');
+  const make = async (brand, code) => (await api('POST', '/api/devices', { name: `Thử ${code}`, variants: [{ brand, code }] })).data;
+  const a = await make('Pakker', 'PK-1');
+  assert.equal((await api('PUT', '/api/brands', { from: 'Pakker', to: 'Parker' })).status, 200);
+  assert.equal((await api('PUT', '/api/brands', { from: 'Pakker', to: '' })).status, 400);
+  const b = await make('PAKKER', 'PK-2');
+  const c = await make('hik', 'PK-3');
+  const brands = (await api('GET', '/api/catalog')).data.filter((d) => [a.id, b.id, c.id].includes(d.id)).map((d) => d.variants[0].brand);
+  assert.deepEqual(brands, ['Parker', 'Parker', 'Hikrobot']);
+  assert.equal(decode('MFMCA 0050EED', 'Panasonic').parts[1].text, '05');
+  for (const d of [a, b, c]) await api('DELETE', `/api/devices/${d.id}`);
+});
+
+test('sửa tên đặt bừa: đổi tên, điền hãng, bỏ món trùng, giữ liên kết kho và tên người dùng đặt', async () => {
+  const { data } = await api('GET', '/api/catalog');
+  const twins = data.filter((d) => d.variants.some((v) => v.code === 'ETH13-L20-500-BC-M40-C4-P'));
+  assert.equal(twins.length, 1);
+  assert.equal(twins[0].name, 'Trục trượt vít me bi');
+  assert.equal(twins[0].purpose, 'Gắp sản phẩm từ tray, Gắp sản phẩm output');
+  assert.equal(twins[0].variants[0].spec, 'Motor: Leadshine 400W ethercat');
+  const dir = mkdtempSync(path.join(tmpdir(), 'dnmh-ten-'));
+  const seedDir = path.join(import.meta.dirname, '..', 'seed');
+  let store = openStore({ dataDir: dir, seedDir });
+  store.addStockItems([
+    { id: '|motion control boud', name: 'Motion Control Boud', code: '', brand: '', unit: 'cái' },
+    { id: 'MR-J3-500A|servor', name: 'Servor', code: 'MR-J3-500A', brand: 'Servor', unit: 'cái' },
+  ]);
+  const find = (name) => store.catalog().find((d) => d.name === name);
+  assert.equal(find('Bo điều khiển chuyển động').variants[0].stockId, '|motion control boud');
+  const servo = find('Driver servo 5kW');
+  assert.deepEqual([servo.variants[0].brand, servo.variants[0].stockId], ['Mitsubishi', '']);
+  store.saveDevice(servo.id, { ...servo, name: 'Tên tôi đặt' });
+  store.close();
+  store = openStore({ dataDir: dir, seedDir });
+  assert.equal(find('Tên tôi đặt').id, servo.id);
+  store.close();
+});

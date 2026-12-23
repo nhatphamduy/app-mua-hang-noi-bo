@@ -1,0 +1,79 @@
+import { h, icon, dmy, today, toast, thumb, buyLink, stepper, downloadExcel } from './util.js';
+import { autosave } from './autosave.js';
+import { findVariant } from './catalog.js';
+import { brandName } from './brands.js';
+import { nameOf } from './match.js';
+import { stockOf, stockTag, stockDialog } from './stock.js';
+import { repeatTag } from './history.js';
+import { productDialog, opensProduct } from './product.js';
+import { total, statusOf, withoutOrdered, ORDERED } from './status.js';
+
+const STATUS = [['all', 'Tất cả'], ['todo', 'Chưa mua'], ['ordered', 'Đã đặt'], ['part', 'Về thiếu'], ['done', 'Đã về'], ['stock', 'Lấy kho']];
+
+/** Màn hình của người mua hàng: xem cần mua gì, mở link, đánh dấu đã đặt và đã về. */
+export function buyerView(root, topActions, request) {
+  const { header, lines } = request;
+  const { saved, changed, flush, watch } = autosave(request);
+  topActions.replaceChildren(saved, h('button', { type: 'button', class: 'btn excel', onclick: () => flush().then(() => downloadExcel(request.id)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Xuất Excel'));
+  let filter = 'all';
+  const chips = h('div', { class: 'chips' });
+  const list = h('div', { class: 'buy-list' });
+  const bar = h('div', { class: 'progress', role: 'img' }, h('i'));
+  const count = h('b');
+
+  const setOrdered = (l, on) => { l.note = [...withoutOrdered(l.note), on && ORDERED].filter(Boolean).join('. '); };
+  const receive = (l, n) => { l.issued = n; if (n > 0 && !l.actualDate) l.actualDate = today(); if (!(n > 0)) l.actualDate = ''; };
+
+  const card = (l) => {
+    const status = statusOf(l);
+    const { device, variant } = findVariant(l.variantId);
+    const kept = device && stockOf(nameOf(device, variant), variant);
+    const toggle = (name, label, on, fn) => h('button', { type: 'button', class: `state${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { fn(!on); changed(); draw(); } }, icon(name), label);
+    const need = l.deliveryDate || header.deliveryDate;
+    return h('article', { class: `buy-row ${status}` },
+      h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng: ${l.name}`, onclick: () => productDialog(l) }, thumb(l.image, '', l.name)),
+      h('div', { class: 'info opens', onclick: opensProduct(() => l) },
+        h('div', { class: 'nm' }, l.name),
+        h('div', { class: 'ident' }, l.code && h('span', { class: 'code' }, l.code), l.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${l.code}`, onclick: () => navigator.clipboard.writeText(l.code).then(() => toast('Đã chép mã'), () => toast('Không chép được', { bad: true })) }, icon('copy'))),
+        l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
+        h('div', { class: 'pills' }, [
+          need && status !== 'done' && h('span', { class: `pill${need < today() ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
+          stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
+          l.contract && h('span', { class: 'pill' }, l.contract),
+          l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean))),
+      h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
+      h('div', { class: 'buy-acts' }, buyLink(l.link),
+        toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
+        toggle('truck', 'Về', l.issued > 0, (on) => receive(l, on ? total(l) : 0)),
+        l.issued > 0 && h('div', { class: 'received' },
+          stepper(() => Number(l.issued) || 0, (n) => { l.issued = n; changed(); drawTop(); }, `số lượng về của ${l.name}`),
+          h('input', { type: 'date', class: 'in', value: l.actualDate, 'aria-label': `Ngày về của ${l.name}`, onchange: (e) => { l.actualDate = e.target.value; changed(); } }))));
+  };
+
+  function drawTop() {
+    const n = (s) => lines.filter((l) => statusOf(l) === s).length;
+    const buy = lines.length - n('stock');
+    count.textContent = `${n('done')} / ${buy}`;
+    bar.firstChild.style.width = `${buy ? (n('done') / buy) * 100 : 0}%`;
+    bar.setAttribute('aria-label', `Đã về ${n('done')} trên ${buy} món`);
+    chips.replaceChildren(...STATUS.filter(([s]) => s === 'all' || n(s) || s === filter).map(([s, label]) => h('button', {
+      type: 'button', class: `chip${filter === s ? ' on' : ''}`, 'aria-pressed': String(filter === s), onclick: () => { filter = s; draw(); },
+    }, label, ' ', h('b', {}, s === 'all' ? lines.length : n(s)))));
+  }
+  function draw() {
+    drawTop();
+    const groups = Map.groupBy(lines.filter((l) => l.name && (filter === 'all' || statusOf(l) === filter)), (l) => brandName(l.brand));
+    list.replaceChildren(...[...groups].sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b, 'vi')).flatMap(([brand, items]) => [
+      h('h2', { class: 'group' }, brand || 'Chưa ghi hãng', h('span', {}, items.length)), ...items.map(card)]));
+    if (!groups.size) list.replaceChildren(h('div', { class: 'empty' }, icon('box'), h('p', {}, 'Không có món nào')));
+  }
+
+  root.replaceChildren(h('div', { class: 'page buyer' },
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, header.project || 'Chưa đặt tên'),
+      h('p', { class: 'sum' }, h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract))),
+    h('div', { class: 'right done-count' }, icon('truck'), count)),
+    bar, chips, list));
+  draw();
+  const unwatch = watch();
+  return async () => { unwatch(); await flush(); };
+}

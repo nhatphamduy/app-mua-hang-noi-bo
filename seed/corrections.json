@@ -1,0 +1,718 @@
+[
+ {
+  "code": "ETH22-L5-800-BR-M75B-C4-P",
+  "was": "Trục z nâng tray in",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 750W + brake ethercat"
+ },
+ {
+  "code": "ETH13-L10-800-BR-M40B-C4-P",
+  "was": "Trục Z nâng tray out",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 400W + brake ethercat"
+ },
+ {
+  "code": "ECB17-L40-1600-RU-M75-C4-P",
+  "was": "Trục X gắp sản phẩm từ tray",
+  "name": "Trục trượt phòng sạch",
+  "spec": "Motor: Leadshine 750W ethercat"
+ },
+ {
+  "code": "ETH13-L20-500-BC-M40-C4-P",
+  "was": "Trục Y gắp sản phẩm từ tray",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 400W ethercat"
+ },
+ {
+  "code": "KK60-10-C-400-A-1-F6-C-S2",
+  "was": "Trục Z gắp sản phẩm từ tray",
+  "name": "Mô-đun trượt KK60",
+  "brand": "HIWIN",
+  "spec": "Motor: Leadshine 400W + brake ethercat"
+ },
+ {
+  "code": "ETH14-L20-400-BM-M40-C4-P",
+  "was": "Trục X gắp sản phẩm bàn Aligh AVI 1",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 400W ethercat"
+ },
+ {
+  "code": "ETH13-L20-850-BC-M40-C4-P",
+  "was": "Trục Y gắp sản phẩm bàn Aligh AVI 1",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 400W ethercat"
+ },
+ {
+  "code": "KK60-10-C-300-A-1-F6-C-S2",
+  "was": "Trục Z gắp sản phẩm bàn Aligh AVI 1",
+  "name": "Mô-đun trượt KK60",
+  "brand": "HIWIN",
+  "spec": "Motor: Leadshine 400W + brake ethercat"
+ },
+ {
+  "code": "ETH14-L20-850-BC-M40-C4-P",
+  "was": "Trục X gắp sản phẩm output",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 400W ethercat"
+ },
+ {
+  "code": "ETH13-L20-500-BC-M40-C4-P",
+  "was": "Trục Y gắp sản phẩm output",
+  "name": "Trục trượt vít me bi",
+  "spec": "Motor: Leadshine 400W ethercat"
+ },
+ {
+  "code": "KK60-10-C-500-A-1-F0-C-S2",
+  "was": "Trục Z gắp sản phẩm output",
+  "name": "Mô-đun trượt KK60",
+  "brand": "HIWIN",
+  "spec": "Motor: Leadshine 400W + brake ethercat"
+ },
+ {
+  "code": "T110-3-C",
+  "was": "Khối truyền thông (Siron)",
+  "name": "Mô-đun I/O EtherCAT 16DI/16DO"
+ },
+ {
+  "code": "",
+  "was": "Dây USB to TYPEC full signal",
+  "name": "Cáp USB sang Type-C đủ tín hiệu"
+ },
+ {
+  "code": "50175",
+  "was": "Dây mạng lan",
+  "name": "Dây mạng LAN"
+ },
+ {
+  "code": "50172",
+  "was": "Dây mạng lan",
+  "name": "Dây mạng LAN"
+ },
+ {
+  "code": "ELM0H-0750FA80E",
+  "was": "Servo motor 750W have brake Leadshine",
+  "name": "Động cơ servo 750W có phanh"
+ },
+ {
+  "code": "ELM0H-0750FA80F",
+  "was": "Servo motor 750W Leadshine",
+  "name": "Động cơ servo 750W"
+ },
+ {
+  "code": "ELM0H-0400FA60E",
+  "was": "Servo motor 400W have brake Leadshine",
+  "name": "Động cơ servo 400W có phanh"
+ },
+ {
+  "code": "ELM0H-0400FA60F",
+  "was": "Servo motor 400W Leadshine",
+  "name": "Động cơ servo 400W"
+ },
+ {
+  "code": "L5N-750",
+  "was": "Driver 750W",
+  "name": "Driver servo 750W",
+  "brand": "Leadshine"
+ },
+ {
+  "code": "L5N-400",
+  "was": "Driver 400W",
+  "name": "Driver servo 400W",
+  "brand": "Leadshine"
+ },
+ {
+  "code": "CABLE-BMH5M0-114-TS",
+  "was": "Encoder cable",
+  "name": "Cáp encoder servo",
+  "brand": "Leadshine"
+ },
+ {
+  "code": "CABLE-RZH5M0-114-TS",
+  "was": "Power cables",
+  "name": "Cáp nguồn servo",
+  "brand": "Leadshine"
+ },
+ {
+  "code": "CABLE-RZSH5M0-114-TS",
+  "was": "Power cables for servo have brake",
+  "name": "Cáp nguồn servo có phanh",
+  "brand": "Leadshine"
+ },
+ {
+  "code": "DK-QCE08-20-140 2AA",
+  "was": "DK-QCE08-20-140 2AA",
+  "name": "Cảm biến vùng an toàn",
+  "brand": "DADISICK",
+  "category": "Cảm biến"
+ },
+ {
+  "code": "DK-QCE 12-20-220-2AA",
+  "was": "Cảm biến an toàn",
+  "name": "Cảm biến vùng an toàn",
+  "brand": "DADISICK",
+  "category": "Cảm biến"
+ },
+ {
+  "code": "E-SFJZ30-80-M6-N6-SC20",
+  "was": "Trục",
+  "name": "Trục dẫn hướng ren hai đầu"
+ },
+ {
+  "code": "FFRCC-610TZ",
+  "was": "FFRCC-610TZ",
+  "name": "Sợi quang cảm biến",
+  "category": "Cảm biến"
+ },
+ {
+  "code": "FF - 404",
+  "was": "FF - 403",
+  "name": "Bộ khuếch đại sợi quang",
+  "category": "Cảm biến"
+ },
+ {
+  "code": "39994",
+  "was": "Ổ cắm Anchor",
+  "name": "Ổ cắm"
+ },
+ {
+  "code": "FC - 2110",
+  "was": "Cảm biến F&C",
+  "name": "Cảm biến"
+ },
+ {
+  "code": "MR-J3-500A",
+  "was": "Servor",
+  "name": "Driver servo 5kW",
+  "brand": "Mitsubishi",
+  "category": "Driver"
+ },
+ {
+  "code": "SM3L- 062AXBPV",
+  "was": "AC- Servo",
+  "name": "Động cơ servo",
+  "category": "Servo motor"
+ },
+ {
+  "code": "M54S-23A0RD",
+  "was": "AC- Servo",
+  "name": "Driver servo",
+  "category": "Driver"
+ },
+ {
+  "code": "MBDCN 25NE",
+  "was": "AC- Servo Prive kèm dây phanh 5m",
+  "name": "Driver servo kèm dây phanh 5m",
+  "category": "Driver"
+ },
+ {
+  "code": "MR-BKS1CBL15M-A1-H",
+  "was": "DÂY",
+  "name": "Cáp phanh servo 15m",
+  "brand": "Mitsubishi"
+ },
+ {
+  "code": "MR-J3FNCBL15M -A1-H",
+  "was": "DÂY",
+  "name": "Cáp encoder servo 15m",
+  "brand": "Mitsubishi"
+ },
+ {
+  "code": "KSDL-64",
+  "was": "Động cơ (limins)",
+  "name": "Hộp số vuông góc",
+  "brand": "LIMING",
+  "category": "Hộp số"
+ },
+ {
+  "code": "KSBL- 44- 10-PO",
+  "was": "Hộp số vuông",
+  "name": "Hộp số vuông góc",
+  "brand": "LIMING",
+  "category": "Hộp số"
+ },
+ {
+  "code": "SGMJU- 01ADC 21",
+  "was": "Động cơ",
+  "name": "Động cơ servo",
+  "category": "Servo motor"
+ },
+ {
+  "code": "Tay cầm ADvantech",
+  "was": "Tay cầm ADvantech",
+  "name": "Tay cầm điều khiển"
+ },
+ {
+  "code": "Tay đk teaching robot",
+  "was": "Tay đk teaching robot",
+  "name": "Tay dạy robot"
+ },
+ {
+  "code": "3 cuộn ống khí trắng",
+  "was": "2 cuộn ống khí trắng",
+  "name": "Ống khí trắng"
+ },
+ {
+  "code": "1 quạt thổi",
+  "was": "1 quạt thổi",
+  "name": "Quạt thổi"
+ },
+ {
+  "code": "RC-PT - 0109 -SF",
+  "was": "Tay vít + Drive + dây",
+  "name": "Tay vít kèm driver và dây"
+ },
+ {
+  "code": "JTP2000",
+  "was": "Bộ ĐK",
+  "name": "Bộ lập trình cầm tay",
+  "brand": "Jstar"
+ },
+ {
+  "code": "P1J-S032DS - 0080",
+  "was": "Xylanh",
+  "name": "Xy lanh"
+ },
+ {
+  "code": "MV-ACC-01-1201-3M",
+  "was": "Dây",
+  "name": "Cáp camera 3m"
+ },
+ {
+  "code": "MV- ACU3- MBMS- AM-SF5M",
+  "was": "Cáp",
+  "name": "Cáp USB3 camera 5m",
+  "brand": "Hikrobot"
+ },
+ {
+  "code": "MV- ACP- H6P-open- HF- 5m",
+  "was": "Dây nguồn cam",
+  "name": "Cáp nguồn camera 5m",
+  "brand": "Hikrobot",
+  "category": "Dây & cáp"
+ },
+ {
+  "code": "MV-ACG- RJ 45S- RJ45-HF-5m",
+  "was": "Dây cam",
+  "name": "Cáp mạng camera 5m",
+  "brand": "Hikrobot",
+  "category": "Dây & cáp"
+ },
+ {
+  "code": "MV-ACP-H6p-open-ST-5m",
+  "was": "Machine Vision Cable",
+  "name": "Cáp nguồn camera 5m",
+  "brand": "Hikrobot",
+  "category": "Dây & cáp"
+ },
+ {
+  "code": "",
+  "was": "Motion Control Boud",
+  "name": "Bo điều khiển chuyển động"
+ },
+ {
+  "code": "JH- AP48- 1C",
+  "was": "ĐK đèn Dong Guan",
+  "name": "Bộ điều khiển đèn"
+ },
+ {
+  "code": "CT6M- 2P45",
+  "was": "Counter",
+  "name": "Bộ đếm",
+  "brand": "Autonics"
+ },
+ {
+  "code": "20162",
+  "was": "Dây",
+  "name": "Dây mạng LAN CAT6 5m"
+ },
+ {
+  "code": "20210",
+  "was": "Dây",
+  "name": "Cáp USB sang RS232"
+ },
+ {
+  "code": "60138",
+  "was": "Dây",
+  "name": "Cáp Micro USB 2m"
+ },
+ {
+  "code": "10317",
+  "was": "Dây",
+  "name": "Cáp USB nối dài 3m"
+ },
+ {
+  "code": "",
+  "was": "Nguồn Adapter12V",
+  "name": "Nguồn adapter 12V"
+ },
+ {
+  "code": "FA3516A",
+  "was": "Chi OPT",
+  "name": "Ống kính 35mm",
+  "brand": "Chiopt",
+  "category": "Len"
+ },
+ {
+  "code": "MH27021D",
+  "was": "Len telecentric",
+  "name": "Ống kính telecentric",
+  "category": "Len"
+ },
+ {
+  "code": "",
+  "was": "Len 213- 50mm",
+  "name": "Ống kính 50mm",
+  "category": "Len"
+ },
+ {
+  "code": "MVL-MF 1628M- 8MP",
+  "was": "Len",
+  "name": "Ống kính 16mm",
+  "brand": "Hikrobot"
+ },
+ {
+  "code": "MVL-KF 1228M- 12MPE",
+  "was": "Len",
+  "name": "Ống kính 12mm",
+  "brand": "Hikrobot"
+ },
+ {
+  "code": "25mm- F2.8 ~ 22",
+  "was": "Len",
+  "name": "Ống kính 25mm"
+ },
+ {
+  "code": "LRS- 450-48",
+  "was": "Nguồn cài",
+  "name": "Nguồn 48V",
+  "brand": "Mean Well"
+ },
+ {
+  "code": "LLSE-A2010 111 020 B4",
+  "was": "CB Sicle",
+  "name": "Sợi quang cảm biến",
+  "brand": "SICK"
+ },
+ {
+  "code": "CSS-WBGAD4115AA10Z",
+  "was": "Cảm biến màu sắc độ phân giải cao",
+  "name": "Cảm biến màu",
+  "brand": "SICK"
+ },
+ {
+  "code": "GTB6",
+  "was": "Cảm biến sick",
+  "name": "Cảm biến quang",
+  "brand": "SICK"
+ },
+ {
+  "code": "WLLL180T - N432",
+  "was": "Cảm biến sick",
+  "name": "Cảm biến sợi quang",
+  "brand": "SICK"
+ },
+ {
+  "code": "MFMC B0050GET",
+  "was": "Cáp",
+  "name": "Cáp phanh servo 5m",
+  "brand": "Panasonic"
+ },
+ {
+  "code": "HL-PD2-BC-300",
+  "was": "Bảng điều khiển đèn hãng WL",
+  "name": "Bảng điều khiển đèn",
+  "brand": "WL"
+ },
+ {
+  "code": "HL-LBD-1320 - IR",
+  "was": "Bảng điều khiển đèn hãng WL",
+  "name": "Bảng điều khiển đèn",
+  "brand": "WL"
+ },
+ {
+  "code": "ST-VI 013- GC",
+  "was": "Cam",
+  "name": "Camera"
+ },
+ {
+  "code": "ST-CL 086- 91GC",
+  "was": "Cam",
+  "name": "Camera"
+ },
+ {
+  "code": "CMSG- 020",
+  "was": "Cảm biến",
+  "name": "Cảm biến xy lanh",
+  "brand": "AirTAC"
+ },
+ {
+  "code": "DMSH- 020",
+  "was": "Cảm biến",
+  "name": "Cảm biến xy lanh",
+  "brand": "AirTAC"
+ },
+ {
+  "code": "CMSJ- 020",
+  "was": "Cảm biến",
+  "name": "Cảm biến xy lanh",
+  "brand": "AirTAC"
+ },
+ {
+  "code": "FX5-16ET | ES - H",
+  "was": "Model mở rộng",
+  "name": "Mô-đun mở rộng PLC",
+  "brand": "Mitsubishi",
+  "category": "PLC"
+ },
+ {
+  "code": "MSMF 012L1V2M",
+  "was": "Động cơ pana",
+  "name": "Động cơ servo",
+  "category": "Servo motor"
+ },
+ {
+  "code": "C- SXYKN12",
+  "was": "C- SXYKN12",
+  "name": "Chốt định vị"
+ },
+ {
+  "code": "MV-SC 7060M- 12S-WBN",
+  "was": "Smart camnera",
+  "name": "Camera thông minh",
+  "category": "Camera"
+ },
+ {
+  "code": "F15-1A",
+  "was": "Công tắc nguồn",
+  "name": "Đế cầu chì",
+  "category": "Phụ kiện tủ điện"
+ },
+ {
+  "code": "PU-MQ-B30N",
+  "was": "model cảm biến",
+  "name": "Cảm biến"
+ },
+ {
+  "code": "PU-MQ- IN 1000",
+  "was": "cảm biến quang điện thu-phát",
+  "name": "Cảm biến quang thu phát"
+ },
+ {
+  "code": "PU- LS- LT 2N",
+  "was": "Cảm biến quang điện laser siêu nhỏ",
+  "name": "Cảm biến laser siêu nhỏ"
+ },
+ {
+  "code": "PL21-S250N-422",
+  "was": "Cảm biến cửa + kèm dây 5m",
+  "name": "Cảm biến cửa kèm dây 5m"
+ },
+ {
+  "code": "ZMC408CE",
+  "was": "8-Axis EtherCAT Pulse Motion Controller",
+  "name": "Bộ điều khiển chuyển động EtherCAT 8 trục",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "ZDH400X",
+  "was": "Teach Pendant",
+  "name": "Tay dạy robot",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "RM1-H2T0430BS46",
+  "was": "400W 23-Bit Motor",
+  "name": "Động cơ servo 400W, 23-bit",
+  "category": "Servo motor"
+ },
+ {
+  "code": "RM1-H2T0430BE46",
+  "was": "400W 23-Bit Motor (Brake)",
+  "name": "Động cơ servo 400W có phanh, 23-bit",
+  "category": "Servo motor"
+ },
+ {
+  "code": "RS100N2T2R8",
+  "was": "400W Drives",
+  "name": "Driver servo 400W",
+  "category": "Driver"
+ },
+ {
+  "code": "RS1-P070-04075M06",
+  "was": "7-Meter Power Cable",
+  "name": "Cáp nguồn servo 7m",
+  "category": "Dây & cáp"
+ },
+ {
+  "code": "RS1-PB070-06075M06",
+  "was": "7-Meter Power Cable (Brake)",
+  "name": "Cáp nguồn servo có phanh 7m",
+  "category": "Dây & cáp"
+ },
+ {
+  "code": "MFMCA 0050EED",
+  "was": "dây panasonic",
+  "name": "Cáp nguồn servo 5m",
+  "brand": "Panasonic"
+ },
+ {
+  "code": "HG-KN73BJ-S100",
+  "was": "Động cơ",
+  "name": "Động cơ servo 750W có phanh",
+  "brand": "Mitsubishi",
+  "category": "Servo motor"
+ },
+ {
+  "code": "USB- 4751",
+  "was": "Modul",
+  "name": "Mô-đun I/O số USB"
+ },
+ {
+  "code": "XPCIE 1032 H - AX06 - M08",
+  "was": "XPCIE 1032 H - AX06 - M08",
+  "name": "Card motion",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "XPCIE 1032 H - AX08 - M08",
+  "was": "card",
+  "name": "Card motion",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "XPCIE 1032 H - AX12 - M08",
+  "was": "card",
+  "name": "Card motion",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "XPCIE1032H-AX06-MO8",
+  "was": "Card",
+  "name": "Card motion",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "XPCIE1032H-AX08-MO8",
+  "was": "Card",
+  "name": "Card motion",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "XPCIE1032H-AX12-MO8",
+  "was": "Card",
+  "name": "Card motion",
+  "brand": "Zmotion"
+ },
+ {
+  "code": "NDR 120 - 24",
+  "was": "Nguồn Mech Mind",
+  "name": "Nguồn 24V",
+  "brand": "Mean Well"
+ },
+ {
+  "code": "CSM-WN1B1C2P",
+  "was": "Cảm biến màu",
+  "name": "Cảm biến màu",
+  "brand": "SICK"
+ },
+ {
+  "code": "GTB2F- E 1131",
+  "was": "CB Sicle",
+  "name": "Cảm biến quang",
+  "brand": "SICK"
+ },
+ {
+  "code": "YF8U14- 020 VA3XLEAX",
+  "was": "CB Sicle",
+  "name": "Cáp cảm biến 2m",
+  "brand": "SICK",
+  "category": "Dây & cáp"
+ },
+ {
+  "code": "SFAB- 600U- HQ10- 2SV-M12",
+  "was": "SFAB- 600U- HQ10- 2SV-M12",
+  "name": "Cảm biến lưu lượng",
+  "category": "Cảm biến"
+ },
+ {
+  "code": "MV-CS050-10GC",
+  "was": "Industrial Camera",
+  "name": "Camera công nghiệp"
+ },
+ {
+  "code": "XPCE1032H-AX08-MO8",
+  "was": "Card",
+  "name": "Card motion",
+  "brand": "Zmotion",
+  "category": "Card motion"
+ },
+ {
+  "code": "PPX- TR 405355-W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "TR 580 35- W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "PPX- RI 15060-W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "PPX- RI 15045- UV 395- TP 3535",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "GTR- 55285- UV 365",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "ZTR 19528- W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "TR 58035S - W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "JH- LS 10032-W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "JH- HRS 180W",
+  "was": "Đèn",
+  "name": "Đèn vision"
+ },
+ {
+  "code": "GW1P- 1EQM3",
+  "was": "Công tắc điện",
+  "name": "Đèn báo",
+  "brand": "Giga Electric",
+  "category": "Nút ấn & công tắc",
+  "spec": "Chưa rõ màu"
+ },
+ {
+  "code": "GW1P- 1EQM3",
+  "was": "Công tắc điện vàng",
+  "name": "Đèn báo",
+  "brand": "Giga Electric",
+  "category": "Nút ấn & công tắc",
+  "spec": "Màu vàng"
+ },
+ {
+  "code": "GW1P- 1EQM3",
+  "was": "Công tắc điện xanh",
+  "name": "Đèn báo",
+  "brand": "Giga Electric",
+  "category": "Nút ấn & công tắc",
+  "spec": "Màu xanh"
+ }
+]

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đề nghị mua hàng</title>
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="#/" class="brand"><img src="/assets/logo.png" alt="Smart Technology for Industry" width="158" height="32"></a>
+  <nav>
+    <a href="#/" data-nav="requests">Dự án</a>
+    <a href="#/catalog" data-nav="catalog">Thiết bị</a>
+  </nav>
+  <div class="role" role="group" aria-label="Vai trò">
+    <button type="button" data-role="request">Đề nghị</button>
+    <button type="button" data-role="buy">Mua hàng</button>
+  </div>
+  <div id="top-actions"></div>
+</header>
+<main id="view"></main>
+<div id="toasts" popover="manual" role="status" aria-live="polite"></div>
+<datalist id="dl-category"></datalist>
+<datalist id="dl-purpose"></datalist>
+<datalist id="dl-brand"></datalist>
+<datalist id="dl-unit"></datalist>
+<datalist id="dl-project"></datalist>
+<datalist id="dl-person"></datalist>
+<datalist id="dl-department"></datalist>
+<datalist id="dl-position"></datalist>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

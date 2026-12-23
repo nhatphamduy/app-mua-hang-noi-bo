@@ -1,0 +1,83 @@
+# App đề nghị mua hàng
+
+Lập danh sách thiết bị cần mua từ danh mục có sẵn và xuất Excel theo form chung.
+
+## Chạy app
+
+Bấm đúp `start.bat`. Lần đầu cần Internet để cài thư viện. App mở tại http://localhost:3210. Đóng cửa sổ đen để tắt app.
+
+Cần Node.js 22.13 trở lên.
+
+## Dự án và phiếu
+
+Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào là theo tên dự án ghi trong phiếu, nên đổi tên dự án thì mọi phiếu của nó đổi theo. Trạng thái phiếu (Chưa mua, Đang mua, Đã đủ) tự tính từ dấu "Đặt", "Về" của người mua hàng. Chỉ xóa được dự án không còn phiếu.
+
+## Vai trò
+
+Nút "Đề nghị | Mua hàng" ở góc trên đổi màn hình. Đây không phải phân quyền.
+
+- **Đề nghị:** lập phiếu, xuất Excel.
+- **Mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
+
+## Đọc file Excel
+
+File do app xuất được mở thẳng thành phiếu. Nếu phiếu đó đã có trong app thì app hỏi lấy bản nào. File khác (.xlsx, .csv) đi qua bước xem lại: chỉ mã trùng khớp chắc chắn mới tự ghép, còn lại bạn chọn.
+
+## AI lên danh sách
+
+Dùng Gemini API của Google, gói miễn phí. Mỗi máy cần một khóa lấy ở https://aistudio.google.com/apikey rồi dán vào app; khóa nằm trong `data/app.db`, nên đừng gửi thư mục `data` cho người khác. Khóa của tài khoản chưa bật thanh toán thì không phát sinh phí; hết lượt thì chờ.
+
+App gửi cho Google lời mô tả và tên, hãng, mã, quy cách trong danh mục; không gửi tồn kho, phiếu, dự án. Ở gói miễn phí Google có thể đọc và dùng nội dung này. Tên model khai báo ở `lib/ai.js`.
+
+## Quét mã
+
+Dùng camera của máy đang chạy app, hoặc đọc từ ảnh. Mã vạch chưa biết thì chọn món một lần, lần sau app nhớ. Điện thoại chưa quét được vì trình duyệt chỉ mở camera cho trang HTTPS. Bộ đọc mã là zxing-wasm (giấy phép MIT, `public/vendor`).
+
+## Cảnh báo mua trùng
+
+Món đã có trong phiếu khác trong 30 ngày thì hiện nhãn "Đã đề nghị". Đổi số ngày ở `RECENT_DAYS` trong `lib/form.js`.
+
+## Dữ liệu
+
+Toàn bộ dữ liệu nằm trong thư mục `data/`: `app.db` là danh mục và phiếu, `images/` là ảnh. Muốn sao lưu thì tắt app rồi chép cả thư mục này. Xóa `data/` sẽ đưa app về danh mục ban đầu trong `seed/`.
+
+## Tồn kho từ Google Sheet
+
+App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem. Đổi sang trang tính khác bằng nút hình mắt xích cạnh giờ đọc kho.
+
+- Số tồn là cột "SỐ LƯỢNG SAU KHI XUẤT"; ô trống thì lấy "SỐ LƯỢNG NHẬP".
+- Món mới trong Sheet tự vào danh mục. Món đã xóa khỏi danh mục không được thêm lại.
+- Trùng mã thì tự khớp. Mã gần giống chỉ được gợi ý, bạn xác nhận mới tính là cùng món.
+- Mất kết nối thì app không hiện số tồn, các phần khác vẫn chạy.
+
+## Ảnh mẫu và link mua hàng
+
+Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
+
+## Nhiều mã cùng loại
+
+Các mã cùng loại có thể gộp vào một thẻ. Bấm thẻ để so sánh thông số, lọc rồi chọn mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. Gộp nhầm thì tách từng mã ra được.
+
+## Sửa tên viết sai
+
+Hãng viết sai chính tả được đưa về một tên, khai báo ở `public/brands.js`. Trong app, "Sửa tên hãng" ở bộ lọc Hãng đổi tên cho cả danh mục và nhớ cách viết cũ. Tên món đặt bừa trong phiếu cũ và Sheet được sửa theo `seed/corrections.json`: chỉ đổi khi món còn đúng tên cũ (`was`), không đè tên bạn tự đặt. Mã hàng và Google Sheet giữ nguyên.
+
+## Giải thích mã hàng
+
+Bấm vào một món (trong phiếu, danh mục hoặc màn hình mua hàng) để xem ý nghĩa từng đoạn của mã, kèm link tài liệu. Quy tắc đọc mã khai báo ở `public/decode.js`, theo dòng sản phẩm nên mã mới cùng dòng cũng đọc được. Đoạn nào tài liệu không nói rõ thì app ghi "Tài liệu không ghi".
+
+## Không trùng món
+
+Hai món là một khi cùng mã và quy cách không khác nhau, nên cùng mã nhưng khác màu vẫn là hai món. Món không có mã thì so tên, hãng và quy cách. Thêm món đã có vào phiếu thì cộng số lượng vào dòng cũ.
+
+## Sửa form Excel
+
+Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục phần đầu phiếu và chữ ký ở `lib/excel.js`.
+
+## Cho máy khác dùng chung
+
+Mặc định chỉ máy đang chạy mở được app. App không có đăng nhập, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt biến môi trường `HOST=0.0.0.0` trước khi chạy `node server.js`. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
+
+## Kiểm thử
+
+`npm test`

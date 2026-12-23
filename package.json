@@ -1,0 +1,17 @@
+{
+  "name": "app-de-nghi-mua-hang",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lập phiếu đề nghị mua hàng và xuất Excel theo form chung",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}
