@@ -12,8 +12,10 @@ const STATUS = [['all', 'Tất cả'], ['todo', 'Chưa mua'], ['ordered', 'Đã 
 
 /** Màn hình của người mua hàng: xem cần mua gì, mở link, đánh dấu đã đặt và đã về. */
 export function buyerView(root, topActions, request) {
-  const { header, lines } = request;
-  const { saved, changed, flush, watch } = autosave(request);
+  const { header } = request;
+  // Dòng trống chưa có tên không hiện ở đây nên cũng không được tính vào tiến độ.
+  const lines = request.lines.filter((l) => l.name);
+  const { saved, changed, flush, watch, drop } = autosave(request);
   topActions.replaceChildren(saved, h('button', { type: 'button', class: 'btn excel', onclick: () => flush().then(() => downloadExcel(request.id)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Xuất Excel'));
   let filter = 'all';
   const chips = h('div', { class: 'chips' });
@@ -62,7 +64,7 @@ export function buyerView(root, topActions, request) {
   }
   function draw() {
     drawTop();
-    const groups = Map.groupBy(lines.filter((l) => l.name && (filter === 'all' || statusOf(l) === filter)), (l) => brandName(l.brand));
+    const groups = Map.groupBy(lines.filter((l) => (filter === 'all' || statusOf(l) === filter)), (l) => brandName(l.brand));
     list.replaceChildren(...[...groups].sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b, 'vi')).flatMap(([brand, items]) => [
       h('h2', { class: 'group' }, brand || 'Chưa ghi hãng', h('span', {}, items.length)), ...items.map(card)]));
     if (!groups.size) list.replaceChildren(h('div', { class: 'empty' }, icon('box'), h('p', {}, 'Không có món nào')));
@@ -75,5 +77,8 @@ export function buyerView(root, topActions, request) {
     bar, chips, list));
   draw();
   const unwatch = watch();
-  return async () => { unwatch(); await flush(); };
+  return async (force) => {
+    if (force) drop(); else await flush();
+    unwatch();
+  };
 }

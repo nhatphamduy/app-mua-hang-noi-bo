@@ -1,9 +1,10 @@
 import { h, icon, iconBtn, api, toast, dmy, imageField, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
 import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
-import { catalog, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
+import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog } from './history.js';
 import { autosave } from './autosave.js';
-import { liftCommon, isDuplicate, mergeLine, nameOf } from './match.js';
+import { liftCommon, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
+import { total } from './status.js';
 import { combobox } from './combo.js';
 import { groupDialog } from './group.js';
 import { importDialog } from './import.js';
@@ -14,13 +15,12 @@ import { productDialog, opensProduct } from './product.js';
 
 const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
-const total = (l) => Math.round((Number(l.qty) || 0) * (Number(l.sets) || 1) * 1e6) / 1e6;
 const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: d.unit, deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
 const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', contract: '', image: '', link: '', marked: false, deviceId: null, variantId: null };
 /** start: việc mở ngay khi vào phiếu: 'ai', file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
-  const { saved, changed, flush, watch } = autosave(request, () => {
+  const { saved, changed, flush, watch, drop } = autosave(request, () => {
     localStorage.setItem('dnmh-me', JSON.stringify(Object.fromEntries(MINE.map((k) => [k, header[k]]))));
   });
 
@@ -91,7 +91,7 @@ export function editorView(root, topActions, request, config, start) {
   const pick = ({ d, v }) => {
     const { qty } = parseQuery();
     if (v) add(d, v, qty);
-    else groupDialog(catalog.devices.find((x) => x.id === d.id), { shown: d.variants, inList, onPick: (x) => add(d, x, qty) });
+    else groupDialog(findDevice(d.id), { shown: d.variants, inList, onPick: (x) => add(d, x, qty) });
   };
   const pickerTile = (hit) => {
     const { d, v } = hit;
@@ -117,7 +117,7 @@ export function editorView(root, topActions, request, config, start) {
     reset.hidden = !(Object.values(state.filters).some(Boolean) || state.inStock);
     state.flat = filterCatalog(text, state.filters).flatMap((d) => {
       const variants = d.variants.filter((v) => !state.inStock || !stock.connected || stockOf(nameOf(d, v), v)?.qty > 0);
-      const many = catalog.devices.find((x) => x.id === d.id).variants.length > 1;
+      const many = findDevice(d.id).variants.length > 1;
       return variants.length ? [{ d: { ...d, variants, many }, v: variants.length === 1 ? variants[0] : null }] : [];
     });
     inList = new Map();
@@ -230,13 +230,25 @@ export function editorView(root, topActions, request, config, start) {
         toast('Đã lưu vào danh mục');
       } catch (e) { toast(e.message, { bad: true }); }
     };
+    const storeBtn = h('button', { type: 'button', class: 'btn', hidden: Boolean(l.variantId), onclick: store }, icon('plus'), 'Lưu vào danh mục');
+    // Sửa thành mã khác thì dòng này không còn là món cũ: bỏ nối để số tồn, lịch sử và nút thêm không tính nhầm.
+    const onchange = () => {
+      const { device, variant } = deviceOf(l);
+      if (!variant || stillLinked(l, nameOf(device, variant), variant)) return;
+      Object.assign(l, { deviceId: null, variantId: null });
+      storeBtn.hidden = false;
+      changed();
+      refresh();
+      drawPicker();
+      toast('Mã đã khác danh mục, app tính đây là món khác');
+    };
     return h('tr', { class: 'drawer' }, h('td', { colspan: 4 }, h('div', { class: 'grid' },
       group('Ảnh', imageField(() => l.image, (x) => { l.image = x; changed(); refresh(); }, () => l.link), 'pic-field'),
-      field('Tên', text(l, 'name', {}, refresh), 'wide'),
-      field('Mã hàng', text(l, 'code', {}, refresh)),
-      field('Hãng', text(l, 'brand', { list: 'dl-brand' }, refresh)),
+      field('Tên', text(l, 'name', { onchange }, refresh), 'wide'),
+      field('Mã hàng', text(l, 'code', { onchange }, refresh)),
+      field('Hãng', text(l, 'brand', { list: 'dl-brand', onchange }, refresh)),
       field('Đơn vị', text(l, 'unit', { list: 'dl-unit' }, refresh)),
-      field('Quy cách', text(l, 'spec', { rows: 2 }, refresh), 'wide'),
+      field('Quy cách', text(l, 'spec', { rows: 2, onchange }, refresh), 'wide'),
       field('Ghi chú', text(l, 'note', { rows: 2 }, refresh), 'wide'),
       group('Số bộ', stepper(() => Number(l.sets) || 1, (n) => { l.sets = n > 0 ? n : 1; changed(); refresh(); }, `số bộ, dòng ${i + 1}`)),
       h('details', { class: 'more full', open: Boolean(l.deliveryDate || l.type || l.contract || l.reason || l.emcCode) }, h('summary', {}, 'Thêm'), h('div', { class: 'grid' },
@@ -248,7 +260,7 @@ export function editorView(root, topActions, request, config, start) {
         field('Link mua', text(l, 'link', { type: 'url', placeholder: 'https://' }, refresh), 'wide'))),
       h('div', { class: 'tools' },
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: l.marked, onchange: (e) => { l.marked = e.target.checked; changed(); refresh(); } }), 'Tô vàng'),
-        !l.variantId && h('button', { type: 'button', class: 'btn', onclick: store }, icon('plus'), 'Lưu vào danh mục'),
+        storeBtn,
         historyOf(l, request.id).length > 0 && iconBtn('history', 'Lịch sử mua', () => historyDialog(l, request.id)),
         i > 0 && iconBtn('up', 'Chuyển lên', () => move(i - 1)),
         i < lines.length - 1 && iconBtn('down', 'Chuyển xuống', () => move(i + 1))))));
@@ -281,13 +293,12 @@ export function editorView(root, topActions, request, config, start) {
   }
 
   function lineRow(l, i) {
-    const { device, variant } = deviceOf(l);
     const info = h('div', { class: 'info opens', onclick: opensProduct(() => l) });
     const picture = h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng, dòng ${i + 1}`, onclick: () => productDialog(l) });
     const toggle = () => { openLine = openLine === l ? null : l; draw(); };
     const sum = h('div', { class: 'sum-line' });
     const row = h('tr', { class: 'line' });
-    const swap = device?.variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(device, {
+    const swapPill = (device, variant) => device?.variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(device, {
       current: variant.id, inList: new Map(lines.filter((x) => x.variantId).map((x) => [x.variantId, total(x)])), swap: true,
       onPick: (v) => { Object.assign(l, fromVariant(device, v)); changed(); draw(); },
     }) }, icon('refresh'), `Đổi mã (${device.variants.length})`);
@@ -299,6 +310,7 @@ export function editorView(root, topActions, request, config, start) {
     };
     const refresh = () => {
       const twin = twinOf(l);
+      const { device, variant } = deviceOf(l);
       picture.replaceChildren(thumb(l.image, '', l.name));
       info.replaceChildren(
         h('div', { class: 'nm' }, l.name || h('span', { class: 'muted' }, 'Chưa có tên')),
@@ -306,7 +318,7 @@ export function editorView(root, topActions, request, config, start) {
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           twin >= 0 && h('button', { type: 'button', class: 'pill bad', title: `Trùng với dòng ${twin + 1}, bấm để gộp`, onclick: () => merge(twin) }, icon('alert'), `Trùng dòng ${twin + 1} · Gộp`),
-          swap, repeatTag(l, request.id), ...stockHint(l, device, variant),
+          swapPill(device, variant), repeatTag(l, request.id), ...stockHint(l, device, variant),
           l.deliveryDate && h('span', { class: 'pill' }, icon('calendar'), dmy(l.deliveryDate).slice(0, 5)),
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note),
@@ -408,10 +420,10 @@ export function editorView(root, topActions, request, config, start) {
     if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) { e.preventDefault(); search.focus(); }
   };
   addEventListener('keydown', slash);
-  return async () => {
+  return async (force) => {
+    if (force) drop(); else await flush();
     clearInterval(poll);
     unwatch();
     removeEventListener('keydown', slash);
-    await flush();
   };
 }

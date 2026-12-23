@@ -17,12 +17,14 @@ let role = localStorage.getItem('dnmh-role') === 'buy' ? 'buy' : 'request';
 const drawRole = () => { for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', String(b.dataset.role === role)); };
 for (const b of document.querySelectorAll('[data-role]')) {
   b.prepend(icon(b.dataset.role === 'buy' ? 'cart' : 'pen'));
-  b.addEventListener('click', () => {
+  b.addEventListener('click', async () => {
     if (role === b.dataset.role) return;
+    const before = role;
     role = b.dataset.role;
+    drawRole();
+    if (await route() === false) role = before;
     localStorage.setItem('dnmh-role', role);
     drawRole();
-    route();
   });
 }
 drawRole();
@@ -54,12 +56,24 @@ async function openFile(project = '') {
 }
 
 let routing = 0;
+let here = location.hash;
+/** Trả về false nếu phải ở lại vì phiếu đang mở chưa lưu được. */
 async function route() {
   const turn = ++routing;
+  const leaving = leave;
   try {
-    if (leave) await leave();
-  } catch (e) { toast(e.message, { bad: true }); }
+    if (leaving) await leaving();
+  } catch (e) {
+    if (turn !== routing) return false;
+    // Rời đi lúc này là mất phần vừa sửa, nên giữ phiếu lại và để người dùng quyết định.
+    const to = location.hash;
+    history.replaceState(null, '', here || '#/');
+    toast(`Phiếu chưa lưu được nên app giữ bạn ở lại. ${e.message}`, { bad: true, action: 'Vẫn rời đi', onAction: async () => { if (leave !== leaving) return; await leaving(true); leave = null; if (to === location.hash) route(); else location.hash = to; } });
+    return false;
+  }
+  if (turn !== routing) return true;
   leave = null;
+  here = location.hash;
   topActions.replaceChildren();
   const [, page, id, action] = location.hash.split('/');
   for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'catalog' ? 'catalog' : 'requests'));
@@ -71,7 +85,7 @@ async function route() {
     } else if (page === 'request' && Number(id)) {
       const [request] = await Promise.all([api('GET', `/api/requests/${id}`), rememberPeople(), loadStock().then(loadCatalog), loadHistory(config.recentDays)]);
       if (turn !== routing) return;
-      if (action) history.replaceState(null, '', `#/request/${id}`);
+      if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
       leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? 'ai' : action === 'import' && (pendingFile || true));
       pendingFile = null;
       // Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm.
@@ -86,6 +100,7 @@ async function route() {
   } catch (e) {
     view.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('h2', {}, 'Không mở được trang này'), h('p', {}, e.message), h('a', { class: 'btn', href: '#/' }, 'Về danh sách dự án'))));
   }
+  return true;
 }
 
 try { Object.assign(config, await api('GET', '/api/config')); } catch (e) { toast(e.message, { bad: true }); }

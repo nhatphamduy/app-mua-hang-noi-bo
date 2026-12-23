@@ -1,5 +1,7 @@
 import { h, api, toast } from './util.js';
 
+const RETRY_MS = 5000;
+
 /** Tự lưu phiếu sau mỗi thay đổi. Phiếu bị sửa ở cửa sổ khác thì dừng lại, không ghi đè. */
 export function autosave(request, onSaved) {
   const { header, lines } = request;
@@ -9,6 +11,7 @@ export function autosave(request, onSaved) {
   let dirty = false;
   let saving = Promise.resolve();
   let blocked = false;
+  let offline = false;
   const status = (t, bad) => { saved.textContent = t; saved.classList.toggle('bad', Boolean(bad)); };
   const flush = () => {
     clearTimeout(timer);
@@ -20,6 +23,7 @@ export function autosave(request, onSaved) {
       try {
         ({ version } = await api('PUT', `/api/requests/${request.id}`, { version, header, lines }));
         onSaved?.();
+        offline = false;
         status(dirty ? 'Đang lưu…' : 'Đã lưu');
       } catch (e) {
         dirty = true;
@@ -27,7 +31,14 @@ export function autosave(request, onSaved) {
           blocked = true;
           toast(e.message, { bad: true, action: 'Tải lại phiếu', onAction: () => { dirty = false; location.reload(); } });
         }
-        status('Chưa lưu được', true);
+        // Mất kết nối với app thì tự thử lại, không chờ người dùng sửa thêm.
+        if (e.status === 0) {
+          clearTimeout(timer);
+          timer = setTimeout(() => flush().catch(() => {}), RETRY_MS);
+          status('Mất kết nối, đang thử lại…', true);
+          if (offline) e.quiet = true;
+          offline = true;
+        } else status('Chưa lưu được', true);
         throw e;
       }
     });
@@ -37,7 +48,7 @@ export function autosave(request, onSaved) {
     dirty = true;
     status('Đang lưu…');
     clearTimeout(timer);
-    timer = setTimeout(() => flush().catch((e) => { if (e.status !== 409) toast(e.message, { bad: true }); }), 500);
+    timer = setTimeout(() => flush().catch((e) => { if (e.status !== 409 && !e.quiet) toast(e.message, { bad: true }); }), 500);
   };
   /** Chặn đóng trang khi chưa lưu xong. Trả về hàm gỡ chặn. */
   const watch = () => {
@@ -45,5 +56,7 @@ export function autosave(request, onSaved) {
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
   };
-  return { saved, changed, flush, watch };
+  /** Bỏ phần chưa lưu, khi người dùng vẫn muốn rời phiếu. */
+  const drop = () => { clearTimeout(timer); dirty = false; };
+  return { saved, changed, flush, watch, drop };
 }
