@@ -1,22 +1,31 @@
 import { h, icon, api, dmy, today, openDialog } from './util.js';
-import { sameItem } from './match.js';
+import { codeKey, sameItem } from './match.js';
+import { fromStock } from './status.js';
 
 let rows = [];
+let byVariant = new Map();
+let byCode = new Map();
 let recentDays = 30;
 export async function loadHistory(days) {
   if (days) recentDays = days;
   rows = await api('GET', '/api/history').catch(() => []);
+  // Tra theo mã thay vì dò cả lịch sử cho từng món.
+  byVariant = Map.groupBy(rows.filter((r) => r.variantId), (r) => r.variantId);
+  byCode = Map.groupBy(rows.filter((r) => r.code), (r) => codeKey(r.code));
 }
 
 /** Các lần món này có trong phiếu, mới nhất trước. */
-export const historyOf = (item, exceptRequest) => (item.variantId || item.code ? rows.filter((r) => r.requestId !== exceptRequest && sameItem(item, r)) : []);
+export function historyOf(item, exceptRequest) {
+  const near = new Set([...(byVariant.get(item.variantId) || []), ...((item.code && byCode.get(codeKey(item.code))) || [])]);
+  return [...near].filter((r) => r.requestId !== exceptRequest && sameItem(item, r)).sort((a, b) => b.date.localeCompare(a.date) || b.requestId - a.requestId);
+}
 
 const daysAgo = (iso) => Math.round((new Date(today()) - new Date(iso)) / 864e5);
 const ago = (iso) => { const n = daysAgo(iso); return n <= 0 ? 'hôm nay' : n === 1 ? 'hôm qua' : `${n} ngày trước`; };
 
 /** Cảnh báo mua trùng: món đã có trong phiếu khác gần đây. Dòng ghi "Tồn kho" là lấy từ kho, không tính. */
 export function repeatTag(item, exceptRequest) {
-  const recent = historyOf(item, exceptRequest).filter((r) => daysAgo(r.date) <= recentDays && r.note.trim().toLowerCase() !== 'tồn kho');
+  const recent = historyOf(item, exceptRequest).filter((r) => daysAgo(r.date) <= recentDays && !fromStock(r));
   if (!recent.length) return null;
   const label = `Đã có trong phiếu ${recent[0].project || 'chưa đặt tên'}, ${ago(recent[0].date)}`;
   return h('button', { type: 'button', class: 'pill warn', title: label, 'aria-label': label, onclick: () => historyDialog(item, exceptRequest) }, icon('history'), `Đã đề nghị · ${ago(recent[0].date)}`);

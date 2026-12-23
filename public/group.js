@@ -1,6 +1,6 @@
 import { h, icon, iconBtn, api, toast, thumb, openDialog, confirmBox, fold } from './util.js';
 import { attrsOf, familyOf } from './decode.js';
-import { nameOf, nearCode, codeKey } from './match.js';
+import { nameOf, nearCode, nearLoose, loose, codeKey } from './match.js';
 import { stockOf, stockTag, unsure } from './stock.js';
 import { historyOf } from './history.js';
 import { catalog, loadCatalog } from './catalog.js';
@@ -97,12 +97,29 @@ const alike = (a, b) => {
   return fold(a.name).trim() === fold(b.name).trim() || a.variants.some((x) => b.variants.some((y) => nearCode(x.code, y.code)));
 };
 
-/** Các nhóm có thể gộp: cùng họ theo tài liệu hãng, cùng tên, hoặc mã gần giống. Chỉ để gợi ý. */
+const suggested = new WeakMap();
+/** Các nhóm có thể gộp: cùng họ theo tài liệu hãng, cùng tên, hoặc mã gần giống. Chỉ để gợi ý. Danh mục chưa đổi thì dùng lại kết quả cũ. */
 export function suggestGroups(devices) {
+  if (!suggested.has(devices)) suggested.set(devices, findGroups(devices));
+  return suggested.get(devices);
+}
+function findGroups(devices) {
   const groups = [];
+  const seen = new Map();
   for (const d of devices) {
-    const g = groups.find((x) => x.some((y) => alike(y, d) && alike(d, y)));
-    if (g) g.push(d); else groups.push([d]);
+    const family = familyOfDevice(d);
+    const codes = family ? [] : d.variants.map((v) => loose(v.code)).filter((c) => c.length >= 6);
+    // Hai mã gần giống luôn chung 8 ký tự đầu, nên chỉ cần so trong cùng ngăn.
+    const keys = family ? [`họ ${family}`] : [`tên ${fold(d.name).trim()}`, ...new Set(codes.map((c) => `mã ${c.slice(0, 8)}`))];
+    let at = groups.length;
+    for (const key of keys) {
+      for (const x of seen.get(key) || []) {
+        if (x.at < at && (!key.startsWith('mã ') || x.codes.some((a) => codes.some((b) => nearLoose(a, b))))) at = x.at;
+      }
+    }
+    if (at === groups.length) groups.push([]);
+    groups[at].push(d);
+    for (const key of keys) seen.set(key, [...(seen.get(key) || []), { at, codes }]);
   }
   return groups.filter((g) => g.length > 1).map((list) => ({ devices: list, name: familyOfDevice(list[0]) || list.map((d) => d.name).sort((a, b) => a.length - b.length)[0] }));
 }
