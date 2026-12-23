@@ -2,6 +2,9 @@ import { h, icon, api, toast, thumb, buyLink, dmy, today, fold } from './util.js
 import { groupItems } from './group-items.js';
 import { lateness, projectKey, SOON_DAYS } from './status.js';
 import { copyText } from './buyer.js';
+import { can } from './session.js';
+
+const UNAPPROVED = { none: 'chưa gửi duyệt', sent: 'chờ duyệt', returned: 'bị trả lại', changed: 'đã sửa sau khi duyệt' };
 
 const STATUS = [['todo', 'Chưa mua'], ['ordered', 'Đã đặt, chờ về'], ['part', 'Về thiếu'], ['', 'Tất cả']];
 export const latePill = (dues, day = today()) => {
@@ -43,11 +46,11 @@ export async function toBuyView(root) {
         h('div', { class: 'nm' }, x.name),
         h('div', { class: 'ident' }, by !== 'brand' && x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code), x.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${x.code}`, onclick: () => copyText(x.code, 'Đã chép mã') }, icon('copy'))),
         x.spec && h('div', { class: 'sub', title: x.spec }, x.spec),
-        h('div', { class: 'pills' }, x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: [l.project, l.requester, isLate(l) && 'đã quá ngày giao'].filter(Boolean).join(' · ') },
-          `#${l.requestId} ${l.project || 'Chưa ghi dự án'}: ${l.left}`, l.due && ` · giao ${dmy(l.due).slice(0, 5)}`)))),
+        h('div', { class: 'pills' }, x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: [l.project, l.requester, isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
+          `#${l.requestId} ${l.project || 'Chưa ghi dự án'}: ${l.left}`, l.due && ` · giao ${dmy(l.due).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`)))),
       h('div', { class: 'need-qty' }, h('b', {}, x.left), h('small', {}, x.unit)),
       h('div', { class: 'buy-acts' }, /^https?:/.test(x.link || '') && buyLink(x.link),
-        (waiting || ordered) && h('button', { type: 'button', class: `state${ordered ? ' on' : ''}`, 'aria-pressed': String(ordered), onclick: mark(x, waiting) }, icon('cart'), 'Đặt')));
+        can.buy && (waiting || ordered) && h('button', { type: 'button', class: `state${ordered ? ' on' : ''}`, 'aria-pressed': String(ordered), onclick: mark(x, waiting) }, icon('cart'), 'Đặt')));
   };
   const asText = (g) => g.items.map((x) => [x.name, x.code, x.brand, x.spec.replace(/\s+/g, ' '), x.left, x.unit].join('\t')).join('\n');
 

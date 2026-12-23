@@ -92,12 +92,62 @@ async function sendExcel(res, wb, name) {
 }
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+// Gọi được khi chưa đăng nhập.
+const OPEN = new Set(['GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
+/** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. */
+function needOf(method, pathname) {
+  if (/^\/api\/(backups|users)(\/|$)/.test(pathname)) return 'admin';
+  if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
+  if (['PUT /api/stock', 'PUT /api/ai'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/'))) return 'admin';
+  return pathname === '/api/to-buy/order' ? 'buy' : 'edit';
+}
+function may({ roles }, need) {
+  const has = (r) => roles.includes(r);
+  if (!need || has(need)) return true;
+  return need === 'edit' ? has('request') || has('buy') || has('admin') : need === 'buy' && has('admin');
+}
+
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
   const stockLink = () => store.getMeta('stockLink') ?? DEFAULT_STOCK_LINK;
   const stock = createStock({ getLink: stockLink, onItems: store.addStockItems, fetchImpl });
 
+  const { auth, approval } = store;
+  // Trạng thái duyệt chỉ có khi đã bật đăng nhập, vì khi đó mới biết ai là người duyệt.
+  const withApproval = (request) => (auth.enabled() ? { ...request, approval: approval.of(request) } : request);
+  const withApprovals = (list, idOf) => {
+    if (!auth.enabled()) return list;
+    const states = approval.states(store.allRequests());
+    return list.map((x) => ({ ...x, approval: states.get(idOf(x)) }));
+  };
+  /** Tài khoản quản trị đầu tiên chỉ tạo được trên chính máy chạy app, để người khác trong mạng không giành trước. */
+  const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+  const me = (req) => ({ enabled: auth.enabled(), user: auth.userOf(req), canSetup: !auth.enabled() && isLocal(req) });
+  // Trả lời theo phiên vừa mở, không theo cookie cũ của yêu cầu.
+  const signedIn = (cookie, req) => ({ cookie, data: me({ headers: { cookie }, socket: req.socket }) });
+
   const routes = [
+    ['GET', /^\/api\/auth$/, me],
+    ['POST', /^\/api\/auth\/setup$/, async (req) => {
+      const input = await readJson(req);
+      if (!isLocal(req)) throw new HttpError(403, 'Hãy bật đăng nhập trên máy đang chạy app.');
+      return signedIn(await auth.setup(input), req);
+    }],
+    ['POST', /^\/api\/auth\/login$/, async (req) => signedIn(await auth.login(await readJson(req), req.socket.remoteAddress), req)],
+    ['POST', /^\/api\/auth\/logout$/, async (req) => { await readJson(req); return signedIn(auth.logout(req), req); }],
+    ['PUT', /^\/api\/auth\/password$/, async (req) => signedIn(await auth.changePassword(req.user.id, await readJson(req)), req)],
+    ['GET', /^\/api\/users$/, () => auth.users()],
+    ['POST', /^\/api\/users$/, async (req) => { const input = await readJson(req); if (!auth.enabled()) throw new HttpError(409, 'Hãy bật đăng nhập trước.'); await auth.create(input); return auth.users(); }],
+    ['PUT', /^\/api\/users\/(\d+)$/, async (req, id) => { await auth.update(Number(id), await readJson(req)); return auth.users(); }],
+    ['GET', /^\/api\/requests\/(\d+)\/approval$/, (req, id) => { store.getRequest(Number(id)); return approval.log(Number(id)); }],
+    ['POST', /^\/api\/requests\/(\d+)\/approval$/, async (req, id) => {
+      const input = await readJson(req);
+      if (!req.user) throw new HttpError(409, 'Hãy bật đăng nhập trong mục Cài đặt để ghi nhận người duyệt.');
+      if (!may(req.user, input.action === 'sent' ? 'edit' : 'approve')) throw new HttpError(403, 'Tài khoản của bạn không có quyền này.');
+      const request = store.getRequest(Number(id));
+      approval.add(request, input, req.user);
+      return approval.of(request);
+    }],
     ['GET', /^\/api\/config$/, () => ({ requestTypes: REQUEST_TYPES, recentDays: RECENT_DAYS })],
     ['GET', /^\/api\/stock$/, async (req) => ({ link: stockLink(), ...await stock.get(req.url.endsWith('?refresh')) })],
     ['PUT', /^\/api\/stock$/, async (req) => {
@@ -120,13 +170,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/projects$/, async (req) => { store.createProject(await readJson(req)); return store.projects(); }],
     ['PUT', /^\/api\/projects$/, async (req) => { store.updateProject(await readJson(req)); return store.projects(); }],
     ['DELETE', /^\/api\/projects$/, async (req) => { store.deleteProject(await readJson(req)); return store.projects(); }],
-    ['GET', /^\/api\/requests$/, () => store.listRequests()],
+    ['GET', /^\/api\/requests$/, () => withApprovals(store.listRequests(), (r) => r.id)],
     ['POST', /^\/api\/requests$/, async (req) => store.createRequest(await readJson(req))],
-    ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => store.getRequest(Number(id))],
-    ['PUT', /^\/api\/requests\/(\d+)$/, async (req, id) => store.updateRequest(Number(id), await readJson(req))],
+    ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => withApproval(store.getRequest(Number(id)))],
+    ['PUT', /^\/api\/requests\/(\d+)$/, async (req, id) => withApproval(store.updateRequest(Number(id), await readJson(req)))],
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
-    ['GET', /^\/api\/to-buy$/, () => store.toBuy()],
-    ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return store.toBuy(); }],
+    ['GET', /^\/api\/to-buy$/, () => withApprovals(store.toBuy(), (l) => l.requestId)],
+    ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return withApprovals(store.toBuy(), (l) => l.requestId); }],
     ['GET', /^\/api\/trash$/, () => store.trash()],
     ['POST', /^\/api\/trash\/(\d+)\/restore$/, (req, id) => store.restoreRequest(Number(id))],
     ['DELETE', /^\/api\/trash\/(\d+)$/, (req, id) => { store.purgeRequest(Number(id)); return store.trash(); }],
@@ -172,6 +222,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       if (req.method !== 'GET' && origin && URL.parse(origin)?.host !== req.headers.host) throw new HttpError(403, 'Yêu cầu này đến từ trang khác.');
       const pathname = URL.parse(req.url, 'http://x')?.pathname;
       if (!pathname) throw new HttpError(400, 'Địa chỉ không hợp lệ.');
+      if (auth.enabled() && (pathname.startsWith('/api/') || pathname.startsWith('/images/')) && !OPEN.has(`${req.method} ${pathname}`)) {
+        req.user = auth.userOf(req);
+        if (!req.user) throw new HttpError(401, 'Hãy đăng nhập.');
+        if (!may(req.user, needOf(req.method, pathname))) throw new HttpError(403, 'Tài khoản của bạn không có quyền này.');
+      }
+      if (req.method === 'PUT' && pathname === '/api/auth/password' && !req.user) throw new HttpError(409, 'App chưa bật đăng nhập.');
       if (req.method === 'POST' && pathname === '/api/web-image') {
         const { link } = await readJson(req);
         try {
@@ -194,14 +250,18 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
       if (req.method === 'GET' && excel) {
         const request = store.getRequest(Number(excel[1]));
-        const wb = await buildWorkbook(request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice: URL.parse(req.url, 'http://x').searchParams.has('price') });
+        // Ô "Người duyệt" còn trống thì ghi tên người đã duyệt đúng nội dung này.
+        const { state, by } = auth.enabled() ? approval.of(request) : {};
+        const wb = await buildWorkbook(state === 'approved' && !request.header.approver ? { ...request, header: { ...request.header, approver: by } } : request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice: URL.parse(req.url, 'http://x').searchParams.has('price') });
         await sendExcel(res, wb, fileName(request.header));
         return;
       }
       for (const [method, pattern, handler] of routes) {
         const match = method === req.method && pattern.exec(pathname);
         if (match) {
-          sendJson(res, 200, await handler(req, ...match.slice(1)));
+          const out = await handler(req, ...match.slice(1));
+          if (out?.cookie) res.setHeader('Set-Cookie', out.cookie);
+          sendJson(res, 200, out?.cookie ? out.data : out);
           return;
         }
       }
@@ -228,6 +288,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === 'reset-password') {
+    const store = openStore({ dataDir: process.env.DATA_DIR || path.join(ROOT, 'data'), seedDir: path.join(ROOT, 'seed') });
+    try { console.log(`Mật khẩu tạm của "${process.argv[3]}": ${await store.auth.reset(process.argv[3])}\nĐăng nhập rồi đổi ngay trong mục Cài đặt.`); } catch (e) { console.error(e.message); process.exitCode = 1; }
+    store.close();
+    process.exit();
+  }
   const port = Number(process.env.PORT) || 3210;
   const host = process.env.HOST || '127.0.0.1';
   const server = createApp({

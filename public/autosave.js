@@ -21,7 +21,9 @@ export function autosave(request, onSaved) {
       dirty = false;
       status('Đang lưu…');
       try {
-        ({ version } = await api('PUT', `/api/requests/${request.id}`, { version, header, lines }));
+        const out = await api('PUT', `/api/requests/${request.id}`, { version, header, lines });
+        version = out.version;
+        request.saver.onApproval?.(out.approval);
         onSaved?.();
         offline = false;
         status(dirty ? 'Đang lưu…' : 'Đã lưu');
@@ -32,10 +34,10 @@ export function autosave(request, onSaved) {
           toast(e.message, { bad: true, action: 'Tải lại phiếu', onAction: () => { dirty = false; location.reload(); } });
         }
         // Mất kết nối với app thì tự thử lại, không chờ người dùng sửa thêm.
-        if (e.status === 0) {
+        if (e.status === 0 || e.status === 401) {
           clearTimeout(timer);
           timer = setTimeout(() => flush().catch(() => {}), RETRY_MS);
-          status('Mất kết nối, đang thử lại…', true);
+          status(e.status ? 'Chưa đăng nhập, chưa lưu' : 'Mất kết nối, đang thử lại…', true);
           if (offline) e.quiet = true;
           offline = true;
         } else status('Chưa lưu được', true);
@@ -58,5 +60,6 @@ export function autosave(request, onSaved) {
   };
   /** Bỏ phần chưa lưu, khi người dùng vẫn muốn rời phiếu. */
   const drop = () => { clearTimeout(timer); dirty = false; };
+  request.saver = { flush, version: () => version };
   return { saved, changed, flush, watch, drop };
 }

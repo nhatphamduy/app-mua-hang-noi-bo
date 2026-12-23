@@ -1,4 +1,5 @@
 import { h, icon, iconBtn, api, toast, confirmBox, dmy } from './util.js';
+import { me, can, ROLES, askForm, setupLogin, changePassword } from './session.js';
 
 const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`; };
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`);
@@ -46,13 +47,52 @@ async function trashSection() {
     items.map((r) => h('div', { class: 'set-row' },
       h('div', { class: 'grow' }, h('b', {}, `Phiếu #${r.id} · ${r.project || 'Chưa ghi dự án'}`),
         h('small', {}, [r.requester, r.date && `lập ${dmy(r.date)}`, `xóa ${when(r.deletedAt)}`, r.items.slice(0, 3).join(', ')].filter(Boolean).join(' · '))),
-      h('button', { type: 'button', class: 'btn', onclick: back(r) }, 'Khôi phục'), iconBtn('trash', `Xóa hẳn phiếu #${r.id}`, purge(r), 'del'))),
+      h('button', { type: 'button', class: 'btn', onclick: back(r) }, 'Khôi phục'), can.admin && iconBtn('trash', `Xóa hẳn phiếu #${r.id}`, purge(r), 'del'))),
     !items.length && h('p', { class: 'muted' }, 'Thùng rác trống'))));
   draw();
   return box;
 }
 
+const NOTES = { request: 'lập và sửa phiếu', buy: 'sửa phiếu, đánh dấu đặt và về', approve: 'duyệt, trả lại phiếu', admin: 'tài khoản, sao lưu, link kho, khóa AI' };
+/** Ô chọn quyền. Trả về phần tử và hàm đọc các quyền đang chọn. */
+function rolePicker(chosen) {
+  const boxes = ROLES.map(([key, label]) => [key, h('input', { type: 'checkbox', checked: chosen.includes(key) }), label]);
+  return { el: h('div', { class: 'role-pick' }, boxes.map(([key, box, label]) => h('label', { class: 'check' }, box, h('span', {}, label, h('small', {}, NOTES[key]))))), read: () => boxes.filter(([, box]) => box.checked).map(([key]) => key) };
+}
+const PASSWORD = { type: 'password', autocomplete: 'new-password', minlength: 8 };
+
+/** Tài khoản: chưa bật thì mời bật, đã bật thì quản trị thêm, sửa, khóa. */
+async function accountSection(redraw) {
+  const head = (note, action, body = null) => section('Tài khoản và duyệt phiếu', h('p', {}, note), action, body);
+  if (!me.enabled) {
+    return head(me.canSetup ? 'Đang tắt: ai mở được app cũng làm được mọi việc. Bật khi nhiều người dùng chung, để mỗi người có quyền riêng và phiếu ghi được ai đã duyệt.' : 'Đang tắt. Muốn bật, hãy mở app trên chính máy đang chạy app.',
+      me.canSetup && h('button', { type: 'button', class: 'btn', onclick: guard(async () => { if (await setupLogin()) { dispatchEvent(new CustomEvent('dnmh-rights')); toast('Đã bật đăng nhập'); await redraw(); } }) }, icon('key'), 'Bật đăng nhập'));
+  }
+  const mine = h('button', { type: 'button', class: 'btn', onclick: () => changePassword() }, icon('key'), 'Đổi mật khẩu');
+  if (!can.admin) return head(`Bạn đang dùng tài khoản ${me.user.name}.`, mine);
+  let users = await api('GET', '/api/users');
+  const box = h('div', { class: 'set-list' });
+  const edit = (u) => async () => {
+    const roles = rolePicker(u?.roles || ['request']);
+    const done = await askForm(u ? `Sửa ${u.name}` : 'Thêm tài khoản', 'Lưu', [
+      ['name', 'Họ tên', { required: true, value: u?.name }], ...(u ? [] : [['username', 'Tên đăng nhập', { required: true, autocomplete: 'off' }]]),
+      ['password', u ? 'Mật khẩu mới, để trống nếu không đổi' : 'Mật khẩu ban đầu, ít nhất 8 ký tự', { ...PASSWORD, required: !u }],
+    ], async ({ password, ...x }) => { users = await api(u ? 'PUT' : 'POST', u ? `/api/users/${u.id}` : '/api/users', { ...x, roles: roles.read(), ...(password && { password }) }); }, { extra: roles.el });
+    if (done) { draw(); toast('Đã lưu tài khoản'); }
+  };
+  const lock = (u) => guard(async () => {
+    if (u.active && !await confirmBox('Khóa tài khoản?', `${u.name} bị đăng xuất và không vào được app cho tới khi mở lại.`, 'Khóa')) return;
+    users = await api('PUT', `/api/users/${u.id}`, { active: !u.active });
+    draw();
+  });
+  const draw = () => box.replaceChildren(...users.map((u) => h('div', { class: `set-row${u.active ? '' : ' off'}` },
+    h('div', { class: 'grow' }, h('b', {}, u.name), h('small', {}, `${u.username} · ${ROLES.filter(([k]) => u.roles.includes(k)).map(([, label]) => label).join(', ')}${u.active ? '' : ' · đang khóa'}`)),
+    iconBtn('edit', `Sửa ${u.name}`, edit(u)), u.id !== me.user.id && h('button', { type: 'button', class: 'btn', onclick: lock(u) }, u.active ? 'Khóa' : 'Mở lại'))));
+  draw();
+  return head('Duyệt chỉ để ghi nhận: phiếu chưa duyệt vẫn đặt mua được.', h('div', { class: 'acts' }, mine, h('button', { type: 'button', class: 'btn primary', onclick: edit(null) }, icon('plus'), 'Thêm')), box);
+}
+
 export async function settingsView(root) {
-  const sections = await Promise.all([backupSection(), trashSection()]);
-  root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections));
+  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && backupSection(), can.edit && trashSection()]);
+  root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections.filter(Boolean)));
 }

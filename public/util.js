@@ -149,6 +149,7 @@ export async function api(method, url, body) {
     throw Object.assign(new Error('Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.'), { status: 0 });
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !url.startsWith('/api/auth')) dispatchEvent(new CustomEvent('dnmh-login'));
   if (!res.ok) throw Object.assign(new Error(data.error || 'App gặp lỗi.'), { status: res.status });
   return data;
 }

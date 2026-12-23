@@ -595,3 +595,88 @@ test('đơn giá: tổng tiền, không tính hàng kho, xuất kèm giá rồi 
   assert.deepEqual([a.price, a.supplier, a.note], [10, 'B', '1 món: đơn giá 20 đ']);
   await api('DELETE', `/api/requests/${r.id}`);
 });
+
+test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền, duyệt chỉ ghi nhận', async () => {
+  const app = createApp({ dataDir: mkdtempSync(path.join(tmpdir(), 'dnmh-dn-')), fetchImpl: async () => csvReply() });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${app.address().port}`;
+  const as = (cookie = '') => async (method, url, body) => {
+    const r = await fetch(at + url, { method, headers: { 'Content-Type': 'application/json', cookie }, body: body && JSON.stringify(body) });
+    return { status: r.status, data: await r.json().catch(() => null), cookie: (r.headers.get('set-cookie') || '').split(';')[0], raw: r.headers.get('set-cookie') };
+  };
+  const guest = as();
+  try {
+    assert.deepEqual((await guest('GET', '/api/auth')).data, { enabled: false, user: null, canSetup: true });
+    const { data: old } = await guest('POST', '/api/requests', { header: { project: 'P' }, lines: [{ name: 'Van', qty: 2, unit: 'Cái' }] });
+    assert.equal('approval' in (await guest('GET', `/api/requests/${old.id}`)).data, false);
+    assert.equal((await guest('POST', `/api/requests/${old.id}/approval`, { action: 'sent', version: 1 })).status, 409);
+    assert.equal((await guest('POST', '/api/users', { username: 'x1', name: 'X', password: '12345678', roles: ['admin'] })).status, 409);
+    assert.equal((await guest('POST', '/api/auth/setup', { username: 'sep', name: 'Sếp', password: 'ngan' })).status, 400);
+
+    const setup = await guest('POST', '/api/auth/setup', { username: 'Sep', name: 'Sếp', password: 'mat-khau-1' });
+    assert.deepEqual([setup.status, setup.data.user.username, setup.data.user.roles], [200, 'sep', ['request', 'buy', 'approve', 'admin']]);
+    assert.match(setup.raw, /HttpOnly; SameSite=Strict/);
+    assert.equal((await guest('POST', '/api/auth/setup', { username: 'ke2', name: 'Kẻ', password: 'mat-khau-2' })).status, 409);
+    for (const url of ['/api/requests', '/api/catalog', '/api/backups', `/api/requests/${old.id}/excel`, '/images/seed-con-lan_564x220.png']) assert.equal((await guest('GET', url)).status, 401, url);
+    assert.equal((await fetch(`${at}/app.js`)).status, 200);
+
+    const boss = as(setup.cookie);
+    for (const [username, roles] of [['kysu', ['request']], ['muahang', ['buy']], ['duyet', ['approve']]]) assert.equal((await boss('POST', '/api/users', { username, name: `Người ${username}`, password: 'mat-khau-9', roles })).status, 200);
+    assert.equal((await boss('POST', '/api/users', { username: 'KYSU', name: 'A', password: 'mat-khau-9', roles: ['buy'] })).status, 409);
+    assert.equal((await boss('POST', '/api/users', { username: 'a b', name: 'A', password: 'mat-khau-9', roles: ['buy'] })).status, 400);
+    assert.equal((await boss('POST', '/api/users', { username: 'ab', name: 'A', password: 'mat-khau-9', roles: ['vua'] })).status, 400);
+    assert.equal(JSON.stringify((await boss('GET', '/api/users')).data).includes('hash'), false);
+    const login = async (username, password = 'mat-khau-9') => as((await guest('POST', '/api/auth/login', { username, password })).cookie);
+    const [engineer, buyer, approver] = [await login('kysu'), await login('MuaHang'), await login('duyet')];
+    const list = [{ requestId: old.id, index: 0, name: 'Van', code: '', spec: '' }];
+    const allowed = {
+      kysu: [engineer, { edit: 200, order: 403, admin: 403, approve: 403 }], muahang: [buyer, { edit: 200, order: 200, admin: 403, approve: 403 }],
+      duyet: [approver, { edit: 403, order: 403, admin: 403, approve: 200 }], sep: [boss, { edit: 200, order: 200, admin: 200, approve: 200 }],
+    };
+    for (const [who, [call, want]] of Object.entries(allowed)) {
+      const version = async () => (await call('GET', `/api/requests/${old.id}`)).data.version;
+      assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.edit, who);
+      assert.equal((await call('POST', '/api/to-buy/order', { on: true, lines: list })).status, want.order, who);
+      assert.equal((await call('GET', '/api/users')).status, want.admin, who);
+      assert.equal((await call('GET', '/api/backups')).status, want.admin, who);
+      assert.equal((await call('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).status, want.admin, who);
+      assert.equal((await call('POST', `/api/requests/${old.id}/approval`, { action: 'approved', version: await version() })).status, want.approve, who);
+      assert.equal((await call('POST', `/api/requests/${old.id}/approval`, { action: 'sent', version: await version() })).status, want.edit, who);
+    }
+
+    const state = async () => (await engineer('GET', '/api/requests')).data.find((r) => r.id === old.id).approval;
+    const read = async () => (await engineer('GET', `/api/requests/${old.id}`)).data;
+    assert.equal((await approver('POST', `/api/requests/${old.id}/approval`, { action: 'approved', version: 1 })).status, 409);
+    assert.equal((await approver('POST', `/api/requests/${old.id}/approval`, { action: 'returned', version: (await read()).version })).status, 400);
+    await approver('POST', `/api/requests/${old.id}/approval`, { action: 'approved', version: (await read()).version });
+    assert.deepEqual([(await state()).state, (await state()).by], ['approved', 'Người duyet']);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await (await fetch(`${at}/api/requests/${old.id}/excel`, { headers: { cookie: setup.cookie } })).arrayBuffer());
+    assert.equal(wb.getWorksheet('Đề nghị mua hàng').getCell('P20').value, 'Người duyet');
+    // Người mua ghi giá, "Đã đặt", "Về" thì vẫn là đã duyệt; đổi số lượng thì không còn.
+    let r = await read();
+    r = (await buyer('PUT', `/api/requests/${old.id}`, { ...r, lines: r.lines.map((l) => ({ ...l, note: 'Đã đặt', issued: 1, price: 5000 })) })).data;
+    assert.equal(r.approval.state, 'approved');
+    r = (await engineer('PUT', `/api/requests/${old.id}`, { ...r, lines: r.lines.map((l) => ({ ...l, qty: 9 })) })).data;
+    assert.equal(r.approval.state, 'changed');
+    assert.equal((await buyer('GET', '/api/to-buy')).data.find((l) => l.requestId === old.id).approval.state, 'changed');
+    assert.equal((await engineer('GET', `/api/requests/${old.id}/approval`)).data[0].action, 'approved');
+
+    const users = (await boss('GET', '/api/users')).data;
+    const idOf = (username) => users.find((u) => u.username === username).id;
+    assert.equal((await boss('PUT', `/api/users/${idOf('sep')}`, { active: false })).status, 409);
+    assert.equal((await boss('PUT', `/api/users/${idOf('sep')}`, { roles: ['buy'] })).status, 409);
+    await boss('PUT', `/api/users/${idOf('kysu')}`, { active: false });
+    assert.equal((await engineer('GET', '/api/requests')).status, 401);
+    assert.equal((await guest('POST', '/api/auth/login', { username: 'kysu', password: 'mat-khau-9' })).status, 401);
+    assert.equal((await buyer('PUT', '/api/auth/password', { old: 'sai-mat-khau', password: 'mat-khau-moi' })).status, 400);
+    const changed = await buyer('PUT', '/api/auth/password', { old: 'mat-khau-9', password: 'mat-khau-moi' });
+    assert.equal((await buyer('GET', '/api/requests')).status, 401);
+    assert.equal((await as(changed.cookie)('GET', '/api/requests')).status, 200);
+    await as(changed.cookie)('POST', '/api/auth/logout', {});
+    assert.equal((await as(changed.cookie)('GET', '/api/requests')).status, 401);
+    const tries = await Promise.all(Array.from({ length: 12 }, () => guest('POST', '/api/auth/login', { username: 'duyet', password: 'sai-mat-khau' })));
+    assert.ok(tries.some((t) => t.status === 429));
+    assert.equal((await guest('POST', '/api/auth/login', { username: 'duyet', password: 'mat-khau-9' })).status, 429);
+  } finally { app.closeAllConnections(); app.close(); }
+});

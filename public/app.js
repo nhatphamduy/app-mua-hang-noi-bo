@@ -5,6 +5,8 @@ import { loadHistory, suppliers } from './history.js';
 import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
 import { projectsView, projectView, projectLink } from './projects.js';
+import { me, can, loadMe, askLogin, logout } from './session.js';
+import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
 import { openOwnFile, pickExcel } from './open-file.js';
@@ -31,8 +33,10 @@ for (const b of document.querySelectorAll('[data-role]')) {
 }
 drawRole();
 
+const waiting = document.getElementById('nav-waiting');
 async function rememberPeople() {
   const [requests, projects] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]);
+  waiting.textContent = requests.filter((r) => ['sent', 'changed'].includes(r.approval?.state)).length || '';
   const of = (...keys) => requests.flatMap((r) => keys.map((k) => r.header[k]));
   fillDatalist('dl-project', [...of('project'), ...projects.map((p) => p.name)]);
   fillDatalist('dl-person', of('requester', 'checker', 'approver'));
@@ -57,7 +61,7 @@ async function openFile(project = '') {
   else await newRequest('/import', file, project);
 }
 
-const PAGES = new Set(['catalog', 'to-buy', 'settings']);
+const PAGES = new Set(['catalog', 'to-buy', 'approve', 'settings']);
 let routing = 0;
 let here = location.hash;
 /** Trả về false nếu phải ở lại vì phiếu đang mở chưa lưu được. */
@@ -79,12 +83,18 @@ async function route() {
   here = location.hash;
   topActions.replaceChildren();
   const [, page, id, action] = location.hash.split('/');
-  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (PAGES.has(page) ? page : 'requests'));
+  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'review' ? 'approve' : PAGES.has(page) ? page : 'requests'));
   try {
     if (page === 'catalog') {
       await loadStock();
       await Promise.all([loadCatalog(), loadHistory(config.recentDays)]);
       if (turn === routing) catalogView(view);
+    } else if (page === 'approve') {
+      await approveView(view);
+    } else if (page === 'review' && Number(id)) {
+      await reviewView(view, topActions, Number(id));
+    } else if (page === 'request' && Number(id) && !can.edit) {
+      location.replace(`#/review/${Number(id)}`);
     } else if (page === 'to-buy') {
       await toBuyView(view);
     } else if (page === 'settings') {
@@ -96,6 +106,7 @@ async function route() {
       if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
       leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? 'ai' : action === 'import' && (pendingFile || true));
       pendingFile = null;
+      topActions.prepend(approvalBox(request));
       // Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm.
       topActions.prepend(h('a', { class: 'btn', href: projectLink(request.header.project), onclick: (e) => { e.currentTarget.href = projectLink(request.header.project); } }, icon('back'), 'Dự án'));
     } else {
@@ -111,13 +122,28 @@ async function route() {
   return true;
 }
 
+/** Hiện đúng phần người này được dùng. Chỉ có một trong hai vai trò thì không cần nút đổi. */
+function applyRights() {
+  if (!can.buy) role = 'request'; else if (!can.request) role = 'buy';
+  document.querySelector('.role').hidden = !(can.buy && can.request);
+  document.querySelector('[data-nav=approve]').hidden = !can.approve;
+  drawRole();
+  document.getElementById('account').replaceChildren(...(me.user ? [h('span', { class: 'who', title: me.user.username }, icon('user'), me.user.name), h('button', { type: 'button', class: 'link', onclick: () => logout().catch((e) => toast(e.message, { bad: true })) }, 'Đăng xuất')] : []));
+}
+addEventListener('dnmh-login', () => askLogin().then(() => { applyRights(); if (!leave) route(); }));
+addEventListener('dnmh-rights', applyRights);
+try {
+  await loadMe();
+  if (me.enabled && !me.user) await askLogin();
+} catch (e) { toast(e.message, { bad: true }); }
+applyRights();
 try { Object.assign(config, await api('GET', '/api/config')); } catch (e) { toast(e.message, { bad: true }); }
 addEventListener('hashchange', route);
 await route();
 
 // Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.
 await loadStock();
-const added = await fetchPendingImages().catch(() => 0);
+const added = !can.edit ? 0 : await fetchPendingImages().catch(() => 0);
 if (added) {
   await loadCatalog().catch(() => {});
   if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) catalogView(view);

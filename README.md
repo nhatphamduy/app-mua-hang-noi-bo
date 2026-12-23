@@ -14,7 +14,7 @@ Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào l
 
 ## Vai trò
 
-Nút "Đề nghị | Mua hàng" ở góc trên đổi màn hình. Đây không phải phân quyền.
+Nút "Đề nghị | Mua hàng" ở góc trên đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
 
 - **Đề nghị:** lập phiếu, xuất Excel.
 - **Mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
@@ -32,6 +32,19 @@ Món chưa về đủ mà đã qua ngày giao thì dự án và phiếu hiện n
 Ghi được trong chi tiết từng dòng hoặc ở màn hình mua hàng. Đơn giá tính bằng đồng cho một đơn vị tính; app không tự cộng thuế. Món từng có giá ở phiếu trước thì app gợi ý, bấm mới lấy. Tổng tiền không tính món lấy kho và ghi rõ còn mấy món chưa có giá.
 
 File Excel theo form chung không có giá. Nút "Excel kèm giá" ở màn hình mua hàng thêm ba cột vào cuối bảng. Mở lại file không có cột giá thì app giữ giá đang có.
+
+## Đăng nhập và duyệt phiếu
+
+Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, trên chính máy đang chạy app; người bật là quản trị và tạo tài khoản cho người khác. Một người có thể có nhiều quyền:
+
+- **Đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
+- **Mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
+- **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
+- **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, xóa hẳn phiếu.
+
+Duyệt chỉ để ghi nhận: phiếu chưa duyệt vẫn đặt mua được. Mỗi lần gửi, duyệt, trả lại đều được ghi lại. Đổi dự án, món hoặc số lượng sau khi duyệt thì phiếu hiện "Đã sửa sau khi duyệt"; ghi chú, giá, "Đặt", "Về" thì không. Xuất Excel mà ô người duyệt còn trống thì app ghi tên người đã duyệt, chữ ký vẫn ký tay.
+
+Quên mật khẩu thì quản trị đặt lại trong mục Cài đặt. Quản trị quên thì mở cửa sổ lệnh ở thư mục app, chạy `node server.js reset-password <tên đăng nhập>` để nhận mật khẩu tạm.
 
 ## Đọc file Excel
 
@@ -101,7 +114,7 @@ Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục 
 
 ## Cho máy khác dùng chung
 
-Mặc định chỉ máy đang chạy mở được app. App không có đăng nhập, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt biến môi trường `HOST=0.0.0.0` trước khi chạy `node server.js`. Mở app bằng địa chỉ IP hoặc tên máy; nếu dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
+Mặc định chỉ máy đang chạy mở được app. Trước khi mở cho máy khác nên bật đăng nhập ở mục Cài đặt. Đường truyền trong mạng không mã hóa, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt biến môi trường `HOST=0.0.0.0` trước khi chạy `node server.js`. Mở app bằng địa chỉ IP hoặc tên máy; nếu dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
 
 ## Kiểm thử
 

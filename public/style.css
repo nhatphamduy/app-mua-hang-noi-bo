@@ -500,3 +500,24 @@ dialog .dlg-body form{max-height:none}
 a.pill{text-decoration:none;overflow:hidden;text-overflow:ellipsis}
 a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media (max-width:700px){.buy-price{grid-template-columns:1fr 1fr}}
+
+/* Tài khoản, duyệt phiếu */
+#account{display:flex;align-items:center;gap:10px;font-size:13px;white-space:nowrap}
+#account:empty{display:none}
+.who{display:inline-flex;align-items:center;gap:5px;color:var(--ink2);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.who svg{width:16px;height:16px;flex:none}
+#nav-waiting{margin-left:6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;line-height:20px;text-align:center}
+#nav-waiting:empty{display:none}
+.approval{display:inline-flex;align-items:center;gap:8px}
+.ask-fields,.role-pick{display:grid;gap:10px}
+.role-pick .check{align-items:flex-start;margin:0}
+.role-pick small{display:block}
+.set-row.off b{color:var(--ink3)}
+.review{background:var(--card)}
+.review small{display:block}
+/* Nhiều nút quá một dòng thì thanh trên xuống dòng, không tràn ra ngoài. */
+.topbar{height:auto;min-height:58px;flex-wrap:wrap;gap:4px 20px}
+.topbar nav{min-height:56px}
+#top-actions{flex-wrap:wrap;justify-content:flex-end;padding:4px 0}
+#top-actions:empty+#account{margin-left:auto}
+#top-actions:empty{display:none}
