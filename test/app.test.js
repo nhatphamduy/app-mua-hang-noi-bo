@@ -3,15 +3,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import ExcelJS from 'exceljs';
 import { createApp } from '../server.js';
 import { webImage, findImage, isPrivate } from '../lib/web-image.js';
 import { openStore } from '../lib/db.js';
-import { csvUrl } from '../lib/stock.js';
+import { csvUrl, readStock } from '../lib/stock.js';
+import { suggestGroups } from '../public/group.js';
 import { canonBrand } from '../public/brands.js';
-import { groupProjects } from '../public/status.js';
+import { groupProjects, statusOf } from '../public/status.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
-import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine } from '../public/match.js';
+import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
 
 const CSV = [
   ',Ngày nhập kho,THÙNG SỐ,TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE',
@@ -400,4 +402,90 @@ test('sửa tên đặt bừa: đổi tên, điền hãng, bỏ món trùng, gi�
   store = openStore({ dataDir: dir, seedDir });
   assert.equal(find('Tên tôi đặt').id, servo.id);
   store.close();
+});
+
+test('đọc số kiểu Việt lẫn kiểu Mỹ, ở file nhập và ở kho', () => {
+  assert.deepEqual(['1.500', '1,000', '1.234.567', '1,234.5', '1.234,5', '0,125', '0.125', '2,5', '-3', '7.', 12.5].map(parseNumber), [1500, 1000, 1234567, 1234.5, 1234.5, 0.125, 0.125, 2.5, -3, 7, 12.5]);
+  assert.deepEqual(['', 'abc', '5 cái', '1.2.3', null].map(parseNumber), [null, null, null, null, null]);
+  assert.deepEqual(['0,125', '5 cái', '1,234.5 m'].map((v) => toLines([['a', v]], { name: 0, qty: 1 })[0].line.qty), [0.125, 5, 1234.5]);
+  assert.deepEqual(readStock('TÊN SẢN PHẨM,MÃ SẢN PHẨM,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT\na,1,"1,000",\nb,2,9,"0,5"').map((x) => x.qty), [1000, 0.5]);
+});
+
+test('gộp dòng không mất quy cách, ảnh, ngày về của dòng bị gộp', () => {
+  const a = { code: 'A1', qty: 1, sets: 1, spec: '', brand: 'X' };
+  mergeLine(a, { code: 'A1', qty: 2, sets: 1, spec: 'Đỏ', brand: 'Y', image: 'i', actualDate: '2026-12-01', issued: 2, variantId: 5, deviceId: 6 });
+  assert.deepEqual([a.qty, a.spec, a.brand, a.image, a.actualDate, a.variantId, a.deviceId], [3, 'Đỏ', 'X', 'i', '2026-12-01', 5, 6]);
+  assert.equal(statusOf({ qty: 1, sets: 1, note: 'Gấp. Tồn kho' }), 'stock');
+});
+
+test('sửa sang mã khác thì dòng không còn là món trong danh mục', () => {
+  const v = { code: 'A9F74210', spec: '' };
+  assert.equal(stillLinked({ code: 'a9f 74210', spec: 'ghi thêm' }, 'Aptomat', v), true);
+  assert.equal(stillLinked({ code: 'A9F74216' }, 'Aptomat', v), false);
+  assert.equal(stillLinked({ name: 'Dây', spec: 'Đỏ' }, 'dây', { code: '', spec: 'đỏ' }), true);
+  assert.equal(stillLinked({ name: 'Dây', spec: 'Đen' }, 'Dây', { code: '', spec: 'Đỏ' }), false);
+});
+
+test('gợi ý gộp: cùng tên, cùng họ, mã gần giống', () => {
+  const d = (id, name, code) => ({ id, name, variants: [{ id, brand: '', code }] });
+  const groups = suggestGroups([d(1, 'A', 'XYZ-12345-01'), d(2, 'B', 'LC1D09M7'), d(3, 'C', 'XYZ 12345 02'), d(4, 'D', 'LC1D25M7'), d(5, 'E', 'Q1'), d(6, 'e', 'Q2'), d(7, 'F', 'Q1')]);
+  assert.deepEqual(groups.map((g) => g.devices.map((x) => x.id)), [[1, 3], [2, 4], [5, 6]]);
+  assert.equal(groups[1].name, 'Contactor');
+});
+
+test('hai nơi cùng sửa một thiết bị: bản cũ không xóa mất mã vừa thêm', async () => {
+  const { data: d } = await api('POST', '/api/devices', { name: 'Hai nơi', variants: [{ code: 'HN-1' }] });
+  assert.equal((await api('PUT', `/api/devices/${d.id}`, { ...d, variants: [...d.variants, { code: 'HN-2' }] })).status, 200);
+  assert.equal((await api('PUT', `/api/devices/${d.id}`, { ...d, purpose: 'Tủ' })).status, 409);
+  const now = (await api('GET', '/api/catalog')).data.find((x) => x.id === d.id);
+  assert.deepEqual(now.variants.map((v) => v.code), ['HN-1', 'HN-2']);
+  await api('DELETE', `/api/devices/${d.id}`);
+});
+
+test('số phiếu đã xóa không dùng lại, danh sách luôn theo bản mới nhất', async () => {
+  const make = async (project) => (await api('POST', '/api/requests', { header: { project }, lines: [{ name: 'A', qty: 1 }] })).data;
+  const a = await make('Phiếu cũ');
+  await api('DELETE', `/api/requests/${a.id}`);
+  const b = await make('Phiếu mới');
+  assert.ok(b.id > a.id);
+  const listed = async () => (await api('GET', '/api/requests')).data.find((r) => r.id === b.id);
+  assert.equal((await listed()).header.project, 'Phiếu mới');
+  await api('PUT', `/api/requests/${b.id}`, { ...b, lines: [{ name: 'A', qty: 1, issued: 1 }] });
+  assert.equal((await listed()).status, 'done');
+  assert.equal((await api('POST', '/api/requests', { header: {}, lines: Array.from({ length: 2001 }, () => ({ name: 'A' })) })).status, 400);
+  await api('DELETE', `/api/requests/${b.id}`);
+});
+
+test('server: từ chối tên miền lạ, dữ liệu hỏng, ảnh giả; file không đổi thì không tải lại', async () => {
+  const status = (url, headers = {}) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: new URL(base).port, path: url, headers }, (r) => { r.resume(); resolve(r.statusCode); }).on('error', reject);
+  });
+  assert.equal(await status('/api/requests', { host: 'trang-la.example:3210' }), 403);
+  for (const host of ['localhost:3210', '192.168.1.5:3210', '[::1]:3210', 'MAY-KE-TOAN:3210', 'may.local']) assert.equal(await status('/api/config', { host }), 200, host);
+  assert.deepEqual([await status('/%'), await status('//')], [404, 400]);
+  assert.equal((await fetch(`${base}/api/devices`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'null' })).status, 400);
+  const image = (body) => fetch(`${base}/api/images`, { method: 'POST', headers: { 'Content-Type': 'image/png', 'X-Image-Size': '2x2' }, body });
+  assert.equal((await image('không phải ảnh')).status, 415);
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  const names = [(await (await image(png)).json()).image, (await (await image(png)).json()).image];
+  assert.equal(names[0], names[1]);
+  const first = await fetch(`${base}/app.js`);
+  await first.text();
+  assert.equal((await fetch(`${base}/app.js`, { headers: { 'If-None-Match': first.headers.get('etag') } })).status, 304);
+});
+
+test('nhập CSV dạng UTF-16 của Excel, file quá dài thì báo', async () => {
+  const { data } = await upload(Buffer.from('\ufeffTên\tMã hàng\tSố lượng\nRơ le\tMY2N\t3\n', 'utf16le'));
+  assert.deepEqual(toLines(data.rows, data.map).map(({ line: l }) => [l.name, l.code, l.qty]), [['Rơ le', 'MY2N', 3]]);
+  assert.equal(data.cut, false);
+  const long = await upload(Buffer.from(`Tên,Số lượng\n${'A,1\n'.repeat(2001)}`));
+  assert.deepEqual([long.data.cut, long.data.rows.length], [true, 2000]);
+});
+
+test('hai dòng chung ảnh thì file Excel chỉ chứa ảnh một lần', async () => {
+  const image = 'seed-usb-typec_593x323.png';
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'Ảnh chung' }, lines: [{ name: 'A', qty: 1, image }, { name: 'B', qty: 1, image }] });
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
+  assert.deepEqual([wb.model.media.length, wb.getWorksheet('Đề nghị mua hàng').getImages().length], [2, 3]);
 });

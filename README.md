@@ -39,6 +39,8 @@ Món đã có trong phiếu khác trong 30 ngày thì hiện nhãn "Đã đề n
 
 ## Dữ liệu
 
+Phiếu tự lưu sau mỗi thay đổi. Mất kết nối với app thì app tự thử lại và giữ bạn ở phiếu cho tới khi lưu xong. Phiếu hoặc thiết bị vừa được sửa ở nơi khác thì app báo, không ghi đè. Số phiếu đã xóa không được dùng lại.
+
 Toàn bộ dữ liệu nằm trong thư mục `data/`: `app.db` là danh mục và phiếu, `images/` là ảnh. Muốn sao lưu thì tắt app rồi chép cả thư mục này. Xóa `data/` sẽ đưa app về danh mục ban đầu trong `seed/`.
 
 ## Tồn kho từ Google Sheet
@@ -49,6 +51,7 @@ App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút
 - Món mới trong Sheet tự vào danh mục. Món đã xóa khỏi danh mục không được thêm lại.
 - Trùng mã thì tự khớp. Mã gần giống chỉ được gợi ý, bạn xác nhận mới tính là cùng món.
 - Mất kết nối thì app không hiện số tồn, các phần khác vẫn chạy.
+- Số viết "1,000" hay "1.000" đều đọc là một nghìn; "0,125" là số lẻ. File Excel, CSV nhập vào cũng theo quy tắc này.
 
 ## Ảnh mẫu và link mua hàng
 
@@ -68,7 +71,7 @@ Bấm vào một món (trong phiếu, danh mục hoặc màn hình mua hàng) đ
 
 ## Không trùng món
 
-Hai món là một khi cùng mã và quy cách không khác nhau, nên cùng mã nhưng khác màu vẫn là hai món. Món không có mã thì so tên, hãng và quy cách. Thêm món đã có vào phiếu thì cộng số lượng vào dòng cũ.
+Hai món là một khi cùng mã và quy cách không khác nhau, nên cùng mã nhưng khác màu vẫn là hai món. Món không có mã thì so tên, hãng và quy cách. Thêm món đã có vào phiếu thì cộng số lượng vào dòng cũ. Sửa mã của một dòng sang mã khác thì dòng đó không còn nối với món cũ trong danh mục.
 
 ## Sửa form Excel
 
@@ -76,7 +79,7 @@ Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục 
 
 ## Cho máy khác dùng chung
 
-Mặc định chỉ máy đang chạy mở được app. App không có đăng nhập, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt biến môi trường `HOST=0.0.0.0` trước khi chạy `node server.js`. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
+Mặc định chỉ máy đang chạy mở được app. App không có đăng nhập, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt biến môi trường `HOST=0.0.0.0` trước khi chạy `node server.js`. Mở app bằng địa chỉ IP hoặc tên máy; nếu dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
 
 ## Kiểm thử
 
