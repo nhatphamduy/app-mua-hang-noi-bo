@@ -6,7 +6,7 @@ import { latePill } from './tobuy.js';
 import { costText } from './price.js';
 import { can } from './session.js';
 import { approvalPill } from './approve.js';
-import { groupProjects, lateness, projectKey, requestName, withoutOrdered, REQUEST_STATUS } from './status.js';
+import { groupProjects, lateness, projectKey, requestName, shownStatus, withoutOrdered, REQUEST_STATUS } from './status.js';
 
 export const projectLink = (name) => `#/project/${encodeURIComponent(name)}`;
 /** Nút từ phiếu về dự án. Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm. */
@@ -153,7 +153,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
         h('div', { class: 'nm' }, requestName(r.id, r.header.title), h('small', {}, [r.header.title && ` · #${r.id}`, r.header.number && ` · Số ${r.header.number}`].filter(Boolean).join(''))),
         !project.closed && h('div', { class: 'pills' }, latePill(r.dues)),
         h('small', {}, [r.header.requester, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
-      h('div', { class: 'req-state' }, h('span', { class: `pill st-${r.status}` }, REQUEST_STATUS[r.status]),
+      h('div', { class: 'req-state' }, h('span', { class: `pill st-${shownStatus(r)}` }, REQUEST_STATUS[shownStatus(r)]),
         r.status !== 'empty' && progress(r.done, r.need), h('small', {}, `${r.lineCount} món`))),
     h('div', { class: 'acts' }, approvalPill(r.approval),
       r.lineCount > 0 && h('a', { class: 'act', href: `/api/requests/${r.id}/excel`, title: `Xuất Excel phiếu #${r.id}`, 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file'), 'Xuất Excel'),
@@ -164,7 +164,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
 
   const drawList = () => {
     const all = project.requests;
-    const n = (s) => all.filter((r) => r.status === s).length;
+    const n = (s) => all.filter((r) => shownStatus(r) === s).length;
     const merged = projectItems(full).reduce((sum, g) => sum + g.items.length, 0);
     if (status === 'total' ? !merged : status !== 'all' && !n(status)) status = 'all';
     chips.replaceChildren(chip(status === 'all', 'Tất cả', all.length, () => { status = 'all'; drawList(); }),
@@ -172,7 +172,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
       ...(merged ? [chip(status === 'total', 'Tổng hợp', merged, () => { status = 'total'; drawList(); })] : []));
     box.classList.toggle('sums', status === 'total');
     if (status === 'total') { box.replaceChildren(...projectTotal({ name: project.name, requests: full, query, by, setBy: (x) => { by = x; drawList(); }, opened })); return; }
-    const shown = all.filter((r) => (status === 'all' || r.status === status) && matches(query, textOf(r)));
+    const shown = all.filter((r) => (status === 'all' || shownStatus(r) === status) && matches(query, textOf(r)));
     // Đang tìm, đang lọc hoặc dự án đã xong thì không chen ô tạo mới vào kết quả.
     const create = can.edit && !project.closed && status === 'all' && !query.trim() && h('button', { type: 'button', class: 'req-new', onclick: add }, icon('plus'), 'Phiếu mới');
     box.replaceChildren(...(create ? [create] : []), ...(shown.length || (create && !all.length) ? shown.map(row) : [h('div', { class: 'empty' }, icon(all.length ? 'search' : 'sheet'), h('p', {}, all.length ? 'Không tìm thấy' : 'Dự án chưa có phiếu nào'))]));

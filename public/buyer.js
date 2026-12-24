@@ -54,12 +54,12 @@ export function buyerView(root, topActions, request) {
         status !== 'stock' && h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
           h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
-      h('div', { class: 'buy-acts' }, buyLink(l.link),
+      h('div', { class: 'buy-acts' }, buyLink(l.link), ...(!request.sentAt ? [] : [
         toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
         toggle('truck', 'Về', l.issued > 0, (on) => receive(l, on ? total(l) : 0)),
         l.issued > 0 && h('div', { class: 'received' },
           stepper(() => Number(l.issued) || 0, (n) => { l.issued = n; changed(); drawTop(); }, `số lượng về của ${l.name}`),
-          h('input', { type: 'date', class: 'in', value: l.actualDate, 'aria-label': `Ngày về của ${l.name}`, onchange: (e) => { l.actualDate = e.target.value; changed(); } }))));
+          h('input', { type: 'date', class: 'in', value: l.actualDate, 'aria-label': `Ngày về của ${l.name}`, onchange: (e) => { l.actualDate = e.target.value; changed(); } }))])));
   };
 
   function drawTop() {
@@ -85,6 +85,7 @@ export function buyerView(root, topActions, request) {
     h('div', { class: 'page-head' }, h('div', {}, backToProject(header), h('h1', {}, header.project || 'Chưa đặt tên'),
       h('p', { class: 'sum' }, h('span', {}, requestName(request.id, header.title)), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
     h('div', { class: 'right done-count' }, icon('truck'), count)),
+    !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đang soạn, chưa gửi mua hàng. Gửi xong thì các món vào mục Cần mua và mới đánh dấu đặt, về được.'),
     bar, chips, list));
   draw();
   const unwatch = watch();

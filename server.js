@@ -226,6 +226,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/requests$/, async (req) => store.createRequest(await readJson(req))],
     ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => withApproval(store.getRequest(Number(id)))],
     ['PUT', /^\/api\/requests\/(\d+)$/, async (req, id) => withApproval(store.updateRequest(Number(id), await readJson(req)))],
+    ['POST', /^\/api\/requests\/(\d+)\/send$/, async (req, id) => withApproval(store.sendRequest(Number(id), await readJson(req)))],
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
     ['GET', /^\/api\/to-buy$/, () => withApprovals(store.toBuy(), (l) => l.requestId)],
     ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return withApprovals(store.toBuy(), (l) => l.requestId); }],

@@ -172,6 +172,19 @@ export function isDuplicate(a, b, exact = false) {
   return Boolean(plain(a.name)) && x === y && plain(a.name) === plain(b.name) && sameBrand(a.brand, b.brand);
 }
 
+/** Chỗ đầu tiên phải sửa trước khi xuất Excel hay gửi mua hàng: { at, message }, null nếu phiếu đã đủ. */
+export function firstProblem(lines) {
+  for (let at = 0; at < lines.length; at += 1) {
+    const l = lines[at];
+    if (!l.name.trim() || !(Number(l.qty) > 0)) return { at, message: `Dòng ${at + 1} chưa có ${l.name.trim() ? 'số lượng' : 'tên thiết bị'}.` };
+  }
+  for (let at = 1; at < lines.length; at += 1) {
+    const twin = lines.slice(0, at).findIndex((x) => isDuplicate(x, lines[at]));
+    if (twin >= 0) return { at, message: `Dòng ${at + 1} trùng với dòng ${twin + 1}. Hãy gộp lại.` };
+  }
+  return null;
+}
+
 /** Cộng dòng b vào dòng a cùng món. Thông tin riêng của b khác với a thì ghi vào ghi chú để không mất. */
 export function mergeLine(a, b) {
   const n = (v, fallback) => Number(v) || fallback;

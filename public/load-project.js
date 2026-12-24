@@ -55,7 +55,7 @@ export async function loadProject() {
         : h('label', { class: 'field' }, h('span', {}, 'Tên dự án'), input),
       list,
       plan.missingImages > 0 && h('p', { class: 'muted' }, `${plan.missingImages} món không lấy được ảnh trong file, app để trống ảnh.`),
-      h('p', { class: 'muted' }, 'Phiếu nạp vào nhận số mới. Trạng thái duyệt không lấy từ file, cần duyệt lại trong app.'),
+      h('p', { class: 'muted' }, 'Phiếu nạp vào nhận số mới và ở trạng thái đang soạn, bạn xem lại rồi gửi mua hàng. Trạng thái duyệt không lấy từ file.'),
       h('div', { class: 'ask-foot' }, err, go),
     ];
     const dlg = openDialog('Nạp dự án', 'mid', body);

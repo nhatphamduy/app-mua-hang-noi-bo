@@ -4,7 +4,8 @@ import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDial
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentTag } from './history.js';
 import { autosave } from './autosave.js';
-import { liftCommon, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
+import { liftCommon, firstProblem, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
+import { showProblem } from './send.js';
 import { costOf, requestName, requestStatus, total } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
@@ -29,18 +30,8 @@ export function editorView(root, topActions, request, config, start) {
 
   const exportExcel = async () => {
     if (!lines.length) { toast('Phiếu chưa có thiết bị nào để xuất.', { bad: true }); return; }
-    const missing = lines.findIndex((l) => !(Number(l.qty) > 0) || !l.name.trim());
-    if (missing >= 0) {
-      toast(`Dòng ${missing + 1} chưa có ${lines[missing].name.trim() ? 'số lượng' : 'tên thiết bị'}.`, { bad: true });
-      tbody.querySelectorAll('tr.line')[missing].scrollIntoView({ block: 'center' });
-      return;
-    }
-    const twin = lines.findIndex((l) => twinOf(l) >= 0);
-    if (twin >= 0) {
-      toast(`Dòng ${twin + 1} trùng với dòng ${twinOf(lines[twin]) + 1}. Hãy gộp lại.`, { bad: true });
-      tbody.querySelectorAll('tr.line')[twin].scrollIntoView({ block: 'center' });
-      return;
-    }
+    const problem = firstProblem(lines);
+    if (problem) { showProblem(problem); return; }
     if (!header.project.trim()) { toast('Hãy nhập tên dự án.', { bad: true }); infoBox.querySelector('.project').focus(); return; }
     try {
       await flush();

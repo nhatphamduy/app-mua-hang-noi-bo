@@ -48,7 +48,9 @@ export function requestStatus(lines, header = {}) {
     cost: named.reduce((n, l) => n + costOf(l), 0), unpriced: named.filter((l) => !fromStock(l) && !(l.price > 0)).length,
   };
 }
-export const REQUEST_STATUS = { empty: 'Chưa có món', todo: 'Chưa mua', doing: 'Đang mua', done: 'Đã đủ' };
+/** Trạng thái hiện ra của một phiếu: chưa gửi mua hàng thì là đang soạn, không xét đã mua tới đâu. */
+export const shownStatus = (r) => (r.sentAt ? r.status : 'draft');
+export const REQUEST_STATUS = { draft: 'Đang soạn', empty: 'Chưa có món', todo: 'Chưa mua', doing: 'Đang mua', done: 'Đã đủ' };
 
 /** Tên dự án chỉ khác hoa thường, dấu hay khoảng trắng thì coi là một dự án. */
 export const projectKey = (name) => fold(name).replace(/\s+/g, ' ').trim();

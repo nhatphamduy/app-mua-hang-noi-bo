@@ -10,6 +10,7 @@ import { me, can, loadMe, askLogin, logout } from './session.js';
 import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
+import { sendBox } from './send.js';
 import { openOwnFile, pickExcel } from './open-file.js';
 
 const view = document.getElementById('view');
@@ -116,7 +117,8 @@ async function route() {
       project = request.header.project;
       pendingFile = null;
       pendingRows = null;
-      topActions.prepend(approvalBox(request));
+      // Người mua chỉ đánh dấu đặt, về được sau khi phiếu đã gửi, nên gửi xong thì vẽ lại màn hình.
+      topActions.prepend(sendBox(request, () => { if (buying) route(); }), approvalBox(request));
     } else {
       const tools = { role, newRequest, openFile, showChat };
       project = page === 'project' ? decodeURIComponent(id || '') : '';

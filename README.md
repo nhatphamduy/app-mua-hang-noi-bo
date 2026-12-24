@@ -19,7 +19,7 @@ Thẻ "Tổng hợp" cạnh "Tất cả" gộp mọi phiếu của dự án thà
 Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho xem trước tên dự án, số phiếu, số món rồi mới ghi:
 
 - Dự án hoặc phiếu đã có trong app thì chọn "Chỉ thêm phiếu chưa có" hoặc "Tạo thành dự án mới" với tên khác. Phiếu đang có không bị ghi đè. Phiếu đã chuyển sang dự án khác vẫn tính là đã có.
-- Phiếu nạp vào nhận số mới. Trạng thái duyệt không lấy từ file, phải duyệt lại trong app.
+- Phiếu nạp vào nhận số mới và ở trạng thái đang soạn. Trạng thái duyệt không lấy từ file, phải duyệt lại trong app.
 - Có thể sửa file trong Excel trước khi nạp, nhưng giữ nguyên hàng tiêu đề. Trạng thái, tổng và thành tiền do app tự tính. Ngày giao, kiểu, hợp đồng ở trang "Thiết bị" là công thức thì theo phiếu; gõ đè là đặt riêng cho món đó.
 - Có dòng sai thì app chỉ ra từng dòng và không ghi gì. Món chưa có trong danh mục vẫn vào phiếu, danh mục không bị đổi.
 - File tối đa 40 MB, gồm tối đa 25 MB ảnh; vượt mức này thì các món sau không kèm ảnh.
@@ -31,6 +31,12 @@ Nút "Người đề nghị | Người mua hàng" ở góc trên đổi màn hì
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút hoặc ô "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
+
+## Gửi mua hàng
+
+Phiếu mới ở trạng thái "Đang soạn". Soạn xong thì bấm "Gửi mua hàng": app kiểm tra dòng thiếu tên, thiếu số lượng, dòng trùng (thiếu ngày giao chỉ nhắc), rồi các món mới vào mục "Cần mua" và người mua mới đánh dấu đặt, về được. "Rút lại" đưa phiếu về đang soạn khi chưa món nào được đặt. Ai lập được phiếu thì gửi được.
+
+Gửi mua hàng khác với gửi duyệt: duyệt chỉ để ghi nhận, phiếu chưa duyệt vẫn gửi mua được. Phiếu tạo bản sao, phiếu mở từ file Excel và phiếu nạp cùng dự án đều bắt đầu là đang soạn. Phiếu có từ trước khi app có nút này được coi là đã gửi.
 
 ## Cần mua
 
@@ -87,7 +93,7 @@ Toàn bộ dữ liệu nằm trong thư mục `data/`: `app.db` là danh mục v
 
 ## Sao lưu và thùng rác
 
-Khi đang chạy, app tự sao lưu mỗi ngày một bản vào `data/backups/` và giữ 30 bản mới nhất. Trong ngày, bản hôm nay được ghi lại mỗi giờ nếu dữ liệu có đổi. Mục Cài đặt cho sao lưu ngay và khôi phục; trước khi khôi phục, app chép lại dữ liệu hiện tại.
+Khi đang chạy, app tự sao lưu mỗi ngày một bản vào `data/backups/` và giữ 30 bản mới nhất. Trong ngày, bản hôm nay được ghi lại mỗi giờ nếu dữ liệu có đổi. Mục Cài đặt cho sao lưu ngay và khôi phục; trước khi khôi phục, app chép lại dữ liệu hiện tại. Bản app mới cần đổi dữ liệu cũ thì cũng chép lại một bản trước.
 
 Nên để bản sao lưu ở ổ khác: đặt biến môi trường `BACKUP_DIR`, hoặc sửa dòng `BACKUP_DIR` trong `start.bat`. Khi đó ảnh cũng được chép theo. Bản sao lưu không chứa khóa AI.
 

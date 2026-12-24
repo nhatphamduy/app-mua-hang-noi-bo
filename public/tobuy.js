@@ -66,7 +66,7 @@ export async function toBuyView(root) {
     list.replaceChildren(...(groups.length ? groups.flatMap((g) => [
       h('h2', { class: 'group' }, g.title || (by === 'brand' ? 'Chưa ghi hãng' : 'Chưa ghi nhà cung cấp'), h('span', {}, g.items.length),
         h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${g.title}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy'))),
-      ...g.items.map(row)]) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, 'Không có món nào'))]));
+      ...g.items.map(row)]) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Phiếu đã gửi mua hàng thì các món mới vào đây.'))]));
   }
   const excel = h('a', { class: 'btn excel', download: '', title: 'Xuất danh sách theo trạng thái đang chọn' }, icon('file'), 'Xuất Excel');
   root.replaceChildren(h('div', { class: 'page buyer' },

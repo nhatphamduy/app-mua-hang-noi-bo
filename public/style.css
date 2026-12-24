@@ -309,6 +309,8 @@ button.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .sum-more td{background:var(--bg)}.sum-more ul{list-style:none;margin:0;padding:4px 0 4px 66px;display:grid;gap:6px}
 .sum-more li{display:flex;flex-wrap:wrap;gap:4px 10px}.sum-more a{font-weight:600}
 .sum-group td{background:var(--navy-l)}.sum-group td>span{float:right;font-weight:600}
+.pill.st-draft{background:#ffe9bf;color:#7a4300}
+.draft-note{color:#8a4b00;margin:0 0 10px}
 .tile.keep{align-items:center;justify-content:center;text-align:center;gap:6px;color:var(--ink2);min-height:110px}
 .tile.keep svg{width:26px;height:26px}
 .results{overflow:auto;flex:1;padding:12px 14px 20px;grid-template-columns:1fr 1fr}
@@ -566,7 +568,7 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .who svg{width:16px;height:16px;flex:none}
 #nav-waiting{margin-left:6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;line-height:20px;text-align:center}
 #nav-waiting:empty{display:none}
-.approval{display:inline-flex;align-items:center;gap:8px}
+.approval,.sending{display:inline-flex;align-items:center;gap:8px}
 .ask-fields,.role-pick{display:grid;gap:10px}
 .role-pick .check{align-items:flex-start;margin:0}
 .role-pick small{display:block}

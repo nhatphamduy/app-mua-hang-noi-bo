@@ -664,6 +664,39 @@ test('trang web khác không gửi lệnh thay người dùng được', async (
   assert.notEqual((await post(base)).status, 403);
 });
 
+const send = async (r, on = true, version = r.version) => api('POST', `/api/requests/${r.id}/send`, { on, version });
+test('gửi mua hàng: phiếu đang soạn không vào Cần mua, kiểm tra trước khi gửi, rút lại khi chưa đặt', async () => {
+  const make = async (lines, header = {}) => (await api('POST', '/api/requests', { header: { project: 'Gửi', ...header }, lines, sentAt: '2026-01-01' })).data;
+  const buying = async (id) => (await api('GET', '/api/to-buy')).data.filter((l) => l.requestId === id).length;
+  const r = await make([{ name: 'Van', code: 'GM-1', qty: 1 }, { name: 'Có sẵn', qty: 1, note: 'Tồn kho' }]);
+  assert.equal(r.sentAt, '', 'phiếu mới luôn là đang soạn');
+  assert.equal(await buying(r.id), 0);
+  assert.equal((await send(r, true, r.version + 1)).status, 409, 'có người vừa sửa');
+  const { data: sent } = await send(r);
+  assert.ok(sent.sentAt);
+  assert.equal(await buying(r.id), 1);
+  assert.equal((await api('GET', '/api/requests')).data.find((x) => x.id === r.id).sentAt, sent.sentAt);
+  const { data: saved } = await api('PUT', `/api/requests/${r.id}`, { ...sent, sentAt: '' });
+  assert.equal(saved.sentAt, sent.sentAt, 'lưu phiếu không làm đổi trạng thái gửi');
+  assert.equal((await send(saved, false)).data.sentAt, '');
+  assert.equal(await buying(r.id), 0);
+  await send(saved);
+  const { data: bought } = await api('PUT', `/api/requests/${r.id}`, { ...saved, lines: [{ ...saved.lines[0], note: 'Đã đặt' }, saved.lines[1]] });
+  const refused = await send(bought, false);
+  assert.deepEqual([refused.status, /Đã có món được đặt/.test(refused.data.error)], [409, true]);
+  for (const [lines, why] of [[[], /chưa có thiết bị/], [[{ name: '', qty: 1 }], /Dòng 1 chưa có tên/], [[{ name: 'A', qty: 1 }, { name: 'B', qty: 0 }], /Dòng 2 chưa có số lượng/], [[{ name: 'A', code: 'X-9', qty: 1 }, { name: 'B', code: 'x-9', qty: 1 }], /Dòng 2 trùng với dòng 1/]]) {
+    const bad = await make(lines);
+    const res = await send(bad);
+    assert.equal(res.status, 400);
+    assert.match(res.data.error, why);
+    await api('DELETE', `/api/requests/${bad.id}`);
+  }
+  await api('DELETE', `/api/requests/${r.id}`);
+  await api('POST', `/api/trash/${r.id}/restore`, {});
+  assert.ok((await api('GET', `/api/requests/${r.id}`)).data.sentAt, 'lấy lại từ thùng rác vẫn là đã gửi');
+  await api('DELETE', `/api/requests/${r.id}`);
+});
+
 test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đánh dấu đặt một lần', async () => {
   const make = async (project, lines, deliveryDate = '') => (await api('POST', '/api/requests', { header: { project, deliveryDate }, lines })).data;
   const van = { name: 'Van gom', code: 'VG-1', brand: 'SMC', unit: 'Cái', qty: 2 };
@@ -671,6 +704,11 @@ test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đ
   const b = await make('Gom B', [{ name: 'Khác', qty: 1 }, { ...van, code: 'vg-1', brand: 'smc', sets: 3, issued: 1, spec: 'G1/4' }, { ...van, unit: 'Hộp' }], '2026-12-10');
   const c = await make('Gom C', [van]);
   await api('PUT', '/api/projects', { name: 'Gom C', closed: true });
+  for (const r of [a, c]) await send(r);
+  // Phiếu b có hai dòng khác đơn vị nên không gửi được cả ba dòng một lúc: gửi trước rồi thêm dòng sau.
+  const { data: part } = await api('PUT', `/api/requests/${b.id}`, { ...b, lines: b.lines.slice(0, 2) });
+  await send(part);
+  await api('PUT', `/api/requests/${b.id}`, { ...b, version: part.version });
   const mine = (data) => data.filter((l) => [a.id, b.id, c.id].includes(l.requestId));
   const { data } = await api('GET', '/api/to-buy');
   assert.deepEqual(mine(data).map((l) => [l.requestId, l.index, l.left, l.status]).sort(), [[a.id, 0, 2, 'todo'], [b.id, 0, 1, 'todo'], [b.id, 1, 5, 'part'], [b.id, 2, 2, 'todo']].sort());
@@ -710,6 +748,7 @@ test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một fi
     { name: 'Van', code: 'XD-1', unit: 'Cái', qty: 2, sets: 3, price: 1500000, supplier: 'NCC A', note: 'Đã đặt. Gấp', link: 'https://www.shop.vn/van' },
     { name: 'Kho', qty: 5, price: 100, note: 'Tồn kho' }, { name: 'Chưa giá', qty: 4, issued: 1, deliveryDate: '2027-01-05' }, { name: '=1+1', qty: 1, issued: 1, price: 10 }] });
   const { data: b } = await api('POST', '/api/requests', { header: { project: 'xuất:  THỬ/1' }, lines: [] });
+  await send(a);
   const { data: gone } = await api('POST', '/api/requests', { header: { project: 'Xuất: thử/1' }, lines: [{ name: 'Đã xóa', qty: 1 }] });
   await api('DELETE', `/api/requests/${gone.id}`);
   const { data: other } = await api('POST', '/api/requests', { header: { project: 'Xuất khác' }, lines: [{ name: 'Của dự án khác', qty: 1 }] });
@@ -727,7 +766,7 @@ test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một fi
   const pick = (o, keys) => keys.map((k) => o[k]);
   const totals = ['Số món', 'Cần mua', 'Đã về đủ', 'Tổng tiền (đ)', 'Món chưa có giá'];
   assert.deepEqual(pick(row('Tổng hợp', 6), ['Số phiếu', 'Tên phiếu', 'Người đề xuất', 'Ngày lập', 'Ngày giao', 'Trạng thái', ...totals]), [`#${a.id}`, 'Tủ điện', 'Nhất', '2026-12-20', '2026-12-30', 'Đang mua', 4, 3, 1, 9000010, 1]);
-  assert.deepEqual(pick(row('Tổng hợp', 7), ['Số phiếu', 'Trạng thái']), [`#${b.id}`, 'Chưa có món']);
+  assert.deepEqual(pick(row('Tổng hợp', 7), ['Số phiếu', 'Trạng thái']), [`#${b.id}`, 'Đang soạn']);
   assert.deepEqual(pick(row('Tổng hợp', 8), totals), [4, 3, 1, 9000010, 1]);
   const keys = ['Tên thiết bị, hàng hóa', 'Tổng số lượng', 'Đã về', 'Trạng thái', 'Ngày giao', 'Đơn giá (đ)', 'Thành tiền (đ)', 'Nhà cung cấp', 'Link mua hàng'];
   assert.deepEqual(pick(row('Thiết bị', 6), keys), ['Van', 6, '', 'Đã đặt', '2026-12-30', 1500000, 9000000, 'NCC A', 'https://www.shop.vn/van']);
@@ -907,6 +946,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
   try {
     assert.deepEqual((await guest('GET', '/api/auth')).data, { enabled: false, user: null, canSetup: true });
     const { data: old } = await guest('POST', '/api/requests', { header: { project: 'P' }, lines: [{ name: 'Van', qty: 2, unit: 'Cái' }] });
+    await guest('POST', `/api/requests/${old.id}/send`, { on: true, version: old.version });
     assert.equal('approval' in (await guest('GET', `/api/requests/${old.id}`)).data, false);
     assert.equal((await guest('POST', `/api/requests/${old.id}/approval`, { action: 'sent', version: 1 })).status, 409);
     assert.equal((await guest('POST', '/api/users', { username: 'x1', name: 'X', password: '12345678', roles: ['admin'] })).status, 409);
@@ -936,6 +976,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
       const version = async () => (await call('GET', `/api/requests/${old.id}`)).data.version;
       assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.edit, who);
       assert.equal((await call('POST', '/api/to-buy/order', { on: true, lines: list })).status, want.order, who);
+      assert.equal((await call('POST', `/api/requests/${old.id}/send`, { on: true, version: await version() })).status, want.edit, `${who} gửi mua`);
       assert.equal((await call('GET', '/api/users')).status, want.admin, who);
       assert.equal((await call('GET', '/api/backups')).status, want.admin, who);
       assert.equal((await call('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).status, want.admin, who);
