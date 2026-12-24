@@ -141,6 +141,10 @@ export const groupTile = (d, { onclick, extra, badge } = {}) => h('button', { ty
 export const iconBtn = (name, label, onclick, cls = '') =>
   h('button', { type: 'button', class: `icon ${cls}`, title: label, 'aria-label': label, onclick }, icon(name));
 
+/** Nút nhỏ có hình kèm chữ. title nói rõ hơn khi chữ trên nút phải ngắn. */
+export const textBtn = (name, label, title, onclick, cls = '') =>
+  h('button', { type: 'button', class: `act ${cls}`, title, 'aria-label': title, onclick }, icon(name), label);
+
 export async function api(method, url, body) {
   let res;
   try {

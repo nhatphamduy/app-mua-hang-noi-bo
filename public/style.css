@@ -142,9 +142,22 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100vh - 48px)}
 .back svg{width:16px;height:16px}
 .cards{margin-top:12px}
 .req-list{display:grid;gap:10px;margin-top:12px}
-.req-row{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding-right:10px}
+.req-row{background:var(--card);border:1px solid var(--line);border-radius:12px}
+/* Hàng nút nằm dưới thông tin phiếu, nên chữ trên nút không chen vào tên phiếu. Nút xóa đứng riêng bên phải. */
+.req-row>.acts{flex-wrap:wrap;justify-content:flex-start;border-top:1px solid var(--line);padding:5px 6px}
+.req-row>.acts .pill{margin:0 6px}
+.req-row>.acts .del{margin-left:auto}
+.act{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:0;border-radius:7px;background:none;color:var(--ink2);font-size:13px;font-weight:500;white-space:nowrap;text-decoration:none;cursor:pointer}
+.act svg{width:16px;height:16px;flex:none}
+.act:hover,.act.on{background:var(--navy-l);color:var(--navy)}
+.act.del{color:var(--red)}
+.act.del:hover{background:#fbeceb}
+.page-head .acts{flex-wrap:wrap;justify-content:flex-start}
 .req-row:hover{border-color:var(--navy)}
-.req-main{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:14px;align-items:center;padding:12px;text-decoration:none;color:inherit}
+.req-new{display:flex;align-items:center;justify-content:center;gap:8px;min-height:60px;border:1.5px dashed var(--line2);border-radius:12px;background:none;color:var(--navy);font-weight:600;cursor:pointer}
+.req-new:hover{border-color:var(--navy);background:var(--navy-l)}
+.req-new svg{width:20px;height:20px}
+.req-main{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:14px;align-items:center;padding:12px;text-decoration:none;color:inherit}
 .req-main:has(>.thumb){grid-template-columns:56px minmax(0,1fr) 150px}
 .req-main .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .req-state{display:grid;gap:5px;justify-items:start}
@@ -469,7 +482,7 @@ dialog .dlg-body form{max-height:none}
 
 @media (max-width:1180px){.editor{grid-template-columns:340px minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sheet{padding:18px 16px 60px}}
 @media (max-width:860px){
-  .req-row{flex-wrap:wrap}.req-main{flex-basis:100%;grid-template-columns:minmax(0,1fr)}.req-main:has(>.thumb){grid-template-columns:56px minmax(0,1fr)}.back.narrow{display:inline-flex}.back.wide{display:none}.req-state{grid-column:1/-1}.page-head .right{margin-left:0;flex-wrap:wrap}
+  .req-main{grid-template-columns:minmax(0,1fr)}.req-main:has(>.thumb){grid-template-columns:56px minmax(0,1fr)}.back.narrow{display:inline-flex}.back.wide{display:none}.req-state{grid-column:1/-1}.page-head .right{margin-left:0;flex-wrap:wrap}
   .pd-top{grid-template-columns:120px minmax(0,1fr)}
   .topbar{gap:12px;padding:0 14px}.brand img{width:110px;height:auto}.topbar nav a{padding:0 8px}.saved{display:none}
   .editor{display:block;height:auto}.picker{border-right:0;border-bottom:1px solid var(--line)}.results{max-height:360px}

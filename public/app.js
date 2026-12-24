@@ -110,7 +110,9 @@ async function route() {
       if (turn !== routing) return;
       fillDatalist('dl-supplier', suppliers());
       if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
-      leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? pendingRows : action === 'import' && (pendingFile || true));
+      // Phiếu chưa có món nào thì người mua cũng cần màn hình lập phiếu để thêm món.
+      const buying = role === 'buy' && !action && request.lines.some((l) => l.name);
+      leave = buying ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? pendingRows : action === 'import' && (pendingFile || true));
       project = request.header.project;
       pendingFile = null;
       pendingRows = null;

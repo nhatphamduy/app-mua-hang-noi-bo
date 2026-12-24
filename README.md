@@ -17,6 +17,7 @@ Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào l
 Nút "Người đề nghị | Người mua hàng" ở góc trên đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
+- **Cả hai:** tạo phiếu trong dự án bằng nút hoặc ô "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
 
 ## Cần mua
