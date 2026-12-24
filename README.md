@@ -112,7 +112,7 @@ Hai món là một khi cùng mã và quy cách không khác nhau, nên cùng mã
 
 ## Sửa form Excel
 
-Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục phần đầu phiếu và chữ ký ở `lib/excel.js`.
+Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục phần đầu phiếu và chữ ký ở `lib/excel.js`. Link mua trong cột Ghi chú hiện gọn bằng tên trang, bấm vào vẫn mở đúng link; app đọc ngược ra link đầy đủ. Bảng phải bắt đầu ở hàng 14 thì app mới nhận ra file của mình.
 
 ## Cho máy khác dùng chung
 

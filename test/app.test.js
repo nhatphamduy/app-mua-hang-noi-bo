@@ -77,7 +77,7 @@ test('file Excel đúng form chung', async () => {
   const ws = wb.getWorksheet('Đề nghị mua hàng');
   const at = (a) => ws.getCell(a).value;
   assert.equal(at('A4'), 'PHIẾU ĐỀ NGHỊ MUA HÀNG');
-  assert.equal(at('F7'), 'Ngày 23 Tháng 12 Năm 2026');
+  assert.equal(at('A7'), 'Ngày 23 Tháng 12 Năm 2026');
   assert.deepEqual([at('B16'), at('C16'), at('E16')], ['Aptomat', 'A9F74210', 'Schneider']);
   assert.equal(at('J16').formula, 'H16*I16');
   assert.equal(at('J16').result, 6);
@@ -86,7 +86,7 @@ test('file Excel đúng form chung', async () => {
   assert.equal(at('S17'), 'PO1');
   assert.equal(ws.getCell('A16').fill.fgColor.argb, 'FFFFFF00');
   assert.equal(ws.getImages().length, 2);
-  assert.deepEqual(at('Q16'), { text: 'Gấp\nhttps://example.com/a', hyperlink: 'https://example.com/a' });
+  assert.deepEqual(at('Q16'), { text: 'Gấp\nLink: example.com', hyperlink: 'https://example.com/a' });
   assert.deepEqual([at('A18'), at('H18'), at('P18')], ['Người lập phiếu', 'Người kiểm tra', 'Người duyệt']);
   assert.deepEqual([at('A21'), at('H21')], ['Người A', 'Người B']);
 });
@@ -744,4 +744,27 @@ test('món mới trong seed/additions.json: máy đang dùng nhận đúng một
     store.deleteDevice(saved.id);
   }
   store.close();
+});
+
+test('Excel: link hiện gọn nhưng đọc ngược ra đủ link, ghi chú và đầu phiếu; file xuất từ bản cũ vẫn đọc đúng', async () => {
+  const link = 'https://www.example.com/san-pham/rat-dai?a=1&b=2';
+  const header = { project: 'Đọc ngược', date: '2026-12-24', number: 'S-9', requester: 'Người A', position: 'Kỹ sư', department: 'Phòng B', checker: 'Người C', approver: 'Người D' };
+  const { data: r } = await api('POST', '/api/requests', { header, lines: [{ name: 'Có cả hai', qty: 1, note: 'Đã đặt', link }, { name: 'Chỉ link', qty: 1, link, marked: true }, { name: 'Chỉ ghi chú', qty: 1, note: 'Link: example.com' }] });
+  const file = Buffer.from(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(file);
+  const ws = wb.getWorksheet('Đề nghị mua hàng');
+  assert.equal(ws.getCell('Q17').value.text, 'Link: example.com');
+  const check = ({ data }) => {
+    assert.deepEqual([data.own, data.uid], [true, r.uid]);
+    for (const k of Object.keys(header)) assert.equal(data.header[k], header[k], k);
+    assert.deepEqual(toLines(data.rows, data.map).map(({ line: l }) => l.note), [`Đã đặt\n${link}`, link, 'Link: example.com']);
+    assert.deepEqual(data.extras.slice(0, 3).map((x) => [x.link, x.marked]), [[link, false], [link, true], ['', false]]);
+  };
+  check(await upload(file));
+  // Bản cũ: link ghi nguyên trong ô, đầu phiếu mỗi mục một hàng.
+  ws.getCell('Q16').value = { text: `Đã đặt\n${link}`, hyperlink: link };
+  ws.getCell('Q17').value = { text: link, hyperlink: link };
+  check(await upload(Buffer.from(await wb.xlsx.writeBuffer())));
+  await api('DELETE', `/api/requests/${r.id}`);
 });
