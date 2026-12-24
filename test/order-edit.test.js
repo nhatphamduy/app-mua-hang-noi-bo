@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ExcelJS from 'exceljs';
 import { createApp } from '../server.js';
+import { openStore } from '../lib/db.js';
 
+const seedDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'seed');
 let server;
 let base;
 before(async () => {
@@ -148,4 +151,20 @@ test('Excel của đơn đã sửa ghi ngày sửa và đúng món mới', async
   const after = await text();
   assert.match(after, /sửa ngày \d{2}\/\d{2}\/\d{4}/);
   assert.deepEqual([after.includes('F2'), after.includes('"result":24'), after.includes('"result":84')], [true, true, true]);
+});
+
+test('sửa hay hủy đơn lúc phiếu đang ở thùng rác: lấy phiếu lại thì dấu đã đặt vẫn đúng với đơn', (t) => {
+  const store = openStore({ dataDir: mkdtempSync(path.join(tmpdir(), 'rac-')), seedDir });
+  t.after(() => store.close());
+  const make = (name) => { const r = store.createRequest({ header: { project: 'P' }, lines: [{ name, code: name, qty: 4 }] }); return store.sendRequest(r.id, { on: true, version: r.version }); };
+  const [a, b] = [make('Van'), make('Dây')];
+  const at = (r, qty) => ({ requestId: r.id, uid: r.lines[0].uid, qty, price: 0 });
+  const place = (...lines) => store.orders.create({ date: '2026-12-24', supplier: 'N', lines });
+  const [one, two] = [place(at(a, 4)), place(at(b, 4))];
+  store.deleteRequest(a.id); store.deleteRequest(b.id);
+  store.orders.cancel(one.id, one);
+  store.orders.update(two.id, { ...two, items: [at(b, 1)] });
+  assert.equal(store.restoreRequest(a.id).lines[0].note, '');
+  assert.equal(store.restoreRequest(b.id).lines[0].note, '');
+  assert.deepEqual(store.toBuy().filter((l) => l.status === 'todo').map((l) => [l.name, l.left]).sort(), [['Dây', 3], ['Van', 4]]);
 });

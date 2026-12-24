@@ -7,7 +7,7 @@ import { stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
 import { orderPills, isLateLine } from './orders.js';
-import { costOf, total, receiptGap, receivedOf, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
+import { batchText, costOf, total, receiptGap, receivedOf, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
 
@@ -59,6 +59,7 @@ export function buyerView(root, topActions, request) {
           need && status !== 'done' && h('span', { class: `pill${isLateLine(l, header) ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
           stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
           ...orderPills(l, header, placed),
+          batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
           got > 0 && h('span', { class: `pill${got >= total(l) ? ' good' : ''}`, title: ['Người đề nghị ghi', request.receipts[l.uid].by, `ngày ${dmy(request.receipts[l.uid].day)}`].filter(Boolean).join(' ') }, `Đã nhận ${got} / ${total(l)}`),
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),

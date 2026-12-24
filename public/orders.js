@@ -2,7 +2,7 @@
 import { arriveDialog } from './arrive.js';
 import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download } from './util.js';
 import { groupItems } from './group-items.js';
-import { alertDay, dueOf } from './status.js';
+import { alertDay, batchText, dueOf } from './status.js';
 import { priceField, costText } from './price.js';
 import { lastPrice } from './history.js';
 import { askForm, can } from './session.js';
@@ -197,7 +197,9 @@ export async function orderView(root, topActions, id) {
   const row = (x, i) => h('tr', { class: x.changes.length ? 'warn' : '' }, h('td', {}, i + 1),
     h('td', {}, h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.changes.map((c) => h('p', { class: 'gap' }, icon('alert'), c))),
     h('td', {}, x.gone ? `#${x.requestId}` : h('a', { href: `#/request/${x.requestId}` }, `#${x.requestId}`), ` ${x.project || ''}`),
-    h('td', { class: 'val' }, `${x.qty} ${x.unit}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`),
+    h('td', { class: 'val' }, `${x.qty} ${x.unit}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`,
+      // Dòng còn nằm ở đơn khác thì các đợt là của cả dòng, nên nói rõ.
+      order.status !== 'cancelled' && batchText(x) && h('small', { class: 'batches' }, `${x.issued === x.arrived ? '' : 'Cả dòng: '}${batchText(x)}`)),
     h('td', { class: 'val' }, x.price > 0 ? money(x.price) : '–'), h('td', { class: 'val' }, x.price > 0 ? money(Math.round(x.price * x.qty)) : '–'));
   const page = h('div', { class: 'page' });
   function draw() {

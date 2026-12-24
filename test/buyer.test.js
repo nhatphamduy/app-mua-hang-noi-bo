@@ -5,10 +5,14 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import ExcelJS from 'exceljs';
+import { fileURLToPath } from 'node:url';
 import { createApp } from '../server.js';
+import { openStore } from '../lib/db.js';
+import * as status from '../public/status.js';
 import { mergeFile } from '../public/merge-file.js';
 import { filterBuying } from '../public/group-items.js';
 
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let server;
 let base;
 before(async () => {
@@ -129,4 +133,44 @@ test('tên phiếu đi theo file Excel, không hiện trên form', async () => {
   wb.getWorksheet('Sheet1').getCell('D2').value = null;
   const old = await (await fetch(`${base}/api/import`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: Buffer.from(await wb.xlsx.writeBuffer()) })).json();
   assert.deepEqual([old.own, old.title], [true, '']);
+});
+
+test('hàng về nhiều đợt: nhớ số và ngày từng đợt, hoàn tác và sửa số vẫn khớp', () => {
+  const { batchesAfter: b, batchText } = status;
+  const one = b({ issued: 0 }, { issued: 5, actualDate: '2026-12-20' });
+  assert.deepEqual(one, [{ day: '2026-12-20', qty: 5 }]);
+  assert.equal(batchText({ arrivals: one }), '');
+  // Dữ liệu cũ chỉ có tổng và một ngày: coi là đợt đầu.
+  const old = { issued: 5, actualDate: '2026-12-20' };
+  const two = { issued: 8, actualDate: '2026-12-24' };
+  two.arrivals = b(old, two);
+  assert.equal(batchText(two), 'Về 2 đợt: 5 (20/12), 3 (24/12)');
+  assert.deepEqual(b(two, { issued: 8.5, actualDate: '2026-12-24' }), [{ day: '2026-12-20', qty: 5 }, { day: '2026-12-24', qty: 3.5 }]);
+  assert.deepEqual(b(two, { issued: 5, actualDate: '2026-12-20' }), [{ day: '2026-12-20', qty: 5 }]);
+  assert.deepEqual(b(two, { issued: 4, actualDate: '2026-12-24' }), [{ day: '2026-12-20', qty: 4 }]);
+  assert.deepEqual(b(two, { issued: 8, actualDate: '2026-12-25' }).at(-1), { day: '2026-12-25', qty: 3 });
+  assert.deepEqual(b(two, { issued: 0, actualDate: '' }), []);
+  // Bản app cũ sửa số mà không biết các đợt thì không giữ các đợt đã sai.
+  assert.deepEqual(b({ ...two, issued: 6 }, { issued: 6, actualDate: '2026-12-24' }), [{ day: '2026-12-24', qty: 6 }]);
+});
+
+test('hàng về nhiều đợt: đơn hiện đủ các đợt, sửa phiếu không mất, sao chép phiếu không mang theo', (t) => {
+  const store = openStore({ dataDir: mkdtempSync(path.join(tmpdir(), 'dot-')), seedDir: path.join(root, 'seed') });
+  t.after(() => store.close());
+  const r = store.createRequest({ header: { project: 'P' }, lines: [{ name: 'Van', code: 'V1', qty: 10 }] });
+  store.sendRequest(r.id, { on: true, version: r.version });
+  const { uid } = r.lines[0];
+  const o = store.orders.create({ date: '2026-12-18', supplier: 'N', lines: [{ requestId: r.id, uid, qty: 10, price: 0 }] });
+  const come = (from, add, day) => store.arriveLines({ lines: [{ requestId: r.id, uid, from, add, day }] });
+  come(0, 5, '2026-12-20'); come(5, 3, '2026-12-24');
+  assert.deepEqual(store.orders.get(o.id).lines[0].arrivals, [{ day: '2026-12-20', qty: 5 }, { day: '2026-12-24', qty: 3 }]);
+  // Trình duyệt gửi gì ở "arrivals" cũng không tính, chỉ máy chủ ghi.
+  const now = structuredClone(store.getRequest(r.id));
+  now.header.title = 'Đổi tên';
+  now.lines[0].arrivals = [{ day: 'x', qty: 99 }];
+  assert.equal(store.updateRequest(r.id, now).lines[0].arrivals.length, 2);
+  assert.equal(store.createRequest(now).lines[0].arrivals, undefined);
+  come(8, -3, '2026-12-20');
+  assert.equal(store.getRequest(r.id).lines[0].arrivals, undefined);
+  assert.equal(store.getRequest(r.id).lines[0].actualDate, '2026-12-20');
 });

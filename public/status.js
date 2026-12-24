@@ -13,6 +13,31 @@ export const fromStock = (l) => has(l, 'tồn kho');
 
 export const statusOf = (l) => (l.issued >= total(l) && l.issued > 0 ? 'done' : l.issued > 0 ? 'part' : fromStock(l) ? 'stock' : has(l, ORDERED) ? 'ordered' : 'todo');
 
+/**
+ * Các đợt hàng về của một dòng: [{ day, qty }], cộng lại đúng bằng số đã về. old: dòng trước khi sửa, l: dòng sau khi sửa.
+ * Tăng thêm là một đợt mới (cùng ngày thì cộng vào), giảm là bớt từ đợt cuối, chỉ đổi ngày là sửa ngày của đợt cuối.
+ */
+export function batchesAfter(old, l) {
+  const round = (n) => Math.round(n * 1e6) / 1e6;
+  const [had, now] = [Number(old?.issued) || 0, Number(l.issued) || 0];
+  const list = old?.arrivals?.length && round(old.arrivals.reduce((n, x) => n + x.qty, 0)) === had ? old.arrivals.map((x) => ({ ...x })) : had > 0 ? [{ day: old.actualDate || '', qty: had }] : [];
+  let more = round(now - had);
+  if (more > 0) {
+    if (list.at(-1) && list.at(-1).day === (l.actualDate || '')) list.at(-1).qty = round(list.at(-1).qty + more);
+    else list.push({ day: l.actualDate || '', qty: more });
+  }
+  while (more < 0 && list.length) {
+    const cut = Math.min(-more, list.at(-1).qty);
+    list.at(-1).qty = round(list.at(-1).qty - cut);
+    if (!(list.at(-1).qty > 0)) list.pop();
+    more = round(more + cut);
+  }
+  if (now === had && list.length && (l.actualDate || '') !== (old?.actualDate || '')) list.at(-1).day = l.actualDate || '';
+  return list;
+}
+/** "Về 2 đợt: 5 (20/12), 3 (24/12)". Về một lần thì để trống, vì ngày về đã hiện sẵn. */
+export const batchText = (l) => (l.arrivals?.length > 1 ? `Về ${l.arrivals.length} đợt: ${l.arrivals.map((x) => `${x.qty}${x.day ? ` (${x.day.slice(8)}/${x.day.slice(5, 7)})` : ''}`).join(', ')}` : '');
+
 export const LINE_STATUS = { todo: 'Chưa mua', ordered: 'Đã đặt', part: 'Về thiếu', done: 'Đã về', stock: 'Lấy kho' };
 
 /** Dòng còn phải chờ hàng: chưa về đủ và không lấy từ kho. */

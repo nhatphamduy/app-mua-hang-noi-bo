@@ -4,7 +4,7 @@ import { can } from './session.js';
 import { opensProduct } from './product.js';
 import { isLateLine, orderPills } from './orders.js';
 import { backToProject } from './projects.js';
-import { dueOf, isPending, isUnreceived, receiptGap, receivedOf, requestName, requestStatus, statusOf, total, LINE_STATUS } from './status.js';
+import { batchText, dueOf, isPending, isUnreceived, receiptGap, receivedOf, requestName, requestStatus, statusOf, total, LINE_STATUS } from './status.js';
 
 const SAVE_MS = 500;
 const day = (iso) => dmy(iso).slice(0, 5);
@@ -75,6 +75,7 @@ export async function trackView(root, topActions, id) {
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           h('span', { class: `pill line-${status}` }, LINE_STATUS[status], l.issued > 0 && status === 'part' && ` ${l.issued} / ${total(l)}`, l.issued > 0 && l.actualDate && ` · ${day(l.actualDate)}`),
+          batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
           isPending(l) && due && h('span', { class: `pill${late ? ' bad' : ''}`, title: late ? 'Đã quá ngày cần' : 'Ngày cần hàng' }, icon('calendar'), `Cần ${day(due)}`),
           ...orderPills(l, header, placed)].filter(Boolean)),
         gap),

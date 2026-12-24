@@ -85,6 +85,7 @@ Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án �
 - Số đơn tự tăng theo năm (DH2026-001) và sửa được, không trùng nhau.
 - Mục Đơn hàng liệt kê đơn đang chờ, quá hẹn, đã về đủ, đã hủy. Số đã về lấy từ dấu "Về" trong phiếu; một dòng nằm ở nhiều đơn thì đơn đặt trước tính về trước.
 - Hàng về thì bấm "Hàng về" ở đơn: số còn chờ điền sẵn cho mọi dòng, dòng về thiếu thì sửa số, dòng chưa về thì để 0. Ghi nhầm thì bấm "Hoàn tác".
+- Hàng về làm nhiều đợt thì app nhớ từng đợt, ví dụ "Về 2 đợt: 5 (20/12), 3 (24/12)", hiện ở đơn, ở phiếu và ở Theo dõi. Cột ngày về trong file Excel vẫn là ngày của đợt cuối.
 - Ở hộp tạo đơn, phím Enter xuống ô của món dưới, không tạo đơn. Từ hai món đã có giá ở phiếu trước thì có nút lấy giá lần trước cho cả loạt.
 - "Sửa đơn" sửa được mọi thứ của đơn đã tạo: số đơn, ngày, nhà cung cấp, ghi chú, đơn giá, số lượng, bỏ món, và thêm món đang còn ở Cần mua.
   - Bỏ món hay giảm số thì phần thiếu trở lại "Chưa mua". Giá và nhà cung cấp của món bỏ ra vẫn ghi trong phiếu, để tham khảo khi đặt chỗ khác.
@@ -198,7 +199,8 @@ Lệnh này cũng tạo `bo-cai/cai-dat.bat`: máy khác chỉ cần tải đún
 Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
 
 - App chỉ đồng bộ lúc mở: khi khởi động và mỗi lần mở lại trang. Muốn gửi hay nhận ngay thì bấm "Đồng bộ ngay" trong Cài đặt. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
-- Xóa món hoặc mã cần mật khẩu quyền xóa (đặt một lần trên một máy, các máy khác nhận khi đồng bộ). Món đã xóa cũng mất ở các máy khác khi họ đồng bộ, kể cả máy nối sau; phiếu đã lập giữ nguyên.
+- Xóa món hoặc mã cần mật khẩu quyền xóa (đặt một lần trên một máy, các máy khác nhận khi đồng bộ). Món đã xóa cũng mất ở các máy khác khi họ đồng bộ, kể cả máy nối sau; phiếu đã lập giữ nguyên. Nếu có người sửa món đó sau lúc xóa thì mọi máy đều giữ lại món.
+- Hai máy cùng thêm một món thì app nhập làm một, giữ bản sửa sau cùng.
 - Thêm hay sửa thiết bị xong, app gửi lên ngay.
 - Số tồn kho không đi qua thư mục chung, mỗi máy đọc từ Google Sheet.
 - Đừng sửa tay các file trong thư mục chung.

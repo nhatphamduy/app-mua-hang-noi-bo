@@ -206,6 +206,7 @@ dialog.wide{width:min(1120px,calc(100vw - 32px))}
 .g-table tbody tr:hover td{background:#f8f9fd}
 .g-table tr.cur td{background:var(--navy-l)}
 .g-table .val{white-space:nowrap;font-weight:500}
+.batches{display:block;max-width:190px;margin-top:3px;white-space:normal;font-weight:400;font-size:12px;color:var(--ink2)}
 .g-table .spec{min-width:160px;max-width:260px;color:var(--ink2);font-size:12.5px}
 .g-multi tbody tr{cursor:pointer}
 .g-multi td:first-child{padding:0}
