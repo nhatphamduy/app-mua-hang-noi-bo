@@ -13,7 +13,7 @@ import { csvUrl, readStock } from '../lib/stock.js';
 import { suggestGroups } from '../public/group.js';
 import { canonBrand } from '../public/brands.js';
 import { countRequests, monthsBefore } from '../public/history.js';
-import { groupItems } from '../public/group-items.js';
+import { groupItems, projectItems } from '../public/group-items.js';
 import { groupProjects, lateness, requestStatus, statusOf } from '../public/status.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
 import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
@@ -626,7 +626,7 @@ test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một fi
   const res = await projectFile('Xuất: thử/1');
   assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Dữ liệu Xuất- thử-1 \d{4}-\d\d-\d\d\.xlsx/);
   const wb = await openBook(await res.arrayBuffer());
-  assert.deepEqual(wb.worksheets.filter((ws) => ws.state === 'visible').map((ws) => ws.name), ['Tổng hợp', 'Thiết bị']);
+  assert.deepEqual(wb.worksheets.filter((ws) => ws.state === 'visible').map((ws) => ws.name), ['Tổng hợp', 'Thiết bị', 'Gộp theo món']);
   const row = (name, r) => {
     const ws = wb.getWorksheet(name);
     const show = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ?? '');
@@ -646,6 +646,37 @@ test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một fi
   assert.equal(wb.getWorksheet('Thiết bị').getCell('D9').value, '=1+1');
   assert.equal(wb.getWorksheet('Thiết bị').rowCount, 9);
   for (const r of [a, b, other]) await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('tổng hợp dự án: gộp mọi phiếu theo món, tiền theo giá từng phiếu, khớp tổng của dự án', async () => {
+  const name = 'Tổng hợp thử';
+  const v = { name: 'Van', code: 'TH-1', brand: 'SMC', unit: 'Cái' };
+  const { data: a } = await api('POST', '/api/requests', { header: { project: name, title: 'Đợt 1' }, lines: [{ ...v, qty: 2, sets: 2, price: 1000, supplier: 'A', issued: 3 }, { ...v, qty: 1, unit: 'Bộ', price: 5 }, { name: 'Dây', brand: 'Khác', qty: 5, note: 'Tồn kho', price: 99 }, { name: '', code: 'bỏ', qty: 1 }] });
+  const { data: b } = await api('POST', '/api/requests', { header: { project: name }, lines: [{ ...v, code: 'th-1', brand: 'smc', qty: 0.5, price: 3000, supplier: 'B' }, { ...v, qty: 10 }, { name: 'Dây', brand: 'Khác', qty: 1, price: 20 }] });
+  const list = (await api('GET', `/api/projects/requests?name=${encodeURIComponent(name)}`)).data;
+  assert.deepEqual(list.map((r) => r.id), [a.id, b.id]);
+  const [{ items, cost, unpriced }] = projectItems(list);
+  const show = (x) => [x.name, x.unit, x.total, x.stock, x.issued, x.short, x.cost, x.prices, x.unpriced, x.suppliers, x.lines.map((l) => l.requestId)];
+  assert.deepEqual(items.map(show), [
+    ['Dây', '', 6, 5, 0, 1, 20, [20], 0, [], [a.id, b.id]],
+    ['Van', 'Cái', 14.5, 0, 3, 11.5, 5500, [1000, 3000], 1, ['A', 'B'], [a.id, b.id, b.id]],
+    ['Van', 'Bộ', 1, 0, 0, 1, 5, [5], 0, [], [a.id]],
+  ]);
+  const rows = (await api('GET', '/api/requests')).data.filter((r) => r.header.project === name);
+  assert.deepEqual([cost, unpriced], [rows.reduce((n, r) => n + r.cost, 0), rows.reduce((n, r) => n + r.unpriced, 0)]);
+  for (const by of ['brand', 'supplier']) assert.equal(projectItems(list, by).reduce((n, g) => n + g.cost, 0), cost);
+  assert.deepEqual(projectItems(list, 'brand').map((g) => [g.title, g.cost]), [['Khác', 20], ['SMC', 5505]]);
+
+  const res = await fetch(`${base}/api/projects/excel?merged&name=${encodeURIComponent(name)}`);
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Tổng hợp Tổng hợp thử/);
+  const wb = await openBook(await res.arrayBuffer());
+  assert.deepEqual(wb.worksheets.map((ws) => ws.name), ['Gộp theo món']);
+  const ws = wb.worksheets[0];
+  assert.match(ws.getCell('A2').value, /3 món gộp từ 2 phiếu · Tổng tiền: 5\.525 đ \(1 món chưa có giá\)/);
+  assert.deepEqual(['G7', 'K7', 'L7', 'M7', 'O7'].map((x) => ws.getCell(x).value), [14.5, '1.000 - 3.000', 5500, 1, `#${a.id}: 4, #${b.id}: 0,5, #${b.id}: 10`]);
+  assert.equal(ws.getCell('L9').value.result, 5525);
+  assert.deepEqual((await loadFile(await (await projectFile(name)).arrayBuffer())).data.errors, [], 'trang gộp không làm hỏng việc nạp lại');
+  for (const r of [a, b]) await api('DELETE', `/api/requests/${r.id}`);
 });
 
 test('nạp dự án: xuất rồi nạp lại ra đúng dữ liệu, nạp hai lần không nhân đôi, sang máy khác vẫn đủ ảnh', async () => {

@@ -298,6 +298,17 @@ button.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .tile .hot{margin-bottom:3px}.g-table .hot{margin-top:3px}.product-body .hot{margin-bottom:4px}
 .icon.star.on{color:#b26a00}.icon.star.on svg{fill:currentColor}
 .hot-filter{align-items:center;margin-bottom:8px;font-weight:600}.hot-filter span:first-child{display:flex;align-items:center;gap:6px}.hot-filter svg{width:15px;height:15px}
+.sum-head{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.sum-head>div:first-child{display:grid;gap:2px}.sum-head small,.sum-table small{color:var(--ink2)}
+.sum-head .right{display:flex;flex-wrap:wrap;gap:8px}
+.sum-cost{font-size:26px;line-height:1.25;color:var(--navy);font-variant-numeric:tabular-nums}
+.sum-table{background:var(--card)}.sum-table table{width:100%;border-collapse:collapse}
+.sum-table .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.sum-table .num small,.sum-name small{display:block}
+.sum-name{min-width:200px;overflow-wrap:anywhere}
+.sum-row{cursor:pointer}.sum-row [aria-expanded=true] svg{transform:rotate(180deg)}
+.sum-more td{background:var(--bg)}.sum-more ul{list-style:none;margin:0;padding:4px 0 4px 66px;display:grid;gap:6px}
+.sum-more li{display:flex;flex-wrap:wrap;gap:4px 10px}.sum-more a{font-weight:600}
+.sum-group td{background:var(--navy-l)}.sum-group td>span{float:right;font-weight:600}
 .tile.keep{align-items:center;justify-content:center;text-align:center;gap:6px;color:var(--ink2);min-height:110px}
 .tile.keep svg{width:26px;height:26px}
 .results{overflow:auto;flex:1;padding:12px 14px 20px;grid-template-columns:1fr 1fr}
@@ -514,6 +525,10 @@ dialog .dlg-body form{max-height:none}
   .g-multi td:nth-child(n+4){grid-column:3;max-width:none;min-width:0;white-space:normal}
   .g-multi .val::before{content:attr(data-label) ": ";color:var(--ink2);font-weight:400}
   .g-multi .g-qty{display:flex;align-items:center;gap:10px}
+  .sum-table thead{display:none}.sum-table table,.sum-table tbody,.sum-more,.sum-more td,.sum-group,.sum-group td{display:block}
+  .sum-row{display:grid;grid-template-columns:56px minmax(0,1fr) 34px;gap:4px 10px;padding:10px;border-bottom:1px solid var(--line)}.sum-row td{border:0;padding:0}
+  .sum-row .num{grid-column:2;text-align:left}.sum-row .num:not(:empty)::before{content:attr(data-label) ": ";color:var(--ink2)}.sum-row .num small{display:inline;margin-left:6px}
+  .sum-row td:last-child{grid-area:1/3}.sum-more ul{padding-left:0}
   .g-add{flex-wrap:wrap}.g-add .btn{flex:1;justify-content:center}.g-count:not(:empty){flex-basis:100%}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

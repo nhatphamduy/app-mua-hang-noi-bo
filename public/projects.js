@@ -1,5 +1,7 @@
 import { h, icon, textBtn, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog } from './util.js';
 import { loadProject } from './load-project.js';
+import { projectTotal } from './project-total.js';
+import { projectItems } from './group-items.js';
 import { latePill } from './tobuy.js';
 import { costText } from './price.js';
 import { can } from './session.js';
@@ -85,13 +87,19 @@ export async function projectsView(root, tools) {
 /** Trang một dự án: danh sách phiếu mua hàng của dự án đó. */
 export async function projectView(root, name, { role, newRequest, openFile }) {
   let project;
+  // Mọi phiếu của dự án kèm các món, cho thẻ Tổng hợp.
+  let full = [];
+  let by = 'all';
+  const opened = new Set();
   let status = 'all';
   let query = '';
   const box = h('div', { class: 'req-list' });
   const chips = h('div', { class: 'chips' });
   const head = h('div', { class: 'page-head' });
   const reload = async () => {
-    project = (await load()).find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [] };
+    const [all, lists] = await Promise.all([load(), api('GET', `/api/projects/requests?name=${encodeURIComponent(name)}`)]);
+    project = all.find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [] };
+    full = lists;
     draw();
   };
 
@@ -157,9 +165,13 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   const drawList = () => {
     const all = project.requests;
     const n = (s) => all.filter((r) => r.status === s).length;
-    if (status !== 'all' && !n(status)) status = 'all';
+    const merged = projectItems(full).reduce((sum, g) => sum + g.items.length, 0);
+    if (status === 'total' ? !merged : status !== 'all' && !n(status)) status = 'all';
     chips.replaceChildren(chip(status === 'all', 'Tất cả', all.length, () => { status = 'all'; drawList(); }),
-      ...Object.entries(REQUEST_STATUS).filter(([s]) => n(s)).map(([s, label]) => chip(status === s, label, n(s), () => { status = s; drawList(); })));
+      ...Object.entries(REQUEST_STATUS).filter(([s]) => n(s)).map(([s, label]) => chip(status === s, label, n(s), () => { status = s; drawList(); })),
+      ...(merged ? [chip(status === 'total', 'Tổng hợp', merged, () => { status = 'total'; drawList(); })] : []));
+    box.classList.toggle('sums', status === 'total');
+    if (status === 'total') { box.replaceChildren(...projectTotal({ name: project.name, requests: full, query, by, setBy: (x) => { by = x; drawList(); }, opened })); return; }
     const shown = all.filter((r) => (status === 'all' || r.status === status) && matches(query, textOf(r)));
     // Đang tìm, đang lọc hoặc dự án đã xong thì không chen ô tạo mới vào kết quả.
     const create = can.edit && !project.closed && status === 'all' && !query.trim() && h('button', { type: 'button', class: 'req-new', onclick: add }, icon('plus'), 'Phiếu mới');

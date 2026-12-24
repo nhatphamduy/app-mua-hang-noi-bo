@@ -14,6 +14,8 @@ Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào l
 
 Nút "Xuất dữ liệu" ở trang dự án tải về một file Excel có mọi dữ liệu của dự án: trang "Tổng hợp" liệt kê các phiếu, trang "Thiết bị" liệt kê mọi món kèm số phiếu, số lượng, trạng thái, ngày giao, đơn giá, nhà cung cấp. File có giá nên chỉ dùng nội bộ. Các cột bên phải và ảnh giữ đủ dữ liệu để nạp lại. Đây không phải form đề nghị mua hàng; muốn gửi phiếu thì dùng "Xuất Excel" ở từng phiếu.
 
+Thẻ "Tổng hợp" cạnh "Tất cả" gộp mọi phiếu của dự án thành một bảng theo món để xem dự án mua tổng bao nhiêu và tốn bao nhiêu, chia nhóm theo hãng hoặc nhà cung cấp được, xuất Excel riêng được. Cùng món thì cộng số lượng theo quy tắc của mục "Cần mua", khác đơn vị tính thì để riêng. Các phiếu ghi giá khác nhau thì app hiện khoảng giá, tiền cộng theo giá từng phiếu. Món lấy kho không tính tiền. Bấm một dòng để xem món đó ở phiếu nào. Bảng này chỉ để xem, không đổi phiếu; file "Xuất dữ liệu" cũng có trang "Gộp theo món" như vậy.
+
 Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho xem trước tên dự án, số phiếu, số món rồi mới ghi:
 
 - Dự án hoặc phiếu đã có trong app thì chọn "Chỉ thêm phiếu chưa có" hoặc "Tạo thành dự án mới" với tên khác. Phiếu đang có không bị ghi đè. Phiếu đã chuyển sang dự án khác vẫn tính là đã có.

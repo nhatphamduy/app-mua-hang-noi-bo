@@ -10,7 +10,7 @@ import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { buildBuyList, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
 import { readTable } from './lib/import.js';
-import { buildProject, readProject } from './lib/project-file.js';
+import { buildMerged, buildProject, readProject } from './lib/project-file.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { groupItems } from './public/group-items.js';
@@ -181,6 +181,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/projects$/, async (req) => { store.createProject(await readJson(req)); return store.projects(); }],
     ['PUT', /^\/api\/projects$/, async (req) => { store.updateProject(await readJson(req)); return store.projects(); }],
     ['DELETE', /^\/api\/projects$/, async (req) => { store.deleteProject(await readJson(req)); return store.projects(); }],
+    ['GET', /^\/api\/projects\/requests$/, (req) => store.projectRequests(URL.parse(req.url, 'http://x').searchParams.get('name') || '')],
     // Nạp dự án từ file "Xuất dữ liệu". Không có mode thì chỉ xem trước, không ghi gì.
     ['POST', /^\/api\/projects\/import$/, async (req) => {
       if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Cần gửi file.');
@@ -288,12 +289,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         return;
       }
       if (req.method === 'GET' && pathname === '/api/projects/excel') {
-        const name = URL.parse(req.url, 'http://x').searchParams.get('name') || '';
+        const query = URL.parse(req.url, 'http://x').searchParams;
+        const name = query.get('name') || '';
+        const merged = query.has('merged');
         const requests = store.projectRequests(name);
         if (!requests.length) throw new HttpError(404, 'Dự án chưa có phiếu nào để xuất.');
         const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
         const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests };
-        await sendExcel(res, await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `Dữ liệu ${safeName(project.name || 'Chưa ghi dự án')} ${localDay()}.xlsx`);
+        await sendExcel(res, merged ? buildMerged(project, localDay()) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Tổng hợp' : 'Dữ liệu'} ${safeName(project.name || 'Chưa ghi dự án')} ${localDay()}.xlsx`);
         return;
       }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
