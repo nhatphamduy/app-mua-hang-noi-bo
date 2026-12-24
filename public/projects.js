@@ -5,6 +5,7 @@ import { projectItems } from './group-items.js';
 import { latePill } from './tobuy.js';
 import { costText } from './price.js';
 import { can } from './session.js';
+import { departmentFilter, inDepartment } from './departments.js';
 import { approvalPill } from './approve.js';
 import { groupProjects, lateness, projectKey, requestName, shownStatus, withoutOrdered, REQUEST_STATUS } from './status.js';
 
@@ -92,6 +93,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   let by = 'all';
   const opened = new Set();
   let status = 'all';
+  let department = '';
   let query = '';
   const box = h('div', { class: 'req-list' });
   const chips = h('div', { class: 'chips' });
@@ -155,7 +157,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
       h('div', { class: 'info' },
         h('div', { class: 'nm' }, requestName(r.id, r.header.title), h('small', {}, [r.header.title && ` · #${r.id}`, r.header.number && ` · Số ${r.header.number}`].filter(Boolean).join(''))),
         h('div', { class: 'pills' }, [!project.closed && latePill(r.dues), r.sentAt && r.unreceived > 0 && h('span', { class: 'pill warn', title: 'Người mua đã ghi về, người đề nghị chưa ghi nhận đủ' }, icon('truck'), `${r.unreceived} món về chưa nhận`)].filter(Boolean)),
-        h('small', {}, [r.header.requester, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
+        h('small', {}, [r.header.requester, r.header.department, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
       h('div', { class: 'req-state' }, h('span', { class: `pill st-${shownStatus(r)}` }, REQUEST_STATUS[shownStatus(r)]),
         r.status !== 'empty' && progress(r.done, r.need), h('small', {}, r.sentAt && r.need ? `Về ${r.done} · Nhận ${r.received} / ${r.need} món` : `${r.lineCount} món`))),
     h('div', { class: 'acts' }, approvalPill(r.approval),
@@ -168,19 +170,23 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
         textBtn('trash', 'Xóa', 'Xóa phiếu', () => remove(r), 'del')]));
 
   const drawList = () => {
-    const all = project.requests;
+    const values = project.requests.map((r) => r.header.department);
+    const inside = (r) => inDepartment(r.header.department, department);
+    const all = project.requests.filter(inside);
+    const picked = full.filter(inside);
     const n = (s) => all.filter((r) => shownStatus(r) === s).length;
-    const merged = projectItems(full).reduce((sum, g) => sum + g.items.length, 0);
+    const merged = projectItems(picked).reduce((sum, g) => sum + g.items.length, 0);
     if (status === 'total' ? !merged : status !== 'all' && !n(status)) status = 'all';
     chips.replaceChildren(chip(status === 'all', 'Tất cả', all.length, () => { status = 'all'; drawList(); }),
       ...Object.entries(REQUEST_STATUS).filter(([s]) => n(s)).map(([s, label]) => chip(status === s, label, n(s), () => { status = s; drawList(); })),
-      ...(merged ? [chip(status === 'total', 'Tổng hợp', merged, () => { status = 'total'; drawList(); })] : []));
+      ...(merged ? [chip(status === 'total', 'Tổng hợp', merged, () => { status = 'total'; drawList(); })] : []),
+      ...[departmentFilter(values, department, (x) => { department = x; drawList(); })].filter(Boolean));
     box.classList.toggle('sums', status === 'total');
-    if (status === 'total') { box.replaceChildren(...projectTotal({ name: project.name, requests: full, query, by, setBy: (x) => { by = x; drawList(); }, opened })); return; }
+    if (status === 'total') { box.replaceChildren(...projectTotal({ name: project.name, requests: picked, department, values, query, by, setBy: (x) => { by = x; drawList(); }, opened })); return; }
     const shown = all.filter((r) => (status === 'all' || shownStatus(r) === status) && matches(query, textOf(r)));
     // Đang tìm, đang lọc hoặc dự án đã xong thì không chen ô tạo mới vào kết quả.
-    const create = can.edit && !project.closed && status === 'all' && !query.trim() && h('button', { type: 'button', class: 'req-new', onclick: add }, icon('plus'), 'Phiếu mới');
-    box.replaceChildren(...(create ? [create] : []), ...(shown.length || (create && !all.length) ? shown.map(row) : [h('div', { class: 'empty' }, icon(all.length ? 'search' : 'sheet'), h('p', {}, all.length ? 'Không tìm thấy' : 'Dự án chưa có phiếu nào'))]));
+    const create = can.edit && !project.closed && status === 'all' && !department && !query.trim() && h('button', { type: 'button', class: 'req-new', onclick: add }, icon('plus'), 'Phiếu mới');
+    box.replaceChildren(...(create ? [create] : []), ...(shown.length || (create && !all.length) ? shown.map(row) : [h('div', { class: 'empty' }, icon(project.requests.length ? 'search' : 'sheet'), h('p', {}, project.requests.length ? 'Không tìm thấy' : 'Dự án chưa có phiếu nào'))]));
   };
   const draw = () => {
     const { requests } = project;

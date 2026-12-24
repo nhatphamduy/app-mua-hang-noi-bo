@@ -17,6 +17,7 @@ import { combine, indexStock, matchIn, readLinks, unsure, withLink } from '../pu
 import { groupItems, projectItems } from '../public/group-items.js';
 import { groupProjects, lateness, placeOrders, receiptGap, requestStatus, statusOf } from '../public/status.js';
 import { placeTip } from '../public/tip.js';
+import { inDepartment, suggestDepartment } from '../public/departments.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
 import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
 
@@ -888,6 +889,67 @@ test('chia số đã về cho các đơn: đơn trước nhận trước, số v
   assert.deepEqual(on(10, [[20, 0]]), [[10], 10, 0], 'đặt dư');
 });
 
+test('bộ phận: thiết bị thuộc nhiều bộ phận, đổi tên đổi theo, gợi ý chỉ ghi món chưa phân', async () => {
+  const names = async () => (await api('GET', '/api/departments')).data.map((d) => d.name);
+  assert.deepEqual(await names(), ['Điện', 'Cơ khí', 'Vision']);
+  const add = async (name, departments) => api('POST', '/api/devices', { name, category: 'Camera', departments, variants: [{ code: `BP ${name}` }] });
+  const { data: cam } = await add('Camera BP', ['vision', 'DIEN', 'Vision']);
+  assert.deepEqual(cam.departments, ['Vision', 'Điện'], 'khác hoa thường hay dấu là một, ghi theo tên trong danh sách');
+  assert.equal((await add('Sai BP', ['Kho'])).status, 400);
+  const { data: free } = await add('Trống BP');
+  assert.deepEqual(free.departments, []);
+  const { departments: _, ...old } = cam;
+  assert.deepEqual((await api('PUT', `/api/devices/${cam.id}`, { ...old, unit: 'Cái' })).data.departments, ['Vision', 'Điện'], 'không gửi bộ phận thì giữ nguyên');
+
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'BP', department: 'vision ' }, lines: [{ name: 'A', qty: 1 }] });
+  const { data: odd } = await api('POST', '/api/requests', { header: { project: 'BP', department: 'Phòng cũ' }, lines: [{ name: 'B', qty: 1 }] });
+  assert.equal(r.header.department, 'vision', 'chữ trong phiếu giữ nguyên');
+  assert.equal((await api('PUT', '/api/departments/vision', { name: 'điện' })).status, 409);
+  assert.equal((await api('PUT', '/api/departments/vision', { name: ' ' })).status, 400);
+  assert.equal((await api('PUT', '/api/departments/khongco', { name: 'X' })).status, 404);
+  await api('PUT', '/api/departments/vision', { name: 'Thị giác máy' });
+  const read = async (id) => (await api('GET', `/api/requests/${id}`)).data;
+  assert.deepEqual([(await read(r.id)).header.department, (await read(odd.id)).header.department], ['Thị giác máy', 'Phòng cũ']);
+  assert.equal((await api('PUT', `/api/requests/${r.id}`, r)).status, 409, 'cửa sổ đang giữ bản cũ không ghi đè');
+  const device = async (id) => (await api('GET', '/api/catalog')).data.find((d) => d.id === id);
+  assert.deepEqual((await device(cam.id)).departments, ['Thị giác máy', 'Điện']);
+  assert.equal(suggestDepartment('Camera', (await api('GET', '/api/departments')).data), 'Thị giác máy', 'đổi tên thì gợi ý theo tên mới');
+
+  const { data: done } = await api('PUT', '/api/devices/departments', { assign: [{ department: 'Cơ khí', ids: [free.id, cam.id] }] });
+  assert.equal(done.count, 1, 'món đã phân không bị ghi đè');
+  assert.deepEqual([(await device(free.id)).departments, (await device(cam.id)).departments], [['Cơ khí'], ['Thị giác máy', 'Điện']]);
+  assert.equal((await api('PUT', '/api/devices/departments', { assign: [{ department: '', ids: [1] }] })).status, 400);
+
+  await api('PUT', '/api/departments/vision', { name: 'Vision', hidden: true });
+  assert.equal((await api('POST', '/api/departments', { name: 'VISION' })).status, 409, 'đang ẩn vẫn là đã có');
+  assert.equal((await api('POST', '/api/departments', { name: 'Kho' })).data.at(-1).id, 'bp1');
+  await api('PUT', '/api/departments/vision', { hidden: false });
+  assert.deepEqual(await names(), ['Điện', 'Cơ khí', 'Vision', 'Kho']);
+
+  // Gộp thì giữ bộ phận của cả hai, tách thì món tách ra có bộ phận như cũ.
+  const { data: merged } = await api('POST', '/api/devices/merge', { ids: [cam.id, free.id], name: 'Gộp BP' });
+  assert.deepEqual(merged.departments, ['Vision', 'Điện', 'Cơ khí']);
+  const { data: split } = await api('POST', `/api/variants/${merged.variants[1].id}/split`);
+  assert.deepEqual(split.departments, merged.departments);
+
+  // Bảng tổng hợp và danh sách cần mua xuất theo bộ phận.
+  for (const x of [await read(r.id), await read(odd.id)]) await send(x);
+  const sheet = async (url) => { const wb = await openBook(await (await fetch(base + url)).arrayBuffer()); return JSON.stringify(wb.worksheets[0].getSheetValues()); };
+  const total = await sheet(`/api/projects/excel?merged&name=BP&department=${encodeURIComponent('phong cu')}`);
+  assert.deepEqual([/Chỉ tính bộ phận Phòng cũ/.test(total), total.includes('"B"'), total.includes('"A"')], [true, true, false]);
+  const list = await sheet('/api/to-buy/excel?department=vision');
+  assert.deepEqual([list.includes('"A"'), list.includes('"B"')], [true, false]);
+  assert.equal((await fetch(`${base}/api/projects/excel?merged&name=BP&department=!trong`)).status, 404);
+  for (const id of [r.id, odd.id]) await api('DELETE', `/api/requests/${id}`);
+  for (const id of [merged.id, split.id]) await api('DELETE', `/api/devices/${id}`);
+});
+
+test('gợi ý bộ phận theo loại', () => {
+  const list = [{ id: 'dien', name: 'Điện' }, { id: 'co-khi', name: 'Cơ khí' }, { id: 'vision', name: 'Vision', hidden: true }];
+  assert.deepEqual(['Aptomat', 'Dây & cáp', 'Servo motor', 'Đèn', 'Con lăn', 'Trục', 'Xylanh', 'Camera', 'Lạ', ''].map((x) => suggestDepartment(x, list)), ['Điện', 'Điện', 'Điện', 'Điện', 'Cơ khí', 'Cơ khí', 'Cơ khí', '', '', '']);
+  assert.deepEqual([inDepartment('Cơ Khí', 'co khi'), inDepartment('', '!trong'), inDepartment('Điện', '!trong'), inDepartment('Điện', '')], [true, true, false, true]);
+});
+
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const projectFile = async (name, on = base) => fetch(`${on}/api/projects/excel?name=${encodeURIComponent(name)}`);
 const openBook = async (data) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(data); return wb; };
@@ -1146,6 +1208,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
       if (took.status === 200) assert.ok(took.data[seen.lines[0].uid].by, 'có tên người nhận');
       assert.equal((await call('POST', '/api/orders', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} tạo đơn`);
       assert.equal((await call('GET', '/api/orders')).status, 200);
+      assert.equal((await call('PUT', '/api/departments/dien', { hidden: false })).status, want.admin, `${who} sửa bộ phận`);
       assert.equal((await call('GET', '/api/users')).status, want.admin, who);
       assert.equal((await call('GET', '/api/backups')).status, want.admin, who);
       assert.equal((await call('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).status, want.admin, who);

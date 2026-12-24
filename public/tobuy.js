@@ -3,6 +3,7 @@ import { groupItems } from './group-items.js';
 import { lateness, projectKey, SOON_DAYS } from './status.js';
 import { copyText } from './buyer.js';
 import { can } from './session.js';
+import { departmentFilter, inDepartment } from './departments.js';
 import { orderDialog } from './orders.js';
 
 const UNAPPROVED = { none: 'chưa gửi duyệt', sent: 'chờ duyệt', returned: 'bị trả lại', changed: 'đã sửa sau khi duyệt' };
@@ -20,6 +21,7 @@ export async function toBuyView(root) {
   let status = 'todo';
   let by = 'brand';
   let onlyLate = false;
+  let department = '';
   let query = '';
   const chips = h('div', { class: 'chips' });
   const list = h('div', { class: 'buy-list' });
@@ -75,17 +77,18 @@ export async function toBuyView(root) {
 
   function draw() {
     const words = fold(query).split(/\s+/).filter(Boolean);
-    const of = (s) => lines.filter((l) => !s || l.status === s);
+    const of = (s) => lines.filter((l) => (!s || l.status === s) && inDepartment(l.department, department));
     const shown = of(status).filter((l) => (!onlyLate || isLate(l)) && words.every((w) => fold([l.name, l.code, l.brand, l.spec, l.project, l.supplier, `#${l.requestId}`].join(' ')).includes(w)));
     const groups = groupItems(shown, by);
     note.textContent = `${groups.reduce((n, g) => n + g.items.length, 0)} món từ ${new Set(shown.map((l) => projectKey(l.project))).size} dự án`;
     chips.replaceChildren(...STATUS.map(([s, label]) => chip(status === s, label, of(s).length, () => { status = s; draw(); })),
-      chip(onlyLate, 'Quá ngày giao', of(status).filter(isLate).length, () => { onlyLate = !onlyLate; draw(); }));
+      chip(onlyLate, 'Quá ngày giao', of(status).filter(isLate).length, () => { onlyLate = !onlyLate; draw(); }),
+      ...[departmentFilter(lines.map((l) => l.department), department, (x) => { department = x; draw(); })].filter(Boolean));
     const n = picked().length;
     makeOrder.disabled = !n;
     makeOrder.title = n ? '' : 'Tích các món của một nhà cung cấp rồi tạo đơn';
     makeOrder.replaceChildren(icon('sheet'), n ? `Tạo đơn (${n} dòng)` : 'Tạo đơn');
-    excel.href = `/api/to-buy/excel?by=${by}&status=${status}`;
+    excel.href = `/api/to-buy/excel?by=${by}&status=${status}&department=${encodeURIComponent(department)}`;
     list.replaceChildren(...(groups.length ? groups.flatMap((g) => [
       h('h2', { class: 'group' }, g.title || (by === 'brand' ? 'Chưa ghi hãng' : 'Chưa ghi nhà cung cấp'), h('span', {}, g.items.length),
         h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${g.title}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy')),

@@ -145,6 +145,15 @@ Cách app đọc mỗi kho:
 
 Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Món mới của app khai báo ở `seed/additions.json`, mỗi món một `id` riêng: máy đang dùng cũng nhận đúng một lần, trừ khi danh mục đã có mã đó; xóa đi thì app không thêm lại. Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
 
+## Bộ phận
+
+Danh sách bộ phận (ban đầu là Điện, Cơ khí, Vision) sửa ở Cài đặt: thêm, đổi tên, ẩn. Đổi tên thì thiết bị và phiếu đang ghi tên cũ đổi theo.
+
+- Mỗi thiết bị thuộc được nhiều bộ phận. Trang Thiết bị và danh sách bên trái khi lập phiếu lọc được theo bộ phận. Món chưa phân, kể cả món mới từ Google Sheet, nằm ở "Chưa phân".
+- Nút "Phân bộ phận" ở trang Thiết bị gợi ý theo ô Loại cho các món chưa phân. App không tự ghi, bạn xem rồi bấm nhận.
+- Bộ phận của phiếu là ô chọn. Chữ gõ tay ở phiếu cũ giữ nguyên; khác hoa thường hay dấu vẫn tính là một bộ phận.
+- Trang dự án, Cần mua và thẻ Tổng hợp lọc theo bộ phận của phiếu. Đang lọc thì tổng tiền ở Tổng hợp và file xuất ghi rõ là của riêng bộ phận đó.
+
 ## Tên phiếu
 
 Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở danh sách phiếu hoặc ô "Tên phiếu" trong Thông tin phiếu; để trống thì hiện số phiếu. Tên này chỉ dùng trong app, không ghi vào file Excel. Thẻ phiếu chỉ hiện thông tin phiếu, bấm vào mới thấy thiết bị; ô Tìm vẫn tìm được theo thiết bị.

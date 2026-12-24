@@ -6,6 +6,8 @@ import { historyOf, historyDialog, isFrequent, frequentTag, frequentButton, FREQ
 import { productDialog, opensProduct } from './product.js';
 import { useBrands } from './brands.js';
 import { nameOf } from './match.js';
+import { departments } from './departments.js';
+import { assignDialog, unassigned } from './assign.js';
 import { groupDialog, mergeDialog, suggestDialog, suggestGroups, valuesOf } from './group.js';
 
 export const catalog = { devices: [] };
@@ -42,6 +44,7 @@ function refreshLists() {
 }
 
 export const FACETS = [
+  { key: 'department', title: 'Bộ phận', none: 'Chưa phân', of: (d) => (d.departments.length ? d.departments : ['']) },
   { key: 'category', title: 'Loại', none: 'Chưa phân loại', of: (d) => [d.category] },
   { key: 'brand', title: 'Hãng', none: 'Chưa ghi hãng', of: (d) => d.variants.map((v) => v.brand) },
   { key: 'purpose', title: 'Công dụng', none: 'Chưa ghi công dụng', of: (d) => [d.purpose] },
@@ -51,7 +54,7 @@ export const FACETS = [
 const folded = new WeakMap();
 function textOf(d) {
   if (!folded.has(d)) {
-    const head = fold([d.name, d.category, d.purpose].join(' '));
+    const head = fold([d.name, d.category, d.purpose, ...d.departments].join(' '));
     folded.set(d, new Map(d.variants.map((v) => [v.id, `${head} ${fold([v.brand, v.code, v.spec, v.emcCode, v.barcode, v.label, ...Object.values(valuesOf(v))].join(' '))}`])));
   }
   return folded.get(d);
@@ -63,6 +66,7 @@ export function filterCatalog(query, filters, skip) {
   const same = (value, wanted) => value === (wanted === NONE ? '' : wanted);
   return catalog.devices.flatMap((d) => {
     if (filters.category && skip !== 'category' && !same(d.category, filters.category)) return [];
+    if (filters.department && skip !== 'department' && !(filters.department === NONE ? !d.departments.length : d.departments.includes(filters.department))) return [];
     if (filters.purpose && skip !== 'purpose' && !same(d.purpose, filters.purpose)) return [];
     const all = textOf(d);
     const variants = d.variants.filter((v) => {
@@ -84,7 +88,7 @@ export function facetCounts(facet, query, filters) {
     .map(([value, count]) => ({ value, count, label: value === NONE ? facet.none : value }));
 }
 
-const plain = (d) => ({ version: d.version, name: d.name, category: d.category, purpose: d.purpose, unit: d.unit, params: d.params, variants: d.variants });
+const plain = (d) => ({ version: d.version, name: d.name, category: d.category, purpose: d.purpose, unit: d.unit, params: d.params, departments: d.departments, variants: d.variants });
 
 export async function saveDevice(id, data) {
   try {
@@ -99,7 +103,7 @@ export async function saveDevice(id, data) {
 export function deviceDialog(device, preset = {}) {
   return new Promise((resolve) => {
     let result = null;
-    const model = structuredClone(device ? plain(device) : { name: '', category: '', purpose: '', unit: '', params: [], variants: [], ...preset });
+    const model = structuredClone(device ? plain(device) : { name: '', category: '', purpose: '', unit: '', params: [], departments: [], variants: [], ...preset });
     if (!model.variants.length) model.variants.push({});
     const bind = (obj, key, props = {}) => h('input', { class: 'in', value: obj[key] || '', oninput: (e) => { obj[key] = e.target.value; }, ...props });
     const rows = h('div');
@@ -139,6 +143,8 @@ export function deviceDialog(device, preset = {}) {
             label('Loại', bind(model, 'category', { list: 'dl-category', placeholder: 'PLC' })),
             label('Đơn vị', bind(model, 'unit', { list: 'dl-unit' })),
             label('Công dụng', bind(model, 'purpose', { list: 'dl-purpose' }), 'wide'),
+            h('div', { class: 'field full', role: 'group', 'aria-label': 'Bộ phận' }, h('span', {}, 'Bộ phận dùng, chọn được nhiều'), h('div', { class: 'dep-checks' }, departments().filter((d) => !d.hidden || model.departments.includes(d.name)).map(({ name }) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: model.departments.includes(name),
+              onchange: (e) => { model.departments = e.target.checked ? [...model.departments, name] : model.departments.filter((x) => x !== name); } }), name)))),
             label('Thông số để so sánh', h('input', { class: 'in', value: model.params.join(', '), placeholder: 'Chiều cao, Bước tia', onchange: (e) => { model.params = [...new Set(e.target.value.split(/[,;]/).map((x) => x.trim()).filter(Boolean))]; drawRows(); } }), 'wide')),
           rows,
           h('button', { type: 'button', class: 'btn', onclick: () => { model.variants.push({}); drawRows(); rows.lastChild.querySelector('input').focus(); } }, icon('plus'), 'Mã khác')),
@@ -202,6 +208,8 @@ export function catalogView(root) {
     },
   });
 
+  const depTags = (d) => d.departments.length > 0 && h('div', { class: 'pills' }, d.departments.map((x) => h('span', { class: 'pill dep' }, x)));
+
   const removeProduct = async (full, v) => {
     const label = [full.name, v.brand, v.code].filter(Boolean).join(' · ');
     if (!await confirmBox('Xóa sản phẩm?', `${label}. Các phiếu đã lập không thay đổi.`, 'Xóa')) return;
@@ -224,7 +232,7 @@ export function catalogView(root) {
       h('div', { class: 'product-body opens', onclick: opensProduct(() => item) },
         frequentTag(isFrequent(v)), h('h2', {}, d.name),
         h('p', { class: 'ident' }, v.brand && h('b', {}, v.brand), v.code && h('span', { class: 'code' }, v.code)),
-        v.spec && h('p', { class: 'sub', title: v.spec }, v.spec)),
+        v.spec && h('p', { class: 'sub', title: v.spec }, v.spec), depTags(full)),
       h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
       h('div', { class: 'acts' },
         past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
@@ -250,7 +258,7 @@ export function catalogView(root) {
       h('div', { class: 'product-body opens', onclick: (e) => { if (!String(getSelection())) open(e); } },
         frequentTag(full.variants.some(isFrequent)), h('h2', {}, d.name),
         h('p', { class: 'ident' }, h('b', {}, `${full.variants.length} mã`), h('span', {}, [...new Set(full.variants.map((v) => v.brand).filter(Boolean))].join(', '))),
-        h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', '))),
+        h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', ')), depTags(full)),
       h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
       h('div', { class: 'acts' }, h('span', { class: 'grow' }),
         iconBtn('merge', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
@@ -259,17 +267,20 @@ export function catalogView(root) {
   };
 
   const suggest = h('span');
+  const assign = h('span');
   const PAGE = 60;
   let rest = [];
   let shown = 0;
   const draw = () => {
     const groups = suggestGroups(catalog.devices);
     suggest.replaceChildren(groups.length ? h('button', { type: 'button', class: 'btn', onclick: async () => { if (await suggestDialog(groups)) draw(); } }, icon('merge'), `Gợi ý gộp (${groups.length})`) : '');
+    const free = can.edit ? unassigned(catalog.devices).length : 0;
+    assign.replaceChildren(free ? h('button', { type: 'button', class: 'btn', title: 'Xem gợi ý bộ phận cho các món chưa phân', onclick: async () => { if (await assignDialog(catalog.devices)) { await loadCatalog(); draw(); } } }, `Phân bộ phận (${free})`) : '');
     const first = !facets.children.length;
     const opened = new Set([...facets.querySelectorAll('details[open]')].map((x) => x.dataset.key));
     const hot = filterCatalog(state.query, { ...state.filters, hot: true }).reduce((n, d) => n + d.variants.length, 0);
     facets.replaceChildren(h('button', { type: 'button', class: `facet hot-filter${state.filters.hot ? ' on' : ''}`, 'aria-pressed': String(Boolean(state.filters.hot)), title: `Mã có trong từ ${FREQUENT_REQUESTS} phiếu trong ${FREQUENT_MONTHS} tháng gần nhất, hoặc bạn tự gắn nhãn`,
-      onclick: () => { state.filters.hot = !state.filters.hot; search(); } }, h('span', {}, icon('star'), 'Hay dùng'), h('span', {}, hot)), ...FACETS.map((f, i) => h('details', { 'data-key': f.key, open: first ? i === 0 : opened.has(f.key) }, h('summary', {}, f.title, icon('down')),
+      onclick: () => { state.filters.hot = !state.filters.hot; search(); } }, h('span', {}, icon('star'), 'Hay dùng'), h('span', {}, hot)), ...FACETS.map((f, i) => h('details', { 'data-key': f.key, open: first ? i < 2 : opened.has(f.key) }, h('summary', {}, f.title, icon('down')),
       facetCounts(f, state.query, state.filters).map((o) => h('button', {
         type: 'button', class: `facet${state.filters[f.key] === o.value ? ' on' : ''}${o.value === NONE ? ' none' : ''}`,
         'aria-pressed': String(state.filters[f.key] === o.value),
@@ -298,14 +309,14 @@ export function catalogView(root) {
 
   const kho = stockStatus(async () => { await loadCatalog(); draw(); });
   const add = async () => {
-    const preset = { category: state.filters.category === NONE ? '' : state.filters.category || '', purpose: state.filters.purpose === NONE ? '' : state.filters.purpose || '' };
+    const preset = { category: state.filters.category === NONE ? '' : state.filters.category || '', purpose: state.filters.purpose === NONE ? '' : state.filters.purpose || '', departments: [NONE, '', undefined].includes(state.filters.department) ? [] : [state.filters.department] };
     if (await deviceDialog(null, preset)) draw();
   };
   root.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Thiết bị'), count), kho.box,
       h('div', { class: 'right' },
         h('div', { class: 'search', style: 'width:260px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm thiết bị', oninput: (e) => { state.query = e.target.value; search(); } })),
-        suggest,
+        assign, suggest,
         h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm'))),
     h('div', { class: 'catalog' }, facets, list)));
   draw();

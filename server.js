@@ -16,6 +16,7 @@ import { webImage, ImageError } from './lib/web-image.js';
 import { groupItems } from './public/group-items.js';
 import { matchLine } from './public/match.js';
 import { projectKey } from './public/status.js';
+import { filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
 
@@ -104,7 +105,7 @@ const OPEN = new Set(['GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/s
 function needOf(method, pathname) {
   if (/^\/api\/(backups|users|stocks)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
-  if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/'))) return 'admin';
+  if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
   return pathname === '/api/to-buy/order' || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
@@ -182,6 +183,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['PUT', /^\/api\/variants\/(\d+)\/pin$/, async (req, id) => { store.pinVariant(Number(id), (await readJson(req)).pin); return {}; }],
     ['GET', /^\/api\/catalog$/, () => store.catalog()],
     ['POST', /^\/api\/devices$/, async (req) => store.saveDevice(null, await readJson(req))],
+    ['PUT', /^\/api\/devices\/departments$/, async (req) => ({ count: store.departments.assign((await readJson(req)).assign) })],
+    ['GET', /^\/api\/departments$/, () => store.departments.list()],
+    ['POST', /^\/api\/departments$/, async (req) => store.departments.add(await readJson(req))],
+    ['PUT', /^\/api\/departments\/([\w-]+)$/, async (req, id) => store.departments.update(id, await readJson(req))],
     ['PUT', /^\/api\/devices\/(\d+)$/, async (req, id) => store.saveDevice(Number(id), await readJson(req))],
     ['GET', /^\/api\/brands$/, () => store.brandAliases()],
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
@@ -305,7 +310,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       if (req.method === 'GET' && pathname === '/api/to-buy/excel') {
         const query = URL.parse(req.url, 'http://x').searchParams;
         const status = query.get('status');
-        const lines = store.toBuy().filter((l) => !status || l.status === status);
+        const lines = store.toBuy().filter((l) => (!status || l.status === status) && inDepartment(l.department, query.get('department')));
         await sendExcel(res, await buildBuyList(groupItems(lines, query.get('by') === 'supplier' ? 'supplier' : 'brand')), `Danh sách cần mua ${localDay()}.xlsx`);
         return;
       }
@@ -313,11 +318,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         const query = URL.parse(req.url, 'http://x').searchParams;
         const name = query.get('name') || '';
         const merged = query.has('merged');
-        const requests = store.projectRequests(name);
+        // Chỉ bảng tổng hợp lọc được theo bộ phận; file "Xuất dữ liệu" luôn đủ phiếu để nạp lại.
+        const department = (merged && query.get('department')) || '';
+        const all = store.projectRequests(name);
+        const requests = all.filter((r) => inDepartment(r.header.department, department));
         if (!requests.length) throw new HttpError(404, 'Dự án chưa có phiếu nào để xuất.');
         const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
-        const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests };
-        await sendExcel(res, merged ? buildMerged(project, localDay()) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Tổng hợp' : 'Dữ liệu'} ${safeName(project.name || 'Chưa ghi dự án')} ${localDay()}.xlsx`);
+        const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests, only: department && filterLabel(department, all.map((r) => r.header.department)) };
+        await sendExcel(res, merged ? buildMerged(project, localDay()) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Tổng hợp' : 'Dữ liệu'} ${safeName([project.name || 'Chưa ghi dự án', project.only].filter(Boolean).join(' '))} ${localDay()}.xlsx`);
         return;
       }
       const order = /^\/api\/orders\/(\d+)\/excel$/.exec(pathname);

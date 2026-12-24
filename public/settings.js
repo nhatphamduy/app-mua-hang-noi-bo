@@ -57,6 +57,22 @@ async function stocksSection() {
   return box;
 }
 
+/** Danh sách bộ phận: thêm, đổi tên, ẩn. */
+async function departmentsSection() {
+  let list = await api('GET', '/api/departments');
+  const box = h('div', { id: 'bo-phan' });
+  const save = async (method, url, body) => { list = await api(method, url, body); draw(); };
+  const add = () => askForm('Thêm bộ phận', 'Thêm', [['name', 'Tên bộ phận', { required: true, maxlength: 60 }]], (x) => save('POST', '/api/departments', x));
+  const rename = (d) => () => askForm(`Đổi tên ${d.name}`, 'Lưu', [['name', 'Tên mới', { required: true, maxlength: 60, value: d.name }]], (x) => save('PUT', `/api/departments/${d.id}`, x), { extra: h('p', { class: 'muted' }, 'Thiết bị và phiếu đang ghi tên cũ cũng đổi theo tên mới.') });
+  const draw = () => box.replaceChildren(section('Bộ phận', h('p', {}, 'Dùng để lọc thiết bị và phiếu. Ẩn thì không chọn thêm được nữa, chỗ đã ghi vẫn giữ.'),
+    h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm bộ phận'),
+    h('div', { class: 'set-list' }, list.map((d) => h('div', { class: `set-row${d.hidden ? ' off' : ''}` }, h('div', { class: 'grow' }, h('b', {}, d.name), d.hidden && h('small', {}, 'Đang ẩn')),
+      h('button', { type: 'button', class: 'btn', onclick: rename(d) }, icon('edit'), 'Đổi tên'),
+      h('button', { type: 'button', class: 'btn', onclick: guard(() => save('PUT', `/api/departments/${d.id}`, { hidden: !d.hidden })) }, d.hidden ? 'Hiện lại' : 'Ẩn'))))));
+  draw();
+  return box;
+}
+
 /** Phần sao lưu: các bản đang có, sao lưu ngay, khôi phục. */
 async function backupSection() {
   let data = await api('GET', '/api/backups');
@@ -141,7 +157,7 @@ async function accountSection(redraw) {
 
 /** focus: 'kho' thì cuộn tới phần kho. */
 export async function settingsView(root, focus) {
-  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && stocksSection(), can.admin && backupSection(), can.edit && trashSection()]);
+  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && departmentsSection(), can.admin && stocksSection(), can.admin && backupSection(), can.edit && trashSection()]);
   root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections.filter(Boolean)));
   if (focus) document.getElementById(focus)?.scrollIntoView();
 }

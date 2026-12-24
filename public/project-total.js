@@ -3,12 +3,13 @@ import { h, icon, download, fold, money, thumb } from './util.js';
 import { projectItems } from './group-items.js';
 import { requestName, LINE_STATUS } from './status.js';
 import { costText } from './price.js';
+import { filterLabel } from './departments.js';
 
 const qty = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 6 });
 const priceRange = ({ prices }) => (prices.length ? [...new Set([prices[0], prices.at(-1)])].map((p) => money(p)).join(' – ') : '');
 
-/** by: 'all', 'brand', 'supplier'. setBy đổi cách chia rồi vẽ lại. opened: các món đang mở, giữ qua lần vẽ lại. */
-export function projectTotal({ name, requests, query, by, setBy, opened }) {
+/** by: 'all', 'brand', 'supplier'. setBy đổi cách chia rồi vẽ lại. department: bộ phận đang lọc, requests đã lọc theo đó; values: chữ bộ phận của mọi phiếu. opened: các món đang mở, giữ qua lần vẽ lại. */
+export function projectTotal({ name, requests, department, values, query, by, setBy, opened }) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const groups = projectItems(requests, by);
   const every = groups.flatMap((g) => g.items);
@@ -35,10 +36,10 @@ export function projectTotal({ name, requests, query, by, setBy, opened }) {
   const headless = by === 'all';
   return [
     h('div', { class: 'sum-head' },
-      h('div', {}, h('small', {}, 'Chi phí mua hàng của dự án'), h('b', { class: 'sum-cost' }, money(cost)), h('small', {}, `${every.length} món gộp từ ${requests.length} phiếu${unpriced ? ` · ${unpriced} món chưa có giá, chưa tính vào tổng` : ''}`)),
+      h('div', {}, h('small', {}, department ? `Chi phí của riêng bộ phận ${filterLabel(department, values)}, không phải cả dự án` : 'Chi phí mua hàng của dự án'), h('b', { class: 'sum-cost' }, money(cost)), h('small', {}, `${every.length} món gộp từ ${requests.length} phiếu${unpriced ? ` · ${unpriced} món chưa có giá, chưa tính vào tổng` : ''}`)),
       h('div', { class: 'right' },
         h('select', { class: 'in', style: 'width:auto', 'aria-label': 'Chia nhóm', onchange: (e) => setBy(e.target.value) }, [['all', 'Không chia nhóm'], ['brand', 'Theo hãng'], ['supplier', 'Theo nhà cung cấp']].map(([value, label]) => h('option', { value, selected: value === by }, label))),
-        h('button', { type: 'button', class: 'btn excel', title: 'Xuất bảng gộp này. Có đơn giá, chỉ dùng nội bộ', onclick: () => download(`/api/projects/excel?merged&name=${encodeURIComponent(name)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất tổng hợp'))),
+        h('button', { type: 'button', class: 'btn excel', title: 'Xuất bảng gộp này. Có đơn giá, chỉ dùng nội bộ', onclick: () => download(`/api/projects/excel?merged&name=${encodeURIComponent(name)}&department=${encodeURIComponent(department)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất tổng hợp'))),
     shown.length ? h('div', { class: 'g-table sum-table' }, h('table', {},
       h('thead', {}, h('tr', {}, ['', 'Thiết bị', 'Tổng', 'Đã về', 'Đơn giá', 'Thành tiền', ''].map((x, i) => h('th', { class: i > 1 && i < 6 ? 'num' : '' }, x)))),
       h('tbody', {}, shown.flatMap((g) => [!headless && h('tr', { class: 'sum-group' }, h('td', { colspan: 7 }, h('b', {}, g.title || (by === 'brand' ? 'Chưa ghi hãng' : 'Chưa ghi nhà cung cấp')), h('span', {}, costText(g) || 'chưa có giá'))), ...g.items.flatMap(row)])))) : h('div', { class: 'empty' }, icon('search'), h('p', {}, every.length ? 'Không tìm thấy' : 'Các phiếu chưa có món nào')),

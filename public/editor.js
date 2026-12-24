@@ -1,6 +1,7 @@
 import { h, icon, iconBtn, api, toast, dmy, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
 import { withLink } from './stock-match.js';
 import { orderPills } from './orders.js';
+import { departmentSelect } from './departments.js';
 import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentTag } from './history.js';
@@ -107,7 +108,7 @@ export function editorView(root, topActions, request, config, start) {
   function drawPicker() {
     const { text } = parseQuery();
     for (const c of combos) c.refresh();
-    combos[2].box.hidden = !catalog.devices.some((d) => d.purpose);
+    combos[FACETS.findIndex((f) => f.key === 'purpose')].box.hidden = !catalog.devices.some((d) => d.purpose);
     stockOnly.hidden = !stock.connected;
     stockOnly.firstChild.checked = state.inStock;
     hotOnly.firstChild.checked = Boolean(state.filters.hot);
@@ -395,7 +396,7 @@ export function editorView(root, topActions, request, config, start) {
         h('div', { class: 'grid' },
           field('Tên phiếu', text(header, 'title', { placeholder: `Phiếu #${request.id}`, maxlength: 200 }, drawCount), 'wide'),
           field('Người đề xuất', head('requester', { list: 'dl-person' })),
-          field('Bộ phận', head('department', { list: 'dl-department' })),
+          field('Bộ phận', departmentSelect(header, () => { drawSummary(); changed(); })),
           field('Ngày giao', head('deliveryDate', { type: 'date' })),
           field('Kiểu đề xuất', typeSelect(header, '–', drawSummary)),
           field('Mã hợp đồng', head('contract')),

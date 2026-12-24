@@ -12,6 +12,7 @@ import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
 import { sendBox } from './send.js';
 import { trackView } from './track.js';
+import { loadDepartments } from './departments.js';
 import { ordersView, orderView } from './orders.js';
 import { mountTips } from './tip.js';
 import { openOwnFile, pickExcel } from './open-file.js';
@@ -48,7 +49,6 @@ async function rememberPeople() {
   const of = (...keys) => requests.flatMap((r) => keys.map((k) => r.header[k]));
   fillDatalist('dl-project', [...of('project'), ...projects.map((p) => p.name)]);
   fillDatalist('dl-person', of('requester', 'checker', 'approver'));
-  fillDatalist('dl-department', of('department'));
   fillDatalist('dl-position', of('position'));
 }
 
@@ -98,6 +98,7 @@ async function route() {
   const [, page, id, action] = location.hash.split('/');
   for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'review' ? 'approve' : page === 'order' ? 'orders' : PAGES.has(page) ? page : 'requests'));
   try {
+    await loadDepartments();
     if (page === 'catalog') {
       await loadStock();
       await Promise.all([loadCatalog(), loadHistory(config.recentDays)]);
