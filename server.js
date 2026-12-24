@@ -484,7 +484,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         const query = URL.parse(req.url, 'http://x').searchParams;
         const status = query.get('status');
         const lines = store.toBuy().filter((l) => (!status || l.status === status) && inDepartment(l.department, query.get('department')));
-        await sendExcel(res, await buildBuyList(groupItems(lines, query.get('by') === 'supplier' ? 'supplier' : 'brand')), `Danh sách cần mua ${localDay()}.xlsx`);
+        await sendExcel(res, await buildBuyList(groupItems(lines, ['supplier', 'due', 'project'].includes(query.get('by')) ? query.get('by') : 'brand')), `Danh sách cần mua ${localDay()}.xlsx`);
         return;
       }
       if (req.method === 'GET' && pathname === '/api/projects/excel') {

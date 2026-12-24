@@ -75,6 +75,11 @@ export async function toBuyView(root) {
   };
   const asText = (g) => g.items.map((x) => [x.name, x.code, x.brand, x.spec.replace(/\s+/g, ' '), x.left, x.unit].join('\t')).join('\n');
 
+  const titleOf = (g) => {
+    if (by === 'due') return g.title ? `Cần ${dmy(g.title)}${g.title < today() ? ' (quá ngày)' : ''}` : 'Chưa ghi ngày cần';
+    return g.title || { brand: 'Chưa ghi hãng', supplier: 'Chưa ghi nhà cung cấp', project: 'Chưa ghi dự án' }[by];
+  };
+
   function draw() {
     const words = fold(query).split(/\s+/).filter(Boolean);
     const of = (s) => lines.filter((l) => (!s || l.status === s) && inDepartment(l.department, department));
@@ -90,8 +95,8 @@ export async function toBuyView(root) {
     makeOrder.replaceChildren(icon('sheet'), n ? `Tạo đơn (${n} dòng)` : 'Tạo đơn');
     excel.href = `/api/to-buy/excel?by=${by}&status=${status}&department=${encodeURIComponent(department)}`;
     list.replaceChildren(...(groups.length ? groups.flatMap((g) => [
-      h('h2', { class: 'group' }, g.title || (by === 'brand' ? 'Chưa ghi hãng' : 'Chưa ghi nhà cung cấp'), h('span', {}, g.items.length),
-        h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${g.title}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy')),
+      h('h2', { class: `group${by === 'due' && g.title && g.title < today() ? ' late' : ''}` }, titleOf(g), h('span', {}, g.items.length),
+        h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${titleOf(g)}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy')),
         can.buy && g.items.some((x) => x.lines.some(open)) && h('button', { type: 'button', class: 'link', onclick: () => { const all = g.items.flatMap((x) => x.lines.filter(open)); pick(all, !all.every((l) => chosen.has(keyOf(l)))); } }, 'Chọn cả nhóm')),
       ...g.items.map(row)]) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Phiếu đã gửi mua hàng thì các món mới vào đây.'))]));
   }
@@ -100,7 +105,7 @@ export async function toBuyView(root) {
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Cần mua'), note),
       h('div', { class: 'right' },
         h('div', { class: 'search', style: 'width:240px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm món cần mua', oninput: (e) => { query = e.target.value; draw(); } })),
-        h('select', { class: 'in', style: 'width:auto', 'aria-label': 'Gom theo', onchange: (e) => { by = e.target.value; draw(); } }, h('option', { value: 'brand' }, 'Theo hãng'), h('option', { value: 'supplier' }, 'Theo nhà cung cấp')),
+        h('select', { class: 'in', style: 'width:auto', 'aria-label': 'Gom theo', onchange: (e) => { by = e.target.value; draw(); } }, h('option', { value: 'brand' }, 'Theo hãng'), h('option', { value: 'supplier' }, 'Theo nhà cung cấp'), h('option', { value: 'due' }, 'Theo ngày cần'), h('option', { value: 'project' }, 'Theo dự án')),
         excel, makeOrder)),
     chips, list));
   draw();

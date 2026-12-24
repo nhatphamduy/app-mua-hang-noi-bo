@@ -68,7 +68,7 @@ Thẻ phiếu có hai nút: "Sửa" mở phiếu để soạn, "Theo dõi" mở 
 
 ## Cần mua
 
-Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng hoặc theo nhà cung cấp. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
+Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng, nhà cung cấp, ngày cần hoặc dự án. Vai người mua mở app là vào thẳng mục này. "Mở phiếu Excel" chọn được nhiều file một lần. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
 
 ## Đơn đặt hàng
 

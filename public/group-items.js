@@ -5,13 +5,13 @@ import { brandKey } from './brands.js';
 import { costOf, fromStock, statusOf, total } from './status.js';
 
 /**
- * by: 'brand', 'supplier', hoặc 'all' là không chia nhóm. Trả về [{ title, items: [{ name, code, brand, spec, unit, image, link, left, due, lines }] }].
+ * by: 'brand', 'supplier', 'due' (ngày cần), 'project', hoặc 'all' là không chia nhóm. Trả về [{ title, items: [{ name, code, brand, spec, unit, image, link, left, due, lines }] }].
  * Cùng món mà khác đơn vị tính thì để riêng, vì số lượng không cộng được.
  */
 export function groupItems(lines, by = 'brand') {
   const groups = new Map();
   for (const l of lines) {
-    const key = by === 'all' ? '' : by === 'brand' ? brandKey(l.brand) : fold(l.supplier).replace(/\s+/g, ' ').trim();
+    const key = by === 'all' ? '' : by === 'brand' ? brandKey(l.brand) : by === 'due' ? l.due || '' : fold(l[by] || '').replace(/\s+/g, ' ').trim();
     if (!groups.has(key)) groups.set(key, { title: l[by] ?? '', items: [], near: new Map() });
     const g = groups.get(key);
     const slot = codeKey(l.code) || `tên ${fold(l.name).trim()}`;

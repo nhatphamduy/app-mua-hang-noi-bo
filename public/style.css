@@ -728,3 +728,5 @@ dialog.script { width: min(680px, 92vw); }
 dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; }
 .g-acts{display:inline-flex;gap:6px;flex-wrap:wrap;vertical-align:middle}
 .g-acts .btn{white-space:nowrap}.g-acts .btn.del{color:#c0392b}
+.group.late{color:#c0392b}
+.opened{margin:0;padding-left:18px;display:grid;gap:6px}.opened small{display:block;color:#c0392b}

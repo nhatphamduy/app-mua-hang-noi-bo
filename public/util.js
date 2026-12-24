@@ -263,8 +263,8 @@ export async function storeImage(source) {
 
 // Giữ tham chiếu tới ô chọn file, nếu không trình duyệt có thể dọn mất nó trước khi người dùng chọn xong.
 let fileInput;
-export const chooseFile = (accept = 'image/*') => new Promise((resolve) => {
-  const input = h('input', { type: 'file', accept, onchange: () => resolve(input.files[0]) });
+export const chooseFile = (accept = 'image/*', { multiple = false } = {}) => new Promise((resolve) => {
+  const input = h('input', { type: 'file', accept, multiple, onchange: () => resolve(multiple ? [...input.files] : input.files[0]) });
   fileInput = input;
   fileInput.click();
 });

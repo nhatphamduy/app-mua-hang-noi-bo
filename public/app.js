@@ -1,4 +1,4 @@
-import { h, icon, api, toast, today } from './util.js';
+import { h, icon, api, toast, today, openDialog } from './util.js';
 import { loadCatalog, catalogView, fillDatalist, fetchPendingImages } from './catalog.js';
 import { loadStock } from './stock.js';
 import { loadHistory, suppliers } from './history.js';
@@ -15,7 +15,7 @@ import { trackView } from './track.js';
 import { loadDepartments } from './departments.js';
 import { ordersView, orderView } from './orders.js';
 import { mountTips } from './tip.js';
-import { openOwnFile, pickExcel } from './open-file.js';
+import { openOwnFile, openMany, pickExcel } from './open-file.js';
 import { watchUpdates } from './updates.js';
 
 const view = document.getElementById('view');
@@ -25,6 +25,8 @@ let leave = null;
 
 // Vai trò chỉ đổi cách hiển thị, không phải phân quyền.
 let role = localStorage.getItem('dnmh-role') === 'buy' ? 'buy' : 'request';
+/** Người mua mở app hay đổi vai ở trang đầu thì vào thẳng Cần mua; mục Dự án vẫn bấm được. */
+const toBuyIfHome = () => { if (role === 'buy' && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', '#/to-buy'); };
 const drawRole = () => { for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', String(b.dataset.role === role)); };
 for (const b of document.querySelectorAll('[data-role]')) {
   b.prepend(icon(b.dataset.role === 'buy' ? 'cart' : 'pen'));
@@ -35,6 +37,7 @@ for (const b of document.querySelectorAll('[data-role]')) {
     drawRole();
     // Trang Theo dõi là của người đề nghị; sang vai trò mua thì mở phiếu đó ở màn hình mua hàng.
     if (role === 'buy' && location.hash.startsWith('#/track/')) history.replaceState(null, '', location.hash.replace('track', 'request'));
+    toBuyIfHome();
     if (await route() === false) role = before;
     localStorage.setItem('dnmh-role', role);
     drawRole();
@@ -78,10 +81,28 @@ async function newRequest(then = '', file = null, inProject = '') {
 
 /** File do app xuất thì mở thẳng thành phiếu, file khác thì sang bước nhập có kiểm tra. */
 async function openFile(inProject = '') {
-  const file = await pickExcel();
+  const files = await pickExcel();
+  if (files.length > 1) {
+    const results = await openMany(files);
+    await route();
+    openedDialog(results);
+    return;
+  }
+  const [file] = files;
+  if (!file) return;
   const id = await openOwnFile(file, await api('GET', '/api/requests'));
   if (id) location.hash = `#/request/${id}`;
   else await newRequest('/import', file, inProject);
+}
+
+/** Kết quả mở nhiều file: phiếu nào mở được thì bấm vào để xem, file nào lỗi thì nói vì sao. */
+function openedDialog(results) {
+  const done = results.filter((r) => r.id).length;
+  const dlg = openDialog(`Đã mở ${done} / ${results.length} file`, 'mid',
+    h('ul', { class: 'opened' }, results.map((r) => h('li', {},
+      r.id ? h('a', { href: `#/request/${r.id}`, onclick: () => dlg.close() }, r.name) : h('span', {}, r.name),
+      r.error && h('small', {}, r.error)))),
+    done > 0 && h('p', { class: 'muted' }, 'Phiếu mới mở đang ở mức soạn. Bấm "Gửi mua hàng" trong phiếu thì món mới vào Cần mua.'));
 }
 
 const PAGES = new Set(['catalog', 'to-buy', 'orders', 'approve', 'settings']);
@@ -179,6 +200,7 @@ try {
 applyRights();
 try { Object.assign(config, await api('GET', '/api/config')); } catch (e) { toast(e.message, { bad: true }); }
 addEventListener('hashchange', route);
+toBuyIfHome();
 await route();
 
 // Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.

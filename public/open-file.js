@@ -43,4 +43,16 @@ export async function openOwnFile(file, requests) {
   return (await api('POST', '/api/requests', { uid: data.uid, header, lines })).id;
 }
 
-export const pickExcel = () => chooseFile('.xlsx');
+export const pickExcel = () => chooseFile('.xlsx', { multiple: true });
+
+/** Mở lần lượt nhiều file. File lỗi hay không phải phiếu app xuất thì ghi lại lý do, các file khác vẫn mở. */
+export async function openMany(files) {
+  const results = [];
+  for (const file of files) {
+    try {
+      const id = await openOwnFile(file, await api('GET', '/api/requests'));
+      results.push(id ? { name: file.name, id } : { name: file.name, error: 'Không phải file app xuất, hãy mở riêng file này để kiểm tra từng cột.' });
+    } catch (e) { results.push({ name: file.name, error: e.message }); }
+  }
+  return results;
+}
