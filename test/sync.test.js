@@ -149,3 +149,68 @@ test('xóa có quyền lan sang mọi máy, kể cả máy nối sau; thêm lạ
   assert.equal(byCode(a, 'X-9').name, 'Thêm lại');
   assert.equal(byCode(c, 'X-9').name, 'Thêm lại');
 });
+
+const removeCode = (s, code) => {
+  const d = byCode(s, code);
+  const v = d.variants.find((x) => x.code === code);
+  const done = s.sync.markDeleted([v.id]);
+  s.deleteVariant(v.id);
+  done();
+};
+const settle = async (...stores) => { for (let i = 0; i < 3; i += 1) for (const s of stores) { s.sync.run(); await pause(); } };
+
+test('món xóa ở máy này nhưng máy khác sửa sau đó thì mọi máy đều còn món, không máy có máy không', async (t) => {
+  const { shared, machine } = setup(t);
+  const [a, b] = [machine('a'), machine('b')];
+  add(a, 'Van khí', 'VK-1');
+  a.sync.configure(shared); b.sync.configure(shared);
+  await pause();
+  removeCode(a, 'VK-1');
+  await pause();
+  edit(b, 'VK-1', { purpose: 'máy B đang dùng' });
+  await settle(a, b);
+  assert.equal(byCode(a, 'VK-1')?.purpose, 'máy B đang dùng');
+  assert.deepEqual(codes(a), codes(b));
+  // Xóa sau lần sửa đó thì mất ở cả hai, kể cả khi đồng hồ máy xóa chạy chậm.
+  removeCode(a, 'VK-1');
+  await settle(a, b);
+  assert.equal(byCode(b, 'VK-1'), undefined);
+  assert.equal(byCode(a, 'VK-1'), undefined);
+});
+
+test('hai máy cùng ra một món từ hai mã khác nhau thì nhập làm một ở mọi máy, phiếu vẫn nối đúng món', async (t) => {
+  const { shared, machine } = setup(t);
+  const [a, b, c] = [machine('a'), machine('b'), machine('c')];
+  add(a, 'Đèn báo', 'DB-1');
+  for (const s of [a, b, c]) s.sync.configure(shared);
+  await settle(a, b, c);
+  await pause();
+  // A sửa mã DB-1 thành DB-2, cùng lúc B thêm mới DB-2 và dùng trong phiếu.
+  const d = byCode(a, 'DB-1');
+  a.saveDevice(d.id, { ...d, variants: [{ ...d.variants[0], code: 'DB-2' }] });
+  const mine = add(b, 'Đèn báo', 'DB-2', { label: '' });
+  const id = b.createRequest({ header: { project: 'P' }, lines: [{ name: 'Đèn báo', code: 'DB-2', qty: 1, deviceId: mine.id, variantId: mine.variants[0].id }] }).id;
+  const opened = b.getRequest(id);
+  await settle(a, b, c);
+  for (const s of [a, b, c]) assert.equal(s.catalog().flatMap((x) => x.variants).filter((v) => v.code === 'DB-2').length, 1);
+  assert.deepEqual(codes(a), codes(b));
+  assert.deepEqual(codes(a), codes(c));
+  assert.equal(b.getRequest(id).lines[0].variantId, byCode(b, 'DB-2').variants[0].id);
+  // Phiếu đang mở lúc đồng bộ vẫn lưu được.
+  b.updateRequest(id, { ...opened, header: { ...opened.header, title: 'Đang gõ' } });
+});
+
+test('khôi phục bản sao lưu hoặc mới nối: món chưa ai có vẫn được gửi cho máy khác', async (t) => {
+  const { shared, machine } = setup(t);
+  const [a, b] = [machine('a'), machine('b')];
+  add(b, 'Có sẵn ở B', 'SAN-1');
+  a.sync.configure(shared); b.sync.configure(shared);
+  await settle(a, b);
+  assert.ok(byCode(a, 'SAN-1'));
+  b.backup.daily();
+  b.backup.restore(b.backup.list().items.find((x) => !x.safety).name);
+  add(b, 'Thêm sau khôi phục', 'SAU-1');
+  await settle(a, b);
+  assert.ok(byCode(a, 'SAU-1'));
+  assert.deepEqual(codes(a), codes(b));
+});
