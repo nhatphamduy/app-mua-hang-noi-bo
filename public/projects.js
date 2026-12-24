@@ -140,9 +140,12 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     toast(project.closed ? 'Đã chuyển vào mục Đã xong' : 'Đã mở lại dự án');
   });
   const removeProject = guard(async () => {
-    if (project.requests.length) throw new Error(`Dự án còn ${project.requests.length} phiếu. Hãy xóa hoặc chuyển phiếu trước.`);
-    if (!await confirmBox('Xóa dự án này?', project.name, 'Xóa')) return;
-    await api('DELETE', '/api/projects', { name: project.name });
+    const list = project.requests;
+    const states = Object.entries(REQUEST_STATUS).map(([s, label]) => [list.filter((r) => shownStatus(r) === s).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label.toLowerCase()}`).join(', ');
+    const message = list.length ? `${project.name} còn ${list.length} phiếu (${states}). Xóa dự án thì các phiếu này vào thùng rác trong mục Cài đặt, khôi phục được.` : project.name;
+    if (!await confirmBox('Xóa dự án này?', message, list.length ? `Xóa dự án và ${list.length} phiếu` : 'Xóa')) return;
+    await api('DELETE', '/api/projects', { name: project.name, withRequests: list.length > 0 });
+    toast('Đã xóa dự án');
     location.hash = '#/';
   });
 

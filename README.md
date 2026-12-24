@@ -158,7 +158,7 @@ Khi đang chạy, app tự sao lưu mỗi ngày một bản vào `data/backups/`
 
 Nên để bản sao lưu ở ổ khác: sửa dòng `BACKUP_DIR` trong `data/cau-hinh.txt`. Dòng `BACKUP_DIR` đã sửa trong `start.bat` từ trước vẫn được đọc. Khi đó ảnh cũng được chép theo. Bản sao lưu không chứa khóa AI.
 
-Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục được cho tới khi xóa hẳn.
+Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục được cho tới khi xóa hẳn. Xóa một dự án còn phiếu thì app hỏi xác nhận, rồi đưa mọi phiếu của dự án vào thùng rác.
 
 ## Danh sách thiết bị dùng chung
 

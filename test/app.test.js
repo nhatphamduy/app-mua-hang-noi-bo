@@ -433,6 +433,15 @@ test('dự án: gom phiếu, đổi tên theo phiếu, chỉ xóa khi trống', 
   const mine = groupProjects(requests, saved).find((p) => p.name === 'Dự án mẫu');
   assert.deepEqual(mine.requests.map((r) => [r.id, r.status, r.done, r.need]).sort(), [[a.id, 'done', 1, 1], [b.id, 'doing', 0, 1]].sort());
   assert.equal((await api('DELETE', '/api/projects', { name: 'Dự án mẫu' })).status, 409);
+  // Xác nhận thì xóa được dự án còn phiếu; phiếu vào thùng rác, khôi phục thì dự án hiện lại.
+  const names = async () => (await api('GET', '/api/projects')).data.map((p) => p.name);
+  const slips = (await api('GET', '/api/requests')).data.filter((r) => r.header.project.toLowerCase() === 'dự án mẫu').map((r) => r.id);
+  assert.equal((await api('DELETE', '/api/projects', { name: 'Dự án mẫu', withRequests: true })).status, 200);
+  assert.ok(!(await names()).includes('Dự án mẫu'));
+  const trashed = (await api('GET', '/api/trash')).data.map((r) => r.id);
+  assert.ok(slips.length && slips.every((id) => trashed.includes(id)));
+  for (const id of slips) assert.equal((await api('POST', `/api/trash/${id}/restore`, {})).status, 200);
+  assert.ok((await api('GET', '/api/requests')).data.some((r) => slips.includes(r.id)));
   assert.equal((await api('PUT', '/api/projects', { name: 'Dự án mẫu', closed: true })).status, 200);
   assert.equal((await api('PUT', '/api/projects', { name: 'Dự án mẫu', newName: 'Dự án khác' })).status, 200);
   assert.equal((await api('GET', `/api/requests/${b.id}`)).data.header.project, 'Dự án khác');
