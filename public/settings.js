@@ -1,4 +1,5 @@
 import { h, icon, iconBtn, api, toast, confirmBox, dmy } from './util.js';
+import { requestName } from './status.js';
 import { me, can, ROLES, askForm, setupLogin, changePassword } from './session.js';
 
 const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`; };
@@ -45,7 +46,7 @@ async function trashSection() {
   });
   const draw = () => box.replaceChildren(section('Thùng rác', h('p', {}, 'Phiếu đã xóa nằm ở đây cho tới khi bạn xóa hẳn.'), null, h('div', { class: 'set-list' },
     items.map((r) => h('div', { class: 'set-row' },
-      h('div', { class: 'grow' }, h('b', {}, `Phiếu #${r.id} · ${r.project || 'Chưa ghi dự án'}`),
+      h('div', { class: 'grow' }, h('b', {}, `${requestName(r.id, r.title)} · ${r.project || 'Chưa ghi dự án'}`),
         h('small', {}, [r.requester, r.date && `lập ${dmy(r.date)}`, `xóa ${when(r.deletedAt)}`, r.items.slice(0, 3).join(', ')].filter(Boolean).join(' · '))),
       h('button', { type: 'button', class: 'btn', onclick: back(r) }, 'Khôi phục'), can.admin && iconBtn('trash', `Xóa hẳn phiếu #${r.id}`, purge(r), 'del'))),
     !items.length && h('p', { class: 'muted' }, 'Thùng rác trống'))));

@@ -136,14 +136,16 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100vh - 48px)}
 .err{color:var(--red);font-weight:500;margin-right:auto;align-self:center}
 
 /* Dự án */
-.back{display:inline-flex;align-items:center;gap:4px;color:var(--ink2);text-decoration:none;font-weight:500;margin-bottom:4px}
+.back{display:inline-flex;align-items:center;gap:4px;padding:5px 10px 5px 0;color:var(--ink2);text-decoration:none;font-weight:500;margin-bottom:4px}
+.back.narrow{display:none;justify-self:start;margin:0}
 .back:hover{color:var(--navy)}
 .back svg{width:16px;height:16px}
 .cards{margin-top:12px}
 .req-list{display:grid;gap:10px;margin-top:12px}
 .req-row{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding-right:10px}
 .req-row:hover{border-color:var(--navy)}
-.req-main{flex:1;min-width:0;display:grid;grid-template-columns:56px minmax(0,1fr) 150px;gap:14px;align-items:center;padding:12px;text-decoration:none;color:inherit}
+.req-main{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:14px;align-items:center;padding:12px;text-decoration:none;color:inherit}
+.req-main:has(>.thumb){grid-template-columns:56px minmax(0,1fr) 150px}
 .req-main .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .req-state{display:grid;gap:5px;justify-items:start}
 .req-state .progress{width:100%}
@@ -156,7 +158,6 @@ dialog form{display:flex;flex-direction:column;max-height:calc(100vh - 48px)}
 
 /* Nhóm nhiều mã */
 dialog.wide{width:min(1120px,calc(100vw - 32px))}
-.tile.many,.product.multi{box-shadow:0 3px 0 -1px #fff,0 3px 0 0 var(--line2)}
 .product.multi .pics{height:150px;margin:0;padding:8px;border-bottom:1px solid var(--line)}
 .g-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .g-top .in{width:auto;max-width:220px}
@@ -259,6 +260,14 @@ button.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .tile.cur{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}
 .tile.on{border-color:var(--green);box-shadow:0 0 0 2px var(--green)}
 .tile .thumb{margin-bottom:5px}
+/* Thẻ nhiều mã: hai thẻ nữa ló ra phía sau. Lề chừa đúng chỗ cho phần ló ra nên lưới không lệch. */
+.tile.many,.product.multi{--edge:var(--line2);--d:3px;--stack:var(--d) var(--d) 0 -1px #fff,var(--d) var(--d) 0 0 var(--edge),calc(var(--d)*2) calc(var(--d)*2) 0 -1px #e9ecf6,calc(var(--d)*2) calc(var(--d)*2) 0 0 var(--edge);margin:0 6px 6px 0;box-shadow:var(--stack);transition:box-shadow .15s}
+.product.multi{--d:4px;margin:0 8px 8px 0}
+.tile.many:hover,.tile.many:focus-visible,.product.multi:hover,.product.multi:focus-within{--edge:#8e97c4}
+.product.multi:hover{--d:5px}
+.tile.many.cur{--edge:var(--navy);box-shadow:0 0 0 1px var(--navy),var(--stack)}
+.tile.many.on{--edge:var(--green);box-shadow:0 0 0 2px var(--green),var(--stack)}
+@media (prefers-reduced-motion:reduce){.tile.many,.product.multi{transition:none}}
 .tile>.pill{position:absolute;top:6px;left:6px}
 .badge{position:absolute;top:6px;right:6px;min-width:26px;height:26px;padding:0 7px;border-radius:13px;background:var(--navy);color:#fff;font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
 .tile-name{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -460,7 +469,7 @@ dialog .dlg-body form{max-height:none}
 
 @media (max-width:1180px){.editor{grid-template-columns:340px minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sheet{padding:18px 16px 60px}}
 @media (max-width:860px){
-  .req-row{flex-wrap:wrap}.req-main{flex-basis:100%;grid-template-columns:56px minmax(0,1fr)}.req-state{grid-column:1/-1}.page-head .right{margin-left:0;flex-wrap:wrap}
+  .req-row{flex-wrap:wrap}.req-main{flex-basis:100%;grid-template-columns:minmax(0,1fr)}.req-main:has(>.thumb){grid-template-columns:56px minmax(0,1fr)}.back.narrow{display:inline-flex}.back.wide{display:none}.req-state{grid-column:1/-1}.page-head .right{margin-left:0;flex-wrap:wrap}
   .pd-top{grid-template-columns:120px minmax(0,1fr)}
   .topbar{gap:12px;padding:0 14px}.brand img{width:110px;height:auto}.topbar nav a{padding:0 8px}.saved{display:none}
   .editor{display:block;height:auto}.picker{border-right:0;border-bottom:1px solid var(--line)}.results{max-height:360px}

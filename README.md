@@ -94,9 +94,13 @@ App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút
 
 Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Món mới của app khai báo ở `seed/additions.json`, mỗi món một `id` riêng: máy đang dùng cũng nhận đúng một lần, trừ khi danh mục đã có mã đó; xóa đi thì app không thêm lại. Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
 
+## Tên phiếu
+
+Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở danh sách phiếu hoặc ô "Tên phiếu" trong Thông tin phiếu; để trống thì hiện số phiếu. Tên này chỉ dùng trong app, không ghi vào file Excel. Thẻ phiếu chỉ hiện thông tin phiếu, bấm vào mới thấy thiết bị; ô Tìm vẫn tìm được theo thiết bị.
+
 ## Nhiều mã cùng loại
 
-Các mã cùng loại có thể gộp vào một thẻ. Bấm thẻ để so sánh thông số, lọc rồi chọn mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. Gộp nhầm thì tách từng mã ra được.
+Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Bấm thẻ để so sánh thông số, lọc rồi chọn mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. Gộp nhầm thì tách từng mã ra được.
 
 ## Sửa tên viết sai
 

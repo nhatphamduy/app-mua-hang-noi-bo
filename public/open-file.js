@@ -31,10 +31,11 @@ export async function openOwnFile(file, requests) {
   const header = { date: today(), ...data.header, deliveryDate: '', type: '', contract: '' };
   liftCommon(lines, header);
   if (known) {
-    const { version, lines: old } = await api('GET', `/api/requests/${known.id}`);
+    const { version, header: kept, lines: old } = await api('GET', `/api/requests/${known.id}`);
     // File theo form chung không có cột giá: giữ giá và nhà cung cấp đang có trong app.
     if (!('price' in data.map)) for (const l of lines) Object.assign(l, (({ price = 0, supplier = '' } = {}) => ({ price, supplier }))(old.find((x) => isDuplicate(x, l))));
-    await api('PUT', `/api/requests/${known.id}`, { version, header, lines });
+    // Tên phiếu không có trong file nên giữ tên đang có.
+    await api('PUT', `/api/requests/${known.id}`, { version, header: { ...header, title: kept.title }, lines });
     toast('Đã cập nhật theo file');
     return known.id;
   }

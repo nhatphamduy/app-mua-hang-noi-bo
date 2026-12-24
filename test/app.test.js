@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import ExcelJS from 'exceljs';
+import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server.js';
 import { webImage, findImage, isPrivate } from '../lib/web-image.js';
 import { openStore } from '../lib/db.js';
@@ -767,4 +768,37 @@ test('Excel: link hiện gọn nhưng đọc ngược ra đủ link, ghi chú v�
   ws.getCell('Q17').value = { text: link, hyperlink: link };
   check(await upload(Buffer.from(await wb.xlsx.writeBuffer())));
   await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('tên phiếu: đổi được, phiếu cũ không có tên vẫn dùng, không vào file Excel, không làm phiếu thành "đã sửa"', async () => {
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'Tên phiếu', number: 'S-1' }, lines: [{ name: 'Van', qty: 1 }] });
+  assert.equal(r.header.title, '');
+  const named = (await api('PUT', `/api/requests/${r.id}`, { ...r, header: { ...r.header, title: '  Tủ điện chính ' } })).data;
+  assert.deepEqual([named.id, named.header.title, named.header.number, named.header.project], [r.id, 'Tủ điện chính', 'S-1', 'Tên phiếu']);
+  assert.equal((await api('GET', '/api/requests')).data.find((x) => x.id === r.id).header.title, 'Tủ điện chính');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
+  assert.equal(JSON.stringify(wb.worksheets.map((ws) => ws.getSheetValues())).includes('Tủ điện chính'), false);
+  assert.equal((await api('PUT', '/api/projects', { name: 'Tên phiếu', newName: 'Tên phiếu 2' })).status, 200);
+  assert.equal((await api('GET', `/api/requests/${r.id}`)).data.header.title, 'Tủ điện chính');
+  await api('DELETE', `/api/requests/${r.id}`);
+  assert.equal((await api('GET', '/api/trash')).data.find((x) => x.id === r.id).title, 'Tủ điện chính');
+
+  // Phiếu lưu từ bản trước, trong nội dung chưa có ô tên.
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-ten-phieu-'));
+  const seedDir = path.join(import.meta.dirname, '..', 'seed');
+  let store = openStore({ dataDir, seedDir });
+  const made = store.createRequest({ header: { project: 'Cũ' }, lines: [{ name: 'A', qty: 1 }] });
+  store.close();
+  const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  db.exec("UPDATE requests SET body=json_remove(body, '$.header.title')");
+  db.close();
+  store = openStore({ dataDir, seedDir });
+  const old = store.getRequest(made.id);
+  assert.equal(old.header.title, undefined);
+  assert.equal(store.listRequests()[0].header.project, 'Cũ');
+  store.approval.add(old, { action: 'approved', version: 1 }, { id: 1, name: 'Sếp' });
+  const after = store.updateRequest(made.id, { ...old, header: { ...old.header, title: 'Mới đặt' } });
+  assert.deepEqual([after.header.title, store.approval.of(after).state], ['Mới đặt', 'approved']);
+  store.close();
 });

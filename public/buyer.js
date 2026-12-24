@@ -6,7 +6,8 @@ import { nameOf } from './match.js';
 import { stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
-import { costOf, total, statusOf, markOrdered, requestStatus } from './status.js';
+import { costOf, total, statusOf, markOrdered, requestName, requestStatus } from './status.js';
+import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
 
 export const copyText = (text, done) => navigator.clipboard.writeText(text).then(() => toast(done), () => toast('Không chép được', { bad: true }));
@@ -81,8 +82,8 @@ export function buyerView(root, topActions, request) {
   }
 
   root.replaceChildren(h('div', { class: 'page buyer' },
-    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, header.project || 'Chưa đặt tên'),
-      h('p', { class: 'sum' }, h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
+    h('div', { class: 'page-head' }, h('div', {}, backToProject(header), h('h1', {}, header.project || 'Chưa đặt tên'),
+      h('p', { class: 'sum' }, h('span', {}, requestName(request.id, header.title)), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
     h('div', { class: 'right done-count' }, icon('truck'), count)),
     bar, chips, list));
   draw();

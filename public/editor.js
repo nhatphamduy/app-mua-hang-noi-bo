@@ -4,7 +4,8 @@ import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, fil
 import { loadHistory, historyOf, repeatTag, historyDialog } from './history.js';
 import { autosave } from './autosave.js';
 import { liftCommon, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
-import { costOf, requestStatus, total } from './status.js';
+import { costOf, requestName, requestStatus, total } from './status.js';
+import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
 import { combobox } from './combo.js';
 import { groupDialog } from './group.js';
@@ -348,7 +349,7 @@ export function editorView(root, topActions, request, config, start) {
   }
 
   const step = (name, label, n) => h('li', {}, h('span', {}, icon(name)), h('b', {}, `${n}. ${label}`));
-  const drawCount = () => { lineCount.textContent = [`Phiếu #${request.id}`, lines.length && `${lines.length} món`, costText(requestStatus(lines, header))].filter(Boolean).join(' · '); };
+  const drawCount = () => { lineCount.textContent = [requestName(request.id, header.title), header.title && `#${request.id}`, lines.length && `${lines.length} món`, costText(requestStatus(lines, header))].filter(Boolean).join(' · '); };
   function draw(flash = -1) {
     drawCount();
     if (lines.length) {
@@ -378,6 +379,7 @@ export function editorView(root, topActions, request, config, start) {
       h('details', { class: 'panel', open: !header.requester || !header.deliveryDate },
         h('summary', { 'aria-label': 'Thông tin phiếu' }, summary, h('span', { class: 'chev' }, icon('down'))),
         h('div', { class: 'grid' },
+          field('Tên phiếu', text(header, 'title', { placeholder: `Phiếu #${request.id}`, maxlength: 200 }, drawCount), 'wide'),
           field('Người đề xuất', head('requester', { list: 'dl-person' })),
           field('Bộ phận', head('department', { list: 'dl-department' })),
           field('Ngày giao', head('deliveryDate', { type: 'date' })),
@@ -395,11 +397,11 @@ export function editorView(root, topActions, request, config, start) {
   const tool = (name, label, onclick) => h('button', { type: 'button', class: 'btn', onclick }, icon(name), label);
   root.replaceChildren(h('div', { class: 'editor' },
     h('section', { class: 'picker', 'aria-label': 'Chọn thiết bị' },
-      h('div', { class: 'picker-head' },
+      h('div', { class: 'picker-head' }, backToProject(header, 'narrow'),
         h('div', { class: 'search-row' }, h('div', { class: 'search' }, icon('search'), search), iconBtn('scan', 'Quét mã bằng camera', () => scanDialog((d, v) => add(d, v)))),
         filters),
       results, kho.box),
-    h('section', { class: 'sheet' }, infoBox,
+    h('section', { class: 'sheet' }, backToProject(header, 'wide'), infoBox,
       h('div', { class: 'lines-head' }, lineCount, h('div', { class: 'right' },
         tool('spark', 'AI', () => showChat()),
         tool('sheet', 'Nhập Excel', openImport),

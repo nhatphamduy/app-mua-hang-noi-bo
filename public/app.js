@@ -4,7 +4,7 @@ import { loadStock } from './stock.js';
 import { loadHistory, suppliers } from './history.js';
 import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
-import { projectsView, projectView, projectLink } from './projects.js';
+import { projectsView, projectView } from './projects.js';
 import { mountChat, setChatFallback, showChat } from './ai.js';
 import { me, can, loadMe, askLogin, logout } from './session.js';
 import { approvalBox, approveView, reviewView } from './approve.js';
@@ -115,8 +115,6 @@ async function route() {
       pendingFile = null;
       pendingRows = null;
       topActions.prepend(approvalBox(request));
-      // Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm.
-      topActions.prepend(h('a', { class: 'btn', href: projectLink(request.header.project), onclick: (e) => { e.currentTarget.href = projectLink(request.header.project); } }, icon('back'), 'Dự án'));
     } else {
       const tools = { role, newRequest, openFile, showChat };
       project = page === 'project' ? decodeURIComponent(id || '') : '';

@@ -3,9 +3,11 @@ import { latePill } from './tobuy.js';
 import { costText } from './price.js';
 import { can } from './session.js';
 import { approvalPill } from './approve.js';
-import { groupProjects, lateness, projectKey, withoutOrdered, REQUEST_STATUS } from './status.js';
+import { groupProjects, lateness, projectKey, requestName, withoutOrdered, REQUEST_STATUS } from './status.js';
 
 export const projectLink = (name) => `#/project/${encodeURIComponent(name)}`;
+/** Nút từ phiếu về dự án. Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm. */
+export const backToProject = (header, cls = '') => h('a', { class: `back ${cls}`, href: projectLink(header.project), onclick: (e) => { e.currentTarget.href = projectLink(header.project); } }, icon('back'), 'Dự án');
 const NO_PROJECT = 'Chưa ghi dự án';
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, { bad: true }); } };
 const load = async () => { const [requests, saved] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]); return groupProjects(requests, saved); };
@@ -14,6 +16,7 @@ const isLate = (list) => lateness(duesOf(list), today()).late > 0;
 const costOfAll = (list) => costText({ cost: sum(list, 'cost'), unpriced: sum(list, 'unpriced') });
 const sum = (list, key) => list.reduce((n, r) => n + r[key], 0);
 const matches = (query, ...texts) => { const all = fold(texts.join(' ')); return fold(query).split(/\s+/).filter(Boolean).every((w) => all.includes(w)); };
+const nameOf = (r) => (r.header.title ? `"${r.header.title}" (#${r.id})` : `phiếu #${r.id}`);
 const textOf = (r) => [`#${r.id}`, ...Object.values(r.header), ...r.items].join(' ');
 const searchBox = (label, onInput) => h('div', { class: 'search', style: 'width:260px' }, icon('search'),
   h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
@@ -21,14 +24,14 @@ const progress = (done, need) => h('div', { class: 'progress', role: 'img', 'ari
 const chip = (on, label, n, onclick) => h('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick }, label, ' ', h('b', {}, n));
 const start = (name, label, onclick) => h('button', { type: 'button', class: 'btn', onclick: guard(onclick) }, icon(name), label);
 
-/** Hỏi tên dự án. Trả về tên, hoặc '' nếu đóng lại. submit báo lỗi thì hộp thoại vẫn mở. */
-function askProject(title, action, value, submit) {
-  const input = h('input', { class: 'in', value, required: true, maxlength: 300, list: action === 'Chuyển' && 'dl-project', 'aria-label': 'Tên dự án', placeholder: 'Tên dự án' });
+/** Hỏi một cái tên, mặc định là tên dự án. submit báo lỗi thì hộp thoại vẫn mở. */
+function askName(title, action, value, submit, props = {}) {
+  const input = h('input', { class: 'in', value, required: true, maxlength: 300, 'aria-label': 'Tên dự án', placeholder: 'Tên dự án', ...props });
   const err = h('span', { class: 'err', role: 'alert' });
   const dlg = openDialog(title, 'small', h('form', {
     onsubmit: async (e) => {
       e.preventDefault();
-      if (!input.value.trim()) return;
+      if (input.required && !input.value.trim()) return;
       try { await submit(input.value.trim()); dlg.close(); } catch (x) { err.textContent = x.message; }
     },
   }, input, h('div', { class: 'ask-foot' }, err, h('button', { class: 'btn primary' }, action))));
@@ -44,7 +47,7 @@ export async function projectsView(root, { role, openFile, showChat }) {
   let late = false;
   const cards = h('div', { class: 'cards' });
   const chips = h('div', { class: 'chips' });
-  const add = () => askProject('Dự án mới', 'Tạo', '', async (name) => { await api('POST', '/api/projects', { name }); location.hash = projectLink(name); });
+  const add = () => askName('Dự án mới', 'Tạo', '', async (name) => { await api('POST', '/api/projects', { name }); location.hash = projectLink(name); });
 
   const card = (p) => {
     const need = sum(p.requests, 'need');
@@ -93,24 +96,30 @@ export async function projectView(root, name, { role, newRequest, openFile, show
     const full = await api('GET', `/api/requests/${r.id}`);
     // Bản sao là một lần mua mới, nên bỏ ngày giao và mọi dấu đã đặt, đã về.
     const lines = full.lines.map((l) => ({ ...l, deliveryDate: '', actualDate: '', issued: 0, price: 0, note: withoutOrdered(l.note).join('. ') }));
-    const made = await api('POST', '/api/requests', { header: { ...full.header, date: today(), number: '', deliveryDate: '' }, lines });
+    const made = await api('POST', '/api/requests', { header: { ...full.header, title: full.header.title && `${full.header.title} (bản sao)`, date: today(), number: '', deliveryDate: '' }, lines });
     location.hash = `#/request/${made.id}`;
     toast('Đã tạo bản sao, hãy chọn lại ngày giao');
   });
-  const move = (r) => askProject(`Chuyển phiếu #${r.id}`, 'Chuyển', '', async (to) => {
+  const move = (r) => askName(`Chuyển ${nameOf(r)}`, 'Chuyển', '', async (to) => {
     const full = await api('GET', `/api/requests/${r.id}`);
     const same = (await load()).find((p) => projectKey(p.name) === projectKey(to));
     await api('PUT', `/api/requests/${r.id}`, { ...full, header: { ...full.header, project: same?.name || to } });
     await reload();
     toast(`Đã chuyển sang ${same?.name || to}`);
-  });
+  }, { list: 'dl-project' });
+  const renameRequest = (r) => askName(`Đổi tên phiếu #${r.id}`, 'Lưu', r.header.title || '', async (title) => {
+    const full = await api('GET', `/api/requests/${r.id}`);
+    await api('PUT', `/api/requests/${r.id}`, { ...full, header: { ...full.header, title } });
+    await reload();
+    toast(title ? 'Đã đổi tên phiếu' : 'Đã bỏ tên phiếu');
+  }, { required: false, maxlength: 200, 'aria-label': 'Tên phiếu', placeholder: `Phiếu #${r.id}` });
   const remove = guard(async (r) => {
-    if (!await confirmBox('Xóa phiếu này?', `Phiếu #${r.id}, ${r.lineCount} món. Phiếu vào thùng rác trong mục Cài đặt.`, 'Xóa')) return;
+    if (!await confirmBox('Xóa phiếu này?', `${requestName(r.id, r.header.title)}, ${r.lineCount} món. Phiếu vào thùng rác trong mục Cài đặt.`, 'Xóa')) return;
     await api('DELETE', `/api/requests/${r.id}`);
     await reload();
-    toast(`Đã xóa phiếu #${r.id}`, { action: 'Hoàn tác', onAction: guard(async () => { await api('POST', `/api/trash/${r.id}/restore`, {}); await reload(); }) });
+    toast(`Đã xóa ${nameOf(r)}`, { action: 'Hoàn tác', onAction: guard(async () => { await api('POST', `/api/trash/${r.id}/restore`, {}); await reload(); }) });
   });
-  const rename = () => askProject('Đổi tên dự án', 'Lưu', project.name, async (to) => {
+  const rename = () => askName('Đổi tên dự án', 'Lưu', project.name, async (to) => {
     await api('PUT', '/api/projects', { name: project.name, newName: to });
     location.replace(projectLink(to));
   });
@@ -128,17 +137,16 @@ export async function projectView(root, name, { role, newRequest, openFile, show
 
   const row = (r) => h('article', { class: 'req-row' },
     h('a', { class: 'req-main', href: `#/request/${r.id}` },
-      thumb(r.images[0], '', r.items[0] || 'phiếu'),
       h('div', { class: 'info' },
-        h('div', { class: 'nm' }, `Phiếu #${r.id}`, r.header.number && h('small', {}, ` · Số ${r.header.number}`)),
-        h('div', { class: 'sub' }, r.items.slice(0, 4).join(', ') || 'Chưa có món'),
+        h('div', { class: 'nm' }, requestName(r.id, r.header.title), h('small', {}, [r.header.title && ` · #${r.id}`, r.header.number && ` · Số ${r.header.number}`].filter(Boolean).join(''))),
         !project.closed && h('div', { class: 'pills' }, latePill(r.dues)),
         h('small', {}, [r.header.requester, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
       h('div', { class: 'req-state' }, h('span', { class: `pill st-${r.status}` }, REQUEST_STATUS[r.status]),
         r.status !== 'empty' && progress(r.done, r.need), h('small', {}, `${r.lineCount} món`))),
     h('div', { class: 'acts' }, approvalPill(r.approval),
       r.lineCount > 0 && h('a', { class: 'icon', href: `/api/requests/${r.id}/excel`, title: 'Xuất Excel', 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file')),
-      can.edit && [iconBtn('copy', 'Tạo bản sao', () => copy(r)),
+      can.edit && [iconBtn('edit', 'Đổi tên phiếu', () => renameRequest(r)),
+        iconBtn('copy', 'Tạo bản sao', () => copy(r)),
         iconBtn('move', 'Chuyển sang dự án khác', () => move(r)),
         iconBtn('trash', 'Xóa phiếu', () => remove(r), 'del')]));
 

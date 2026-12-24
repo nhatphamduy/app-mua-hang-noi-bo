@@ -52,6 +52,9 @@ export const REQUEST_STATUS = { empty: 'Chưa có món', todo: 'Chưa mua', doin
 export const projectKey = (name) => fold(name).replace(/\s+/g, ' ').trim();
 
 /** Gom phiếu theo dự án. saved: dự án đã tạo sẵn, có thể chưa có phiếu nào. Dự án có hoạt động mới nhất đứng trước. */
+/** Tên phiếu: tên người dùng đặt, chưa đặt thì là số phiếu. */
+export const requestName = (id, title) => title || `Phiếu #${id}`;
+
 export function groupProjects(requests, saved) {
   const groups = new Map(saved.map((p) => [projectKey(p.name), { name: p.name, closed: p.closed, at: p.createdAt, requests: [] }]));
   for (const r of requests) {

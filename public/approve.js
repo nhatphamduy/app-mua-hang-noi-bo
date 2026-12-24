@@ -1,6 +1,6 @@
 import { h, icon, api, toast, thumb, money, dmy, openDialog, buyLink } from './util.js';
 import { me, can, askForm } from './session.js';
-import { costOf, dueOf, requestStatus, total } from './status.js';
+import { costOf, dueOf, requestName, requestStatus, total } from './status.js';
 import { costText } from './price.js';
 import { latePill } from './tobuy.js';
 
@@ -59,7 +59,7 @@ export async function approveView(root) {
     const shown = all.filter(of[show]);
     list.replaceChildren(...(shown.length ? shown.map((r) => h('article', { class: 'req-row' }, h('a', { class: 'req-main', href: `#/review/${r.id}` },
       thumb(r.images[0], '', r.items[0] || 'phiếu'),
-      h('div', { class: 'info' }, h('div', { class: 'nm' }, `Phiếu #${r.id} · ${r.header.project || 'Chưa ghi dự án'}`), h('div', { class: 'sub' }, r.items.slice(0, 4).join(', ')),
+      h('div', { class: 'info' }, h('div', { class: 'nm' }, `${requestName(r.id, r.header.title)} · ${r.header.project || 'Chưa ghi dự án'}`), h('div', { class: 'sub' }, r.items.slice(0, 4).join(', ')),
         h('small', {}, [r.header.requester, `${r.lineCount} món`, costText(r)].filter(Boolean).join(' · '))),
       h('div', { class: 'req-state' }, approvalPill(r.approval), latePill(r.dues))))) : [h('div', { class: 'empty' }, icon('check'), h('p', {}, show === 'wait' ? 'Không có phiếu nào chờ duyệt' : 'Chưa có phiếu nào'))]));
   };
@@ -85,7 +85,7 @@ export async function reviewView(root, topActions, id) {
   const priced = lines.some((l) => l.price > 0);
   const summary = costText(requestStatus(lines, header));
   root.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, `Phiếu #${id} · ${header.project || 'Chưa ghi dự án'}`),
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, `${requestName(id, header.title)} · ${header.project || 'Chưa ghi dự án'}`),
       h('p', {}, [header.requester && `Người đề xuất: ${header.requester}`, header.department, header.deliveryDate && `giao ${dmy(header.deliveryDate)}`, header.type, `${lines.length} món`, summary].filter(Boolean).join(' · ')))),
     h('div', { class: 'g-table review' }, h('table', {},
       h('thead', {}, h('tr', {}, ['', '', 'Thiết bị', 'Số lượng', 'Ngày giao', ...(priced ? ['Đơn giá', 'Thành tiền'] : []), 'Ghi chú', ''].map((x) => h('th', {}, x)))),
