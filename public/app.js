@@ -12,6 +12,7 @@ import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
 import { sendBox } from './send.js';
 import { trackView } from './track.js';
+import { ordersView, orderView } from './orders.js';
 import { mountTips } from './tip.js';
 import { openOwnFile, pickExcel } from './open-file.js';
 
@@ -73,7 +74,7 @@ async function openFile(inProject = '') {
   else await newRequest('/import', file, inProject);
 }
 
-const PAGES = new Set(['catalog', 'to-buy', 'approve', 'settings']);
+const PAGES = new Set(['catalog', 'to-buy', 'orders', 'approve', 'settings']);
 let routing = 0;
 let here = location.hash;
 /** Trả về false nếu phải ở lại vì phiếu đang mở chưa lưu được. */
@@ -95,7 +96,7 @@ async function route() {
   here = location.hash;
   topActions.replaceChildren();
   const [, page, id, action] = location.hash.split('/');
-  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'review' ? 'approve' : PAGES.has(page) ? page : 'requests'));
+  for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'review' ? 'approve' : page === 'order' ? 'orders' : PAGES.has(page) ? page : 'requests'));
   try {
     if (page === 'catalog') {
       await loadStock();
@@ -112,7 +113,14 @@ async function route() {
     } else if (page === 'request' && Number(id) && !can.edit) {
       location.replace(`#/review/${Number(id)}`);
     } else if (page === 'to-buy') {
-      await toBuyView(view);
+      // Lịch sử mua để gợi ý giá lần trước khi tạo đơn.
+      await loadHistory(config.recentDays);
+      fillDatalist('dl-supplier', suppliers());
+      if (turn === routing) await toBuyView(view);
+    } else if (page === 'orders') {
+      await ordersView(view);
+    } else if (page === 'order' && Number(id)) {
+      await orderView(view, topActions, Number(id));
     } else if (page === 'settings') {
       await settingsView(view, id);
     } else if (page === 'request' && Number(id)) {

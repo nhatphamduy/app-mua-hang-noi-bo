@@ -6,6 +6,7 @@ import { nameOf } from './match.js';
 import { stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
+import { orderPills, isLateLine } from './orders.js';
 import { costOf, total, receiptGap, receivedOf, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
@@ -39,6 +40,7 @@ export function buyerView(root, topActions, request) {
     const need = l.deliveryDate || header.deliveryDate;
     const cost = h('b');
     const got = receivedOf(l, request.receipts);
+    const placed = request.orders?.[l.uid];
     const drawCost = () => { cost.textContent = costOf(l) > 0 ? money(costOf(l)) : ''; };
     drawCost();
     return h('article', { class: `buy-row ${status}` },
@@ -48,8 +50,9 @@ export function buyerView(root, topActions, request) {
         h('div', { class: 'ident' }, l.code && h('span', { class: 'code' }, l.code), l.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${l.code}`, onclick: () => copyText(l.code, 'Đã chép mã') }, icon('copy'))),
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
-          need && status !== 'done' && h('span', { class: `pill${need < today() ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
+          need && status !== 'done' && h('span', { class: `pill${isLateLine(l, header) ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
           stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
+          ...orderPills(l, header, placed),
           got > 0 && h('span', { class: `pill${got >= total(l) ? ' good' : ''}`, title: ['Người đề nghị ghi', request.receipts[l.uid].by, `ngày ${dmy(request.receipts[l.uid].day)}`].filter(Boolean).join(' ') }, `Đã nhận ${got} / ${total(l)}`),
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
@@ -58,7 +61,8 @@ export function buyerView(root, topActions, request) {
           h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, buyLink(l.link), ...(!request.sentAt ? [] : [
-        toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
+        // Món nằm trong đơn thì đặt thêm hay bỏ đặt làm ở đơn.
+        !placed && toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
         toggle('truck', 'Về', l.issued > 0, (on) => receive(l, on ? total(l) : 0)),
         l.issued > 0 && h('div', { class: 'received' },
           stepper(() => Number(l.issued) || 0, (n) => { l.issued = n; changed(); drawTop(); }, `số lượng về của ${l.name}`),

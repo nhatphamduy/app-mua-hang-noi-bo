@@ -52,9 +52,23 @@ Thẻ phiếu có hai nút: "Sửa" mở phiếu để soạn, "Theo dõi" mở 
 
 Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng hoặc theo nhà cung cấp. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
 
+## Đơn đặt hàng
+
+Ở Cần mua, người mua tích các món của một nhà cung cấp (nhiều phiếu cũng được) rồi bấm "Tạo đơn". Mỗi đơn có số đơn, ngày đặt, nhà cung cấp, ngày hẹn giao, đơn giá và ghi chú gửi nhà cung cấp. Số lượng đặt sửa được, đặt một phần thì phần còn lại vẫn ở mục Chưa mua.
+
+- Tạo đơn xong các món thành "Đã đặt". Đơn giá và nhà cung cấp cũng ghi vào phiếu.
+- Số đơn tự tăng theo năm (DH2026-001) và sửa được, không trùng nhau.
+- Mục Đơn hàng liệt kê đơn đang chờ, quá hẹn, đã về đủ, đã hủy. Số đã về lấy từ dấu "Về" trong phiếu; một dòng nằm ở nhiều đơn thì đơn đặt trước tính về trước.
+- Đổi được ngày hẹn và phần đầu của đơn. Hủy đơn thì các món chưa về trở lại Chưa mua.
+- Ngày hẹn hiện trong phiếu. Quá ngày cần hoặc quá ngày hẹn đều báo trễ.
+- Phiếu sửa hay xóa sau khi đặt thì đơn giữ nguyên nội dung lúc đặt và báo chỗ khác.
+- File Excel của đơn không ghi tên dự án, người đề nghị và ghi chú của phiếu. Giá chưa gồm thuế. App chỉ tạo file, không gửi cho nhà cung cấp.
+- Nút "Đặt" nhanh vẫn dùng được khi không cần đơn.
+- Đơn hàng nằm trong bản sao lưu. File "Xuất dữ liệu" ghi số đơn và ngày hẹn để xem, nạp lại thì không tạo đơn.
+
 ## Trễ hàng
 
-Món chưa về đủ mà đã qua ngày giao thì dự án và phiếu hiện nhãn "món trễ"; còn 3 ngày thì hiện "sắp đến hạn" (đổi ở `SOON_DAYS` trong `public/status.js`). Ngày giao riêng của món được ưu tiên hơn ngày giao của phiếu. Món lấy kho và dự án đã xong không tính.
+Món chưa về đủ mà đã qua ngày giao, hoặc qua ngày nhà cung cấp hẹn trong đơn, thì dự án và phiếu hiện nhãn "món trễ"; còn 3 ngày thì hiện "sắp đến hạn" (đổi ở `SOON_DAYS` trong `public/status.js`). Ngày giao riêng của món được ưu tiên hơn ngày giao của phiếu. Món lấy kho và dự án đã xong không tính.
 
 ## Đơn giá và nhà cung cấp
 

@@ -1,5 +1,6 @@
 import { h, icon, iconBtn, api, toast, dmy, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
 import { withLink } from './stock-match.js';
+import { orderPills } from './orders.js';
 import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentTag } from './history.js';
@@ -335,6 +336,7 @@ export function editorView(root, topActions, request, config, start) {
           twin >= 0 && h('button', { type: 'button', class: 'pill bad', title: `Trùng với dòng ${twin + 1}, bấm để gộp`, onclick: () => merge(twin) }, icon('alert'), `Trùng dòng ${twin + 1} · Gộp`),
           swapPill(device, variant), repeatTag(l, request.id), ...stockHint(l, device, variant),
           l.deliveryDate && h('span', { class: 'pill' }, icon('calendar'), dmy(l.deliveryDate).slice(0, 5)),
+          ...orderPills(l, header, request.orders?.[l.uid]),
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note),
         ].filter(Boolean)));

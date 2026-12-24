@@ -2,8 +2,9 @@
 import { h, icon, api, toast, dmy, today, thumb, stepper, downloadExcel } from './util.js';
 import { can } from './session.js';
 import { opensProduct } from './product.js';
+import { isLateLine, orderPills } from './orders.js';
 import { backToProject } from './projects.js';
-import { dueOf, isPending, isUnreceived, lateness, receiptGap, receivedOf, requestName, requestStatus, statusOf, total, LINE_STATUS } from './status.js';
+import { dueOf, isPending, isUnreceived, receiptGap, receivedOf, requestName, requestStatus, statusOf, total, LINE_STATUS } from './status.js';
 
 const SAVE_MS = 500;
 const day = (iso) => dmy(iso).slice(0, 5);
@@ -58,7 +59,8 @@ export async function trackView(root, topActions, id) {
   const row = (l) => {
     const status = statusOf(l);
     const due = dueOf(l, header);
-    const { late } = lateness(isPending(l) ? [due] : [], today());
+    const placed = request.orders[l.uid];
+    const late = isPending(l) && Boolean(due) && isLateLine(l, header);
     const gap = h('p', { class: 'gap' });
     const by = h('small');
     const count = h('b');
@@ -73,7 +75,8 @@ export async function trackView(root, topActions, id) {
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           h('span', { class: `pill line-${status}` }, LINE_STATUS[status], l.issued > 0 && status === 'part' && ` ${l.issued} / ${total(l)}`, l.issued > 0 && l.actualDate && ` · ${day(l.actualDate)}`),
-          isPending(l) && due && h('span', { class: `pill${late ? ' bad' : ''}`, title: late ? 'Đã quá ngày giao' : 'Ngày cần giao' }, icon('calendar'), `Hẹn ${day(due)}`)].filter(Boolean)),
+          isPending(l) && due && h('span', { class: `pill${late ? ' bad' : ''}`, title: late ? 'Đã quá ngày cần' : 'Ngày cần hàng' }, icon('calendar'), `Cần ${day(due)}`),
+          ...orderPills(l, header, placed)].filter(Boolean)),
         gap),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, h('label', { class: 'tick' }, tick, 'Đã nhận', count), amount, by));

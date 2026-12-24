@@ -15,7 +15,7 @@ import { canonBrand } from '../public/brands.js';
 import { countRequests, monthsBefore } from '../public/history.js';
 import { combine, indexStock, matchIn, readLinks, unsure, withLink } from '../public/stock-match.js';
 import { groupItems, projectItems } from '../public/group-items.js';
-import { groupProjects, lateness, receiptGap, requestStatus, statusOf } from '../public/status.js';
+import { groupProjects, lateness, placeOrders, receiptGap, requestStatus, statusOf } from '../public/status.js';
 import { placeTip } from '../public/tip.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
 import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
@@ -790,6 +790,104 @@ test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đ
   for (const r of [a, b, c]) await api('DELETE', `/api/requests/${r.id}`);
 });
 
+test('đơn đặt hàng: đặt một phần, tính số về, đổi ngày hẹn, hủy đơn, báo chỗ lệch', async () => {
+  const make = async (project, lines) => { const { data: r } = await api('POST', '/api/requests', { header: { project, deliveryDate: '2027-01-10' }, lines }); return (await send(r)).data; };
+  const read = async (r) => (await api('GET', `/api/requests/${r.id}`)).data;
+  const buying = async (r) => (await api('GET', '/api/to-buy')).data.filter((l) => l.requestId === r.id).map((l) => [l.name, l.status, l.left]);
+  const place = (lines, more = {}) => api('POST', '/api/orders', { date: '2026-12-24', supplier: 'NCC', due: '2027-01-20', ...more, lines });
+  const a = await make('Đơn A', [{ name: 'Van', code: 'DH-V', brand: 'SMC', qty: 5, unit: 'Cái', note: 'Gấp' }, { name: 'Ống', code: 'DH-O', qty: 2 }, { name: 'Đặt tay', qty: 1, note: 'Đã đặt' }]);
+  const b = await make('Đơn B', [{ name: 'Van', code: 'DH-V', brand: 'SMC', qty: 3, unit: 'Cái' }]);
+  const [van, pipe, hand] = a.lines.map((l) => l.uid);
+  const of = (r, uid, qty, price = 0) => ({ requestId: r.id, uid, qty, price });
+
+  for (const [lines, more, status] of [[[], {}, 400], [[of(a, van, 0)], {}, 400], [[of(a, van, '2')], {}, 400], [[of(a, van, 1, -5)], {}, 400], [[of(a, van, 1), of(a, van, 1)], {}, 400], [[of(a, van, 1)], { supplier: ' ' }, 400],
+    [[of(a, van, 1)], { due: '2026-12-01' }, 400], [[of(a, van, 1)], { date: '2026-02-30' }, 400], [[of(a, 'khongco', 1)], {}, 409], [[of(a, van, 1), of(a, hand, 1)], {}, 409]]) assert.equal((await place(lines, more)).status, status, JSON.stringify([lines, more]));
+  assert.deepEqual((await api('GET', '/api/orders')).data, [], 'sai thì không ghi gì');
+  const draft = (await api('POST', '/api/requests', { header: { project: 'Đơn A' }, lines: [{ name: 'Nháp', qty: 1 }] })).data;
+  assert.equal((await place([of(draft, draft.lines[0].uid, 1)])).status, 409, 'phiếu đang soạn chưa đặt được');
+
+  // Đơn đầu lấy 3 trong 5 van của phiếu a và cả 3 van của phiếu b.
+  const { data: one, status } = await place([of(a, van, 3, 1000), of(b, b.lines[0].uid, 3, 1000)], { note: 'Giao sáng' });
+  assert.equal(status, 200);
+  assert.deepEqual([one.number, one.status, one.cost, one.lines[0].name], ['DH2026-001', 'waiting', 6000, 'Van']);
+  assert.deepEqual(await buying(a), [['Van', 'todo', 2], ['Van', 'ordered', 3], ['Ống', 'todo', 2], ['Đặt tay', 'ordered', 1]]);
+  let [ra, rb] = [await read(a), await read(b)];
+  assert.deepEqual([ra.lines[0].note, ra.lines[0].price, ra.lines[0].supplier], ['Gấp', 1000, 'NCC'], 'đặt một phần thì chưa ghi Đã đặt');
+  assert.deepEqual([rb.lines[0].note, rb.lines[0].price, rb.lines[0].supplier], ['Đã đặt', 1000, 'NCC']);
+  assert.deepEqual([ra.orders[van].open, ra.orders[van].rest, ra.orders[van].list[0].number], [3, 2, 'DH2026-001']);
+  assert.deepEqual((await api('GET', '/api/requests')).data.find((r) => r.id === a.id).status, 'doing');
+  assert.equal((await send(ra, false)).status, 409, 'đã có đơn thì không rút lại');
+  assert.equal((await api('POST', '/api/to-buy/order', { on: true, lines: [{ requestId: a.id, index: 0, name: 'Van', code: 'DH-V', spec: '' }] })).status, 409, 'món trong đơn không đánh dấu tay');
+
+  // Đơn hai lấy nốt. Số đơn sửa được nhưng không trùng, số sau tự tăng.
+  assert.equal((await place([of(a, van, 2)], { number: 'dh2026-001' })).status, 409);
+  const { data: two } = await place([of(a, van, 2, 1200)], { number: 'DH2026-007', due: '' });
+  assert.equal((await api('GET', '/api/orders/next')).data.number.slice(0, 2), 'DH');
+  assert.equal((await place([of(a, van, 1)])).status, 409, 'đã đặt đủ');
+  ra = await read(a);
+  assert.deepEqual([ra.lines[0].note, ra.lines[0].price], ['Gấp. Đã đặt', 1000], 'dòng chia hai đơn thì giữ giá đã có');
+  const { data: three } = await place([of(a, pipe, 2)]);
+  assert.equal(three.number, 'DH2026-008');
+
+  // Về 4: đơn đặt trước nhận đủ 3, đơn sau nhận 1. Người mua gõ mất chữ "Đã đặt" thì app ghi lại.
+  ra = await read(a);
+  ({ data: ra } = await api('PUT', `/api/requests/${a.id}`, { ...ra, lines: ra.lines.map((l, i) => (i ? { ...l, note: '' } : { ...l, issued: 4, actualDate: '2026-12-25' })) }));
+  assert.deepEqual(ra.lines.map((l) => l.note), ['Gấp. Đã đặt', 'Đã đặt', '']);
+  const order = async (o) => (await api('GET', `/api/orders/${o.id}`)).data;
+  assert.deepEqual([(await order(one)).lines.map((l) => l.arrived), (await order(two)).lines[0].arrived], [[3, 0], 1]);
+  rb = await read(b);
+  await api('PUT', `/api/requests/${b.id}`, { ...rb, lines: [{ ...rb.lines[0], issued: 3 }] });
+  assert.equal((await order(one)).status, 'done');
+  assert.equal((await api('POST', `/api/orders/${one.id}/cancel`, { version: one.version })).status, 409, 'về đủ thì không hủy');
+
+  // Hẹn giao đã qua thì phiếu báo trễ dù ngày cần chưa tới.
+  assert.equal((await api('PUT', `/api/orders/${two.id}`, { ...two, due: '2026-12-26', version: 99 })).status, 409);
+  const { data: moved } = await api('PUT', `/api/orders/${two.id}`, { ...two, due: '2026-12-26', lines: [] });
+  assert.deepEqual([moved.due, moved.lines.length, moved.version], ['2026-12-26', 1, 2]);
+  assert.ok((await api('GET', '/api/requests')).data.find((r) => r.id === a.id).dues.includes('2026-12-26'));
+  assert.equal((await api('GET', '/api/to-buy')).data.find((l) => l.uid === van).promised, '2026-12-26');
+
+  // Phiếu đổi sau khi đặt: đơn giữ nội dung cũ và báo.
+  ra = await read(a);
+  await api('PUT', `/api/requests/${a.id}`, { ...ra, lines: [{ ...ra.lines[0], code: 'DH-MOI', qty: 9 }, ra.lines[2]] });
+  const changed = await order(two);
+  assert.equal(changed.lines[0].code, 'DH-V');
+  assert.deepEqual([/DH-MOI/.test(changed.lines[0].changes[0]), changed.lines[0].changes[1]], [true, `Phiếu #${a.id} đổi số lượng từ 5 thành 9`]);
+  assert.match((await order(three)).lines[0].changes[0], /không còn trong phiếu/);
+  assert.deepEqual((await buying(a)).slice(0, 2), [['Van', 'part', 4], ['Van', 'ordered', 1]], 'tăng số lượng thì phần thêm vẫn phải mua');
+
+  // Hủy đơn: phần chưa về trở lại phải mua, số đã về giữ nguyên.
+  const { data: gone } = await api('POST', `/api/orders/${two.id}/cancel`, { version: moved.version });
+  assert.equal(gone.status, 'cancelled');
+  assert.deepEqual((await buying(a))[0], ['Van', 'part', 5]);
+  assert.equal((await read(a)).lines[0].note, 'Gấp');
+  assert.equal((await api('PUT', `/api/orders/${two.id}`, { ...gone })).status, 409);
+  assert.equal((await api('GET', '/api/orders')).data.length, 3, 'đơn hủy vẫn xem lại được');
+  await api('DELETE', `/api/requests/${a.id}`);
+  assert.match((await order(three)).lines[0].changes[0], /đã bị xóa/);
+
+  // File gửi nhà cung cấp: gộp cùng món cùng giá, không lộ dự án, số phiếu, ghi chú nội bộ.
+  const res = await fetch(`${base}/api/orders/${one.id}/excel`);
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Đơn đặt hàng DH2026-001 NCC\.xlsx/);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await res.arrayBuffer());
+  const ws = wb.getWorksheet('Đơn đặt hàng');
+  assert.deepEqual([ws.getCell('B12').value, ws.getCell('G12').value, ws.getCell('H12').value, ws.getCell('I12').value.result, ws.getCell('I13').value.result], ['Van', 6, 1000, 6000, 6000]);
+  const all = JSON.stringify(ws.getSheetValues());
+  for (const x of ['Giao sáng', 'chưa gồm thuế', 'NCC', '20/01/2027']) assert.ok(all.includes(x), x);
+  for (const x of ['Đơn A', 'Đơn B', 'Gấp', `#${a.id}`]) assert.equal(all.includes(x), false, x);
+  for (const r of [b, draft]) await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('chia số đã về cho các đơn: đơn trước nhận trước, số về từ trước khi đặt không tính', () => {
+  const on = (issued, list) => { const x = placeOrders({ qty: 10, issued }, list.map(([qty, had]) => ({ qty, had }))); return [x.list.map((o) => o.arrived), x.open, x.rest]; };
+  assert.deepEqual(on(0, [[4, 0], [6, 0]]), [[0, 0], 10, 0]);
+  assert.deepEqual(on(5, [[4, 0], [6, 0]]), [[4, 1], 5, 0]);
+  assert.deepEqual(on(3, [[4, 3]]), [[0], 4, 3], 'đặt sau khi đã về 3');
+  assert.deepEqual(on(5, [[4, 3]]), [[2], 2, 3]);
+  assert.deepEqual(on(10, [[20, 0]]), [[10], 10, 0], 'đặt dư');
+});
+
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const projectFile = async (name, on = base) => fetch(`${on}/api/projects/excel?name=${encodeURIComponent(name)}`);
 const openBook = async (data) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(data); return wb; };
@@ -1046,6 +1144,8 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
       const took = await call('POST', `/api/requests/${old.id}/receive`, { lines: [{ uid: seen.lines[0].uid, qty: 1 }] });
       assert.equal(took.status, want.receive, `${who} nhận hàng`);
       if (took.status === 200) assert.ok(took.data[seen.lines[0].uid].by, 'có tên người nhận');
+      assert.equal((await call('POST', '/api/orders', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} tạo đơn`);
+      assert.equal((await call('GET', '/api/orders')).status, 200);
       assert.equal((await call('GET', '/api/users')).status, want.admin, who);
       assert.equal((await call('GET', '/api/backups')).status, want.admin, who);
       assert.equal((await call('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).status, want.admin, who);

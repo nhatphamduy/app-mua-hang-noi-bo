@@ -31,6 +31,28 @@ export function lateness(dues, today) {
 /** Thành tiền của một dòng. Hàng lấy kho không tốn tiền mua. */
 export const costOf = (l) => (fromStock(l) ? 0 : Math.round((Number(l.price) || 0) * total(l)));
 
+/**
+ * Chia số đã về của một dòng cho các đơn của dòng đó, đơn đặt trước nhận trước. list: các đơn chưa hủy, đơn cũ đứng trước,
+ * mỗi đơn có qty là số đặt và had là số đã về từ trước khi đặt. Trả về open: số đã đặt chưa về; rest: số còn chưa đặt.
+ */
+export function placeOrders(l, list) {
+  const round = (n) => Math.round(n * 1e6) / 1e6;
+  const issued = Number(l.issued) || 0;
+  let from = 0;
+  const out = list.map((o) => {
+    from = Math.max(from, o.had);
+    const arrived = round(Math.min(o.qty, Math.max(0, issued - from)));
+    from += o.qty;
+    return { ...o, arrived };
+  });
+  const open = round(out.reduce((n, o) => n + o.qty - o.arrived, 0));
+  return { list: out, open, rest: round(Math.max(0, total(l) - issued - open)) };
+}
+/** Ngày nhà cung cấp hẹn giao phần chưa về, ngày gần nhất. Trống là không có đơn hoặc đơn chưa hẹn ngày. */
+export const promisedOf = (placed) => (placed?.list || []).filter((o) => o.due && o.arrived < o.qty).map((o) => o.due).sort()[0] || '';
+/** Mốc để báo trễ: ngày cần hoặc ngày nhà cung cấp hẹn, mốc nào tới trước. */
+export const alertDay = (l, header, placed) => [dueOf(l, header), promisedOf(placed)].filter(Boolean).sort()[0] || '';
+
 /** Số người đề nghị đã ghi là nhận được, từ sổ "Đã nhận" của phiếu. Tách với l.issued là số người mua ghi về. */
 export const receivedOf = (l, receipts) => receipts?.[l.uid]?.qty || 0;
 /** Người mua ghi về nhiều hơn số đã nhận: còn phải tìm hoặc nhận. */
@@ -43,21 +65,21 @@ export function receiptGap(l, got) {
 }
 
 /**
- * Phiếu: need là số món phải mua (không tính món lấy kho), done là số món đã về đủ, dues là hạn giao của các món còn chờ,
+ * Phiếu: need là số món phải mua (không tính món lấy kho), done là số món đã về đủ, dues là mốc báo trễ của các món còn chờ,
  * cost là tổng tiền, unpriced là số món phải mua chưa có giá. received là số món phải mua đã nhận đủ, unreceived là số món về mà chưa nhận.
  */
-export function requestStatus(lines, header = {}, receipts = {}) {
+export function requestStatus(lines, header = {}, receipts = {}, orders = {}) {
   const named = lines.filter((l) => l.name);
   const s = named.map(statusOf);
   const count = (x) => s.filter((v) => v === x).length;
   const need = s.length - count('stock');
   const done = count('done');
-  const status = !s.length ? 'empty' : done === need ? 'done' : done || count('part') || count('ordered') ? 'doing' : 'todo';
+  const status = !s.length ? 'empty' : done === need ? 'done' : done || count('part') || count('ordered') || named.some((l) => orders[l.uid]?.open > 0) ? 'doing' : 'todo';
   return {
     need, done, status,
     received: named.filter((l) => !fromStock(l) && receivedOf(l, receipts) >= total(l) && receivedOf(l, receipts) > 0).length,
     unreceived: named.filter((l) => isUnreceived(l, receivedOf(l, receipts))).length,
-    dues: named.filter(isPending).map((l) => dueOf(l, header)).filter(Boolean).sort(),
+    dues: named.filter(isPending).map((l) => alertDay(l, header, orders[l.uid])).filter(Boolean).sort(),
     cost: named.reduce((n, l) => n + costOf(l), 0), unpriced: named.filter((l) => !fromStock(l) && !(l.price > 0)).length,
   };
 }

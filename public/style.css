@@ -504,6 +504,13 @@ dialog .dlg-body form{max-height:none}
 .state svg{width:19px;height:19px}
 .state:hover{border-color:var(--navy);color:var(--navy)}
 .state.on{background:var(--green);border-color:var(--green);color:#fff}
+.buy-row.pickable{grid-template-columns:22px 56px minmax(0,1fr) 74px 292px}.buy-row.picked{border-color:var(--navy);background:#f6f8ff}
+.order-head{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.order-head .supplier{grid-column:span 2;order:-1}.order-head .note{grid-column:1/-1}
+.order-items{display:grid;gap:8px;margin:14px 0}
+.order-item{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1.2fr);gap:14px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.order-lines{display:grid;gap:6px}.order-lines>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.order-lines .in{width:96px;text-align:right}.order-lines .gap{flex-basis:100%;margin:0;justify-content:flex-end}
+.order-sum{margin:12px 0 4px;text-align:right}.order-sum b{font-size:18px;color:var(--navy)}
+.g-table tr.warn td{background:#fff8ec}
 .gap{display:flex;gap:6px;align-items:center;margin:5px 0 0;color:#8a4b00;font-size:13px;font-weight:500}
 .gap:empty{display:none}.gap svg{width:15px;height:15px;flex:none}
 .track-row .buy-acts small{flex-basis:100%;text-align:right;color:var(--ink3)}
@@ -530,7 +537,8 @@ dialog .dlg-body form{max-height:none}
   .lines tr.line td:nth-child(2){grid-column:1/-1;padding:12px}.lines .c-qty,.lines .c-act{padding:0 12px 12px;width:auto}
   .drawer,.drawer td{display:block}
   .topbar{flex-wrap:wrap;height:auto;padding:6px 14px}.role button{padding:0 9px}
-  .buy-row{grid-template-columns:56px minmax(0,1fr) auto}.buy-acts{grid-column:1/-1}
+  .order-head{grid-template-columns:repeat(2,minmax(0,1fr))}.order-item{grid-template-columns:56px minmax(0,1fr)}.order-lines{grid-column:1/-1}
+  .buy-row{grid-template-columns:56px minmax(0,1fr) auto}.buy-row.pickable{grid-template-columns:22px 56px minmax(0,1fr) auto}.buy-acts{grid-column:1/-1}
   .vblock{grid-template-columns:minmax(0,1fr) 32px}.vblock .grid{grid-column:1/-1;grid-row:2}.grid .wide{grid-column:1/-1}
 }
 @media (max-width:700px){

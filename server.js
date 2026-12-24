@@ -7,7 +7,7 @@ import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
-import { buildBuyList, buildWorkbook, fileName, safeName } from './lib/excel.js';
+import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
 import { readTable } from './lib/import.js';
 import { buildMerged, buildProject, readProject } from './lib/project-file.js';
@@ -106,7 +106,7 @@ function needOf(method, pathname) {
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
   if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/'))) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
-  return pathname === '/api/to-buy/order' ? 'buy' : 'edit';
+  return pathname === '/api/to-buy/order' || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
@@ -233,6 +233,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
     ['GET', /^\/api\/to-buy$/, () => withApprovals(store.toBuy(), (l) => l.requestId)],
     ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return withApprovals(store.toBuy(), (l) => l.requestId); }],
+    // Đơn đặt hàng. App chỉ tạo file, không gửi gì cho nhà cung cấp.
+    ['GET', /^\/api\/orders$/, () => store.orders.list()],
+    ['GET', /^\/api\/orders\/next$/, () => ({ number: store.orders.nextNumber(localDay()) })],
+    ['GET', /^\/api\/orders\/(\d+)$/, (req, id) => store.orders.get(Number(id))],
+    ['POST', /^\/api\/orders$/, async (req) => store.orders.create(await readJson(req), req.user)],
+    ['PUT', /^\/api\/orders\/(\d+)$/, async (req, id) => store.orders.update(Number(id), await readJson(req))],
+    ['POST', /^\/api\/orders\/(\d+)\/cancel$/, async (req, id) => store.orders.cancel(Number(id), await readJson(req))],
     ['GET', /^\/api\/trash$/, () => store.trash()],
     ['POST', /^\/api\/trash\/(\d+)\/restore$/, (req, id) => store.restoreRequest(Number(id))],
     ['DELETE', /^\/api\/trash\/(\d+)$/, (req, id) => { store.purgeRequest(Number(id)); return store.trash(); }],
@@ -311,6 +318,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
         const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests };
         await sendExcel(res, merged ? buildMerged(project, localDay()) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Tổng hợp' : 'Dữ liệu'} ${safeName(project.name || 'Chưa ghi dự án')} ${localDay()}.xlsx`);
+        return;
+      }
+      const order = /^\/api\/orders\/(\d+)\/excel$/.exec(pathname);
+      if (req.method === 'GET' && order) {
+        const data = store.orders.get(Number(order[1]));
+        await sendExcel(res, buildOrder(data, { logoPath: path.join(PUBLIC, 'assets/logo.png') }), `Đơn đặt hàng ${safeName(`${data.number} ${data.supplier}`)}.xlsx`);
         return;
       }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
