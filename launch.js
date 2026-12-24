@@ -1,0 +1,51 @@
+// Mở app không để lại cửa sổ. mo-app.bat gọi file này; không dùng thư viện nào, nên chạy được cả khi chưa cài xong.
+//   node launch.js        khởi động phần chạy ẩn rồi thoát ngay, để cửa sổ của mo-app.bat đóng liền
+//   node launch.js an     phần chạy ẩn: mở app, chờ sẵn sàng; hỏng thì mở start.bat ra cho người dùng thấy lỗi
+//   node launch.js hien   như trên nhưng in lỗi ngay tại cửa sổ đang mở (start.bat gọi)
+import { spawn } from 'node:child_process';
+import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { applyConfig } from './lib/config.js';
+import { busyText, openBrowser, siteOf, whoIs } from './lib/running.js';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+// Lần đầu sau khi cập nhật, app chép và nâng cấp dữ liệu trước khi mở cổng nên chờ lâu hơn bình thường.
+const WAIT_MS = 120_000;
+const [, , mode] = process.argv;
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/** Trả về câu báo lỗi, trống là app đã chạy và trang đã mở. */
+async function open() {
+  const dataDir = applyConfig(ROOT);
+  const site = siteOf();
+  const now = await whoIs(site);
+  if (now === 'app') { openBrowser(site); return ''; }
+  if (now === 'other') return busyText(site);
+  mkdirSync(dataDir, { recursive: true });
+  // Lỗi lúc khởi động (thiếu file, thư viện hỏng) xảy ra trước khi app kịp ghi app.log, nên hứng riêng, mỗi lần mở ghi lại từ đầu.
+  const file = path.join(dataDir, 'khoi-dong.log');
+  const out = openSync(file, 'w');
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server.js'], { cwd: ROOT, detached: true, windowsHide: true, stdio: ['ignore', out, out], env: { ...process.env, APP_LOG: '1' } });
+  closeSync(out);
+  let ended = false;
+  child.on('exit', () => { ended = true; }).on('error', () => { ended = true; });
+  child.unref();
+  for (const until = Date.now() + WAIT_MS; Date.now() < until; await wait(200)) {
+    const last = ended;
+    if (await whoIs(site) === 'app') { openBrowser(site); return ''; }
+    // Hỏi lại một lần sau khi thấy tiến trình đã tắt: có thể một bản khác vừa mở trước và đang chạy tốt.
+    if (last) return `App không khởi động được.\n${readFileSync(file, 'utf8').trim().slice(-3000)}\nXem thêm data/app.log.`;
+  }
+  return `App khởi động quá lâu. Hãy chờ một phút rồi mở ${site}, nếu không được thì xem data/app.log.`;
+}
+
+if (!mode) {
+  spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'launch.js', 'an'], { cwd: ROOT, detached: true, windowsHide: true, stdio: 'ignore' }).unref();
+} else {
+  const problem = await open().catch((e) => String(e.stack || e));
+  if (problem && mode === 'an' && process.platform === 'win32') {
+    // Tiến trình ẩn không có cửa sổ để báo, nên mở start.bat: file đó kiểm tra lại từ đầu, cài phần thiếu và dừng ở chỗ lỗi.
+    spawn('cmd.exe', ['/c', 'start', 'App de nghi mua hang', 'cmd', '/c', 'start.bat', 'an'], { cwd: ROOT, detached: true, windowsHide: true, stdio: 'ignore' }).unref();
+  } else if (problem) { console.error(`\n${problem}`); process.exitCode = 1; }
+}

@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -17,6 +18,8 @@ import { combine, indexStock, matchIn, readLinks, unsure, withLink } from '../pu
 import { groupItems, projectItems } from '../public/group-items.js';
 import { groupProjects, lateness, placeOrders, receiptGap, requestStatus, statusOf } from '../public/status.js';
 import { placeTip } from '../public/tip.js';
+import { applyConfig, backupInBat, parseConfig } from '../lib/config.js';
+import { logToFile } from '../lib/log.js';
 import { inDepartment, suggestDepartment } from '../public/departments.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
 import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
@@ -1169,7 +1172,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
   };
   const guest = as();
   try {
-    assert.deepEqual((await guest('GET', '/api/auth')).data, { enabled: false, user: null, canSetup: true });
+    assert.deepEqual((await guest('GET', '/api/auth')).data, { enabled: false, user: null, canSetup: true, canStop: false });
     const { data: old } = await guest('POST', '/api/requests', { header: { project: 'P' }, lines: [{ name: 'Van', qty: 2, unit: 'Cái' }] });
     await guest('POST', `/api/requests/${old.id}/send`, { on: true, version: old.version });
     assert.equal('approval' in (await guest('GET', `/api/requests/${old.id}`)).data, false);
@@ -1374,4 +1377,87 @@ test('tên phiếu: đổi được, phiếu cũ không có tên vẫn dùng, kh
   const after = store.updateRequest(made.id, { ...old, header: { ...old.header, title: 'Mới đặt' } });
   assert.deepEqual([after.header.title, store.approval.of(after).state], ['Mới đặt', 'approved']);
   store.close();
+});
+
+test('cài đặt của máy: biến môi trường, rồi cau-hinh.txt, rồi dòng cũ trong start.bat', () => {
+  assert.deepEqual(parseConfig('\uFEFF# PORT=1\r\n BACKUP_DIR = "D:\\new\\Sao luu" \r\nPORT=\r\nLA=1\r\nHOST=0.0.0.0'), { BACKUP_DIR: 'D:\\new\\Sao luu', HOST: '0.0.0.0' });
+  assert.equal(backupInBat('rem set "BACKUP_DIR=D:\\Cu"\r\n'), '');
+  assert.equal(backupInBat('@echo off\r\nset "BACKUP_DIR=E:\\Sao luu"\r\nnode'), 'E:\\Sao luu');
+  const root = mkdtempSync(path.join(tmpdir(), 'dnmh-'));
+  const env = { DATA_DIR: root, PORT: '4000' };
+  writeFileSync(path.join(root, 'start.bat'), 'set BACKUP_DIR=E:\\Cu\r\n');
+  assert.equal(applyConfig(root, env), root);
+  assert.equal(env.BACKUP_DIR, 'E:\\Cu');
+  delete env.BACKUP_DIR;
+  writeFileSync(path.join(root, 'cau-hinh.txt'), 'BACKUP_DIR=D:\\Moi\r\nPORT=5000\r\n');
+  applyConfig(root, env);
+  assert.deepEqual([env.BACKUP_DIR, env.PORT], ['D:\\Moi', '4000']);
+});
+
+test('nhật ký chạy ẩn không vượt quá giới hạn', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'dnmh-')), 'app.log');
+  const target = {};
+  logToFile(file, { max: 1000, target });
+  for (let i = 0; i < 100; i += 1) target.error('Lỗi', new Error(`số ${i}`).message, 'x'.repeat(50));
+  assert.ok(statSync(file).size < 1200 && statSync(`${file}.cu`).size < 1200);
+  assert.match(readFileSync(file, 'utf8'), /số 99/);
+});
+
+test('file .bat đúng dạng Windows, không có chữ có dấu', () => {
+  for (const name of ['start.bat', 'mo-app.bat']) {
+    const text = readFileSync(new URL(`../${name}`, import.meta.url), 'latin1');
+    assert.ok(/^[\x09\x0a\x0d\x20-\x7e]*$/.test(text), name);
+    assert.equal(text.replaceAll('\r\n', '').includes('\n'), false, name);
+  }
+});
+
+test('tắt app: chỉ trên máy chạy app, khi bật đăng nhập thì chỉ quản trị', async () => {
+  let stopped = 0;
+  const app = createApp({ dataDir: mkdtempSync(path.join(tmpdir(), 'dnmh-')), onStop: () => { stopped += 1; } });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${app.address().port}`;
+  let cookie = '';
+  const call = async (url, body) => { const r = await fetch(at + url, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', cookie }, body: body && JSON.stringify(body) }); return { status: r.status, data: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0] }; };
+  try {
+    assert.equal((await call('/api/auth')).data.canStop, true);
+    assert.equal((await call('/api/stop', {})).status, 200);
+    assert.equal((await fetch(`${at}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://la.example' }, body: '{}' })).status, 403, 'trang web khác không tắt được');
+    const boss = (await call('/api/auth/setup', { username: 'sep', name: 'Sếp', password: 'mat-khau-1' })).cookie;
+    assert.equal((await call('/api/stop', {})).status, 401);
+    assert.deepEqual((await call('/api/app')).data, { app: 'app-de-nghi-mua-hang' });
+    cookie = boss;
+    await call('/api/users', { username: 'mua', name: 'Mua', password: 'mat-khau-2', roles: ['buy', 'request'] });
+    cookie = '';
+    cookie = (await call('/api/auth/login', { username: 'mua', password: 'mat-khau-2' })).cookie;
+    assert.deepEqual([(await call('/api/auth')).data.canStop, (await call('/api/stop', {})).status], [false, 403]);
+    cookie = boss;
+    assert.equal((await call('/api/stop', {})).status, 200);
+    assert.equal(stopped, 2);
+  } finally { app.closeAllConnections(); app.close(); }
+  assert.equal((await api('GET', '/api/auth')).data.canStop, false, 'mở kiểu khác thì không có nút tắt');
+});
+
+test('mở app chạy ẩn: mở, mở lại không chạy bản thứ hai, tắt, cổng bị chiếm thì báo', { skip: process.platform === 'win32' && 'mở trình duyệt thật' }, async () => {
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-'));
+  const port = await new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => r(p)); }); });
+  const run = () => new Promise((r) => {
+    let out = '';
+    const p = spawn(process.execPath, ['launch.js', 'hien'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) } });
+    for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { out += x; });
+    p.on('close', (code) => r([code, out]));
+  });
+  const at = `http://127.0.0.1:${port}`;
+  const alive = () => fetch(`${at}/api/app`).then(() => true, () => false);
+  assert.equal((await run())[0], 0);
+  assert.equal((await run())[0], 0, 'đang chạy thì chỉ mở trang');
+  assert.equal(readFileSync(path.join(dataDir, 'app.log'), 'utf8').match(/App đang chạy/g).length, 1);
+  assert.ok(existsSync(path.join(dataDir, 'cau-hinh.txt')));
+  await fetch(`${at}/api/stop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  for (let i = 0; i < 50 && await alive(); i += 1) await new Promise((r) => { setTimeout(r, 100); });
+  assert.equal(await alive(), false);
+  const other = http.createServer((q, r) => r.end('khác')).listen(port, '127.0.0.1');
+  const [code, out] = await run();
+  other.closeAllConnections();
+  other.close();
+  assert.deepEqual([code, /đang được phần mềm khác dùng/.test(out)], [1, true]);
 });

@@ -1,4 +1,5 @@
 @echo off
+rem Mo app kem cua so den de xem loi. Dung hang ngay thi mo bang mo-app.bat.
 chcp 65001 >nul
 cd /d "%~dp0"
 title App de nghi mua hang
@@ -24,8 +25,12 @@ if not exist "node_modules\exceljs" (
     exit /b 1
   )
 )
-rem Noi luu ban sao luu. Bo chu "rem " o dong duoi va sua duong dan de luu sang o khac.
-rem set "BACKUP_DIR=D:\Sao luu mua hang"
-start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:3210"
+rem Noi luu ban sao luu, cong va mang: sua trong file data\cau-hinh.txt
+if "%1"=="an" (
+  node launch.js hien
+  if errorlevel 1 pause
+  exit
+)
+set OPEN_BROWSER=1
 node --disable-warning=ExperimentalWarning server.js
-pause
+if errorlevel 1 pause

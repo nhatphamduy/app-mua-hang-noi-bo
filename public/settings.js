@@ -155,9 +155,17 @@ async function accountSection(redraw) {
   return head('Duyệt chỉ để ghi nhận: phiếu chưa duyệt vẫn đặt mua được.', h('div', { class: 'acts' }, mine, h('button', { type: 'button', class: 'btn primary', onclick: edit(null) }, icon('plus'), 'Thêm')), box);
 }
 
+/** Tắt app: chỉ hiện trên chính máy đang chạy app. */
+const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên máy này, đóng trình duyệt thì app vẫn chạy để người khác dùng.'),
+  h('button', { type: 'button', class: 'btn danger', onclick: guard(async () => {
+    if (!await confirmBox('Tắt app?', 'Người khác trong mạng đang mở app sẽ mất kết nối, phần đang gõ dở của họ chưa lưu được. Mở lại bằng file mo-app.bat trên máy này.', 'Tắt app')) return;
+    await api('POST', '/api/stop', {});
+    document.body.replaceChildren(h('main', { class: 'stopped' }, h('h1', {}, 'Đã tắt app'), h('p', {}, 'Dữ liệu đã lưu. Bạn đóng trang này được rồi, mở lại app bằng file mo-app.bat.')));
+  }) }, 'Tắt app'));
+
 /** focus: 'kho' thì cuộn tới phần kho. */
 export async function settingsView(root, focus) {
-  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && departmentsSection(), can.admin && stocksSection(), can.admin && backupSection(), can.edit && trashSection()]);
+  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && departmentsSection(), can.admin && stocksSection(), can.admin && backupSection(), can.edit && trashSection(), me.canStop && stopSection()]);
   root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections.filter(Boolean)));
   if (focus) document.getElementById(focus)?.scrollIntoView();
 }

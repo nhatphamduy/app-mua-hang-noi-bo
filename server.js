@@ -19,6 +19,9 @@ import { projectKey } from './public/status.js';
 import { filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
+import { applyConfig, writeTemplate } from './lib/config.js';
+import { logToFile } from './lib/log.js';
+import { APP_ID, busyText, openBrowser, siteOf, whoIs } from './lib/running.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -100,10 +103,10 @@ async function sendExcel(res, wb, name) {
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // Gọi được khi chưa đăng nhập.
-const OPEN = new Set(['GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
+const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
   if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
@@ -115,7 +118,7 @@ function may({ roles }, need) {
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir } = {}) {
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
@@ -136,7 +139,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   };
   /** Tài khoản quản trị đầu tiên chỉ tạo được trên chính máy chạy app, để người khác trong mạng không giành trước. */
   const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-  const me = (req) => ({ enabled: auth.enabled(), user: auth.userOf(req), canSetup: !auth.enabled() && isLocal(req) });
+  /** Tắt app chỉ làm được từ chính máy đang chạy app, và phải là quản trị khi đã bật đăng nhập. */
+  const mayStop = (req) => { const user = auth.userOf(req); return Boolean(onStop) && isLocal(req) && (!auth.enabled() || Boolean(user && may(user, 'admin'))); };
+  const me = (req) => ({ enabled: auth.enabled(), user: auth.userOf(req), canSetup: !auth.enabled() && isLocal(req), canStop: mayStop(req) });
   // Trả lời theo phiên vừa mở, không theo cookie cũ của yêu cầu.
   const signedIn = (cookie, req) => ({ cookie, data: me({ headers: { cookie }, socket: req.socket }) });
 
@@ -146,6 +151,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   };
 
   const routes = [
+    // Để lần mở sau biết cổng này đang là app này hay phần mềm khác. Không trả về dữ liệu gì.
+    ['GET', /^\/api\/app$/, () => ({ app: APP_ID })],
+    ['POST', /^\/api\/stop$/, async (req) => {
+      await readJson(req);
+      if (!mayStop(req)) throw new HttpError(403, 'Chỉ tắt được từ chính máy đang chạy app.');
+      onStop();
+      return {};
+    }],
     ['GET', /^\/api\/auth$/, me],
     ['POST', /^\/api\/auth\/setup$/, async (req) => {
       const input = await readJson(req);
@@ -381,21 +394,40 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     store.close();
     process.exit();
   }
+  const dataDir = applyConfig(ROOT);
+  if (process.env.APP_LOG) logToFile(path.join(dataDir, 'app.log'));
   const port = Number(process.env.PORT) || 3210;
   const host = process.env.HOST || '127.0.0.1';
   const server = createApp({
-    dataDir: process.env.DATA_DIR || undefined,
+    dataDir,
+    onStop: () => stop(),
     backupDir: process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : undefined,
     allowedHosts: (process.env.ALLOWED_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean),
   });
   // Đóng cửa sổ thì ghi nốt và đóng file dữ liệu tử tế trước khi thoát.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { server.close(() => process.exit(0)); server.closeAllConnections(); });
-  server.on('error', (e) => {
-    console.error(e.code === 'EADDRINUSE' ? `Cổng ${port} đang được dùng. Có thể app đã mở sẵn: http://localhost:${port}` : e);
-    process.exit(1);
+  // Tắt từ nút trong Cài đặt: trả lời xong, chờ các yêu cầu đang lưu dở rồi mới đóng dữ liệu.
+  function stop() {
+    console.log('Tắt app theo yêu cầu trong Cài đặt.');
+    setTimeout(() => {
+      server.close(() => process.exit(0));
+      server.closeIdleConnections();
+      setTimeout(() => server.closeAllConnections(), 3000).unref();
+    }, 200);
+  }
+  const site = siteOf();
+  server.on('error', async (e) => {
+    if (e.code !== 'EADDRINUSE') { console.error(e); process.exit(1); }
+    // App đã mở sẵn thì chỉ mở trang, không chạy bản thứ hai. Phần mềm khác chiếm cổng thì báo, không mở nhầm trang của nó.
+    if (await whoIs(site) !== 'app') { console.error(busyText(site)); process.exit(1); }
+    console.log('App đang chạy sẵn.');
+    if (process.env.OPEN_BROWSER) openBrowser(site);
+    setTimeout(() => process.exit(0), 500);
   });
   server.listen(port, host, () => {
-    console.log(`App đang chạy tại http://localhost:${port}  (đóng cửa sổ này để tắt app)`);
+    console.log(`App đang chạy tại ${site}${process.env.APP_LOG ? '' : '  (đóng cửa sổ này để tắt app)'}`);
+    writeTemplate(dataDir);
+    if (process.env.OPEN_BROWSER) openBrowser(site);
     server.backup.daily();
     setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();
   });

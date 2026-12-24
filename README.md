@@ -4,7 +4,15 @@ Lập danh sách thiết bị cần mua từ danh mục có sẵn và xuất Exc
 
 ## Chạy app
 
-Bấm đúp `start.bat`. Lần đầu cần Internet để cài thư viện. App mở tại http://localhost:3210. Đóng cửa sổ đen để tắt app.
+Bấm đúp `mo-app.bat`. Lần đầu cần Internet để cài thư viện. App chạy ẩn, trang mở tại http://localhost:3210 khi app đã sẵn sàng. Cửa sổ đen chỉ nháy lúc mở rồi tự đóng.
+
+- Tắt app: Cài đặt > Tắt app, trên chính máy đang chạy. Đóng trình duyệt không tắt app.
+- App đang chạy mà bấm lại `mo-app.bat` thì chỉ mở trang, không chạy bản thứ hai.
+- Có lỗi hoặc cần cài thư viện thì cửa sổ hiện ra và dừng ở chỗ lỗi. Lỗi khi đang chạy nằm ở `data/app.log` (tối đa 1 MB, bản cũ hơn là `app.log.cu`).
+- Cách cũ vẫn dùng được: `start.bat` mở app kèm cửa sổ đen, đóng cửa sổ là tắt app.
+- Không muốn thấy cửa sổ nháy: tạo lối tắt (shortcut) của `mo-app.bat`, vào Properties, chọn Run là Minimized.
+
+Cài đặt của máy (nơi sao lưu, cổng, cho máy khác mở) nằm trong `data/cau-hinh.txt`, app tạo sẵn file mẫu ở lần chạy đầu. Cả hai cách mở app cùng đọc file này.
 
 Cần Node.js 22.13 trở lên.
 
@@ -119,7 +127,7 @@ Toàn bộ dữ liệu nằm trong thư mục `data/`: `app.db` là danh mục v
 
 Khi đang chạy, app tự sao lưu mỗi ngày một bản vào `data/backups/` và giữ 30 bản mới nhất. Trong ngày, bản hôm nay được ghi lại mỗi giờ nếu dữ liệu có đổi. Mục Cài đặt cho sao lưu ngay và khôi phục; trước khi khôi phục, app chép lại dữ liệu hiện tại. Bản app mới cần đổi dữ liệu cũ thì cũng chép lại một bản trước.
 
-Nên để bản sao lưu ở ổ khác: đặt biến môi trường `BACKUP_DIR`, hoặc sửa dòng `BACKUP_DIR` trong `start.bat`. Khi đó ảnh cũng được chép theo. Bản sao lưu không chứa khóa AI.
+Nên để bản sao lưu ở ổ khác: sửa dòng `BACKUP_DIR` trong `data/cau-hinh.txt`. Dòng `BACKUP_DIR` đã sửa trong `start.bat` từ trước vẫn được đọc. Khi đó ảnh cũng được chép theo. Bản sao lưu không chứa khóa AI.
 
 Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục được cho tới khi xóa hẳn.
 
@@ -184,7 +192,7 @@ Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục 
 
 ## Cho máy khác dùng chung
 
-Mặc định chỉ máy đang chạy mở được app. Trước khi mở cho máy khác nên bật đăng nhập ở mục Cài đặt. Đường truyền trong mạng không mã hóa, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt biến môi trường `HOST=0.0.0.0` trước khi chạy `node server.js`. Mở app bằng địa chỉ IP hoặc tên máy; nếu dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
+Mặc định chỉ máy đang chạy mở được app. Trước khi mở cho máy khác nên bật đăng nhập ở mục Cài đặt. Đường truyền trong mạng không mã hóa, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt `HOST=0.0.0.0` trong `data/cau-hinh.txt` rồi mở lại app. Mở app bằng địa chỉ IP hoặc tên máy; nếu dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
 
 ## Kiểm thử
 
