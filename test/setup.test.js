@@ -52,3 +52,24 @@ test('đồng bộ khi mở trang', async (t) => {
   await new Promise((r) => { setTimeout(r, 100); });
   assert.ok(server.sync.status().at > before);
 });
+
+test('xóa thiết bị hay bỏ mã cần mật khẩu; mật khẩu đi theo thư mục chung', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'xoa-'));
+  const shared = path.join(dir, 'chung'); mkdirSync(shared);
+  const open = async (n) => { const s = createApp({ dataDir: path.join(dir, n) }); await new Promise((r) => { s.listen(0, '127.0.0.1', r); }); return s; };
+  const a = await open('a'); const b = await open('b');
+  t.after(async () => { for (const s of [a, b]) await new Promise((r) => { s.close(r); }); rmSync(dir, { recursive: true, force: true }); });
+  const call = async (s, method, url, body, password) => {
+    const res = await fetch(`http://127.0.0.1:${s.address().port}${url}`, { method, headers: { 'Content-Type': 'application/json', ...(password && { 'X-Delete-Password': password }) }, body: body && JSON.stringify(body) });
+    return { status: res.status, data: await res.json() };
+  };
+  assert.equal((await call(a, 'PUT', '/api/delete-password', { password: 'mat-khau-1' })).status, 200);
+  assert.equal((await call(a, 'PUT', '/api/delete-password', { password: 'khac-1' })).status, 403);
+  a.sync.configure(shared); b.sync.configure(shared);
+  const made = (await call(b, 'POST', '/api/devices', { name: 'Món xóa thử', variants: [{ code: 'D-1' }, { code: 'D-2' }] })).data;
+  const fewer = { ...made, variants: [made.variants[0]] };
+  assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, fewer)).data.needPassword, true);
+  assert.equal((await call(b, 'DELETE', `/api/devices/${made.id}`, undefined, 'sai')).status, 403);
+  assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, fewer, 'mat-khau-1')).status, 200);
+  assert.equal((await call(b, 'DELETE', `/api/devices/${made.id}`, undefined, 'mat-khau-1')).status, 200);
+});

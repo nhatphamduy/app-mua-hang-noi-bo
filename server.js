@@ -42,6 +42,7 @@ const MAX_BODY = 8 * 1024 * 1024;
 // File cả dự án có kèm ảnh nên lớn hơn.
 const MAX_PROJECT = 40 * 1024 * 1024;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
+const PUSH_DELAY_MS = 3000;
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
@@ -149,6 +150,18 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
   /** Tắt app chỉ làm được từ chính máy đang chạy app, và phải là quản trị khi đã bật đăng nhập. */
   const mayStop = (req) => { const user = auth.userOf(req); return Boolean(onStop) && isLocal(req) && (!auth.enabled() || Boolean(user && may(user, 'admin'))); };
+  const requireDelete = (req) => {
+    let password = '';
+    try { password = decodeURIComponent(req.headers['x-delete-password'] || ''); } catch { /* sai dạng thì coi như sai mật khẩu */ }
+    if (!store.sync.deletePass.check(password)) throw Object.assign(new HttpError(403, password ? 'Mật khẩu quyền xóa không đúng.' : 'Cần mật khẩu quyền xóa.'), { needPassword: true });
+  };
+  // Vừa thêm hay sửa thiết bị thì gửi lên danh sách chung luôn, gộp các lần sửa liền nhau.
+  let pushTimer = null;
+  const pushSoon = () => {
+    if (!store.sync.status().folder) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => store.sync.cycle(), PUSH_DELAY_MS).unref();
+  };
   const me = (req) => ({ enabled: auth.enabled(), user: auth.userOf(req), canSetup: !auth.enabled() && isLocal(req), canStop: mayStop(req) });
   // Trả lời theo phiên vừa mở, không theo cookie cũ của yêu cầu.
   const signedIn = (cookie, req) => ({ cookie, data: me({ headers: { cookie }, socket: req.socket }) });
@@ -292,12 +305,25 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['GET', /^\/api\/departments$/, () => store.departments.list()],
     ['POST', /^\/api\/departments$/, async (req) => store.departments.add(await readJson(req))],
     ['PUT', /^\/api\/departments\/([\w-]+)$/, async (req, id) => store.departments.update(id, await readJson(req))],
-    ['PUT', /^\/api\/devices\/(\d+)$/, async (req, id) => store.saveDevice(Number(id), await readJson(req))],
+    ['PUT', /^\/api\/devices\/(\d+)$/, async (req, id) => {
+      const input = await readJson(req);
+      // Bỏ một mã khỏi thiết bị cũng là xóa.
+      const kept = new Set((Array.isArray(input.variants) ? input.variants : []).map((v) => v?.id));
+      const device = store.catalog().find((d) => d.id === Number(id));
+      if (device?.variants.some((v) => !kept.has(v.id))) requireDelete(req);
+      return store.saveDevice(Number(id), input);
+    }],
     ['GET', /^\/api\/brands$/, () => store.brandAliases()],
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
     ['POST', /^\/api\/devices\/merge$/, async (req) => store.mergeDevices(await readJson(req))],
     ['POST', /^\/api\/variants\/(\d+)\/split$/, (req, id) => store.splitVariant(Number(id))],
-    ['DELETE', /^\/api\/devices\/(\d+)$/, (req, id) => { store.deleteDevice(Number(id)); return {}; }],
+    ['DELETE', /^\/api\/devices\/(\d+)$/, (req, id) => { requireDelete(req); store.deleteDevice(Number(id)); return {}; }],
+    ['PUT', /^\/api\/delete-password$/, async (req) => {
+      const { password, current } = await readJson(req);
+      if (!isLocal(req)) throw new HttpError(403, 'Chỉ đặt được trên chính máy đang chạy app.');
+      try { store.sync.deletePass.set(password, current); } catch (e) { throw new HttpError(e.status || 500, e.message); }
+      return {};
+    }],
     ['GET', /^\/api\/projects$/, () => store.projects()],
     ['POST', /^\/api\/projects$/, async (req) => { store.createProject(await readJson(req)); return store.projects(); }],
     ['PUT', /^\/api\/projects$/, async (req) => { store.updateProject(await readJson(req)); return store.projects(); }],
@@ -478,6 +504,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
           const out = await handler(req, ...match.slice(1));
           if (out?.cookie) res.setHeader('Set-Cookie', out.cookie);
           sendJson(res, 200, out?.cookie ? out.data : out);
+          if (req.method !== 'GET' && /^\/api\/(devices|variants|brands|departments|ai\/)/.test(pathname)) pushSoon();
           return;
         }
       }
@@ -497,10 +524,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       sendFile(req, res, file);
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(e);
-      sendJson(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'App gặp lỗi. Xem chi tiết ở cửa sổ đang chạy app.' });
+      sendJson(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'App gặp lỗi. Xem chi tiết ở cửa sổ đang chạy app.', ...(e.needPassword && { needPassword: true }) });
     }
   });
-  server.on('close', () => store.close());
+  server.on('close', () => { clearTimeout(pushTimer); store.close(); });
   server.backup = store.backup;
   server.sync = store.sync;
   /** Bộ cài kèm sẵn link kết nối trong ket-noi.txt: máy mới nối một lần, ngắt rồi thì không tự nối lại. */

@@ -163,15 +163,38 @@ export function moreMenu(items, { label = 'Khác', title = 'Các việc khác', 
   return box;
 }
 
-export async function api(method, url, body) {
+/** Hỏi mật khẩu quyền xóa. Hủy thì trả về ''. */
+function askDeletePassword(message) {
+  return new Promise((resolve) => {
+    const input = h('input', { type: 'password', class: 'in', 'aria-label': 'Mật khẩu quyền xóa', autocomplete: 'off', required: true });
+    const dlg = h('dialog', { class: 'small', onclose: () => { dlg.remove(); resolve(dlg.returnValue === 'ok' ? input.value : ''); } },
+      h('form', { method: 'dialog' },
+        h('div', { class: 'dlg-head' }, h('h2', {}, 'Quyền xóa')),
+        h('div', { class: 'dlg-body' }, h('p', {}, message), input),
+        h('div', { class: 'dlg-foot' },
+          h('button', { class: 'btn', value: 'no', formnovalidate: true }, 'Hủy'),
+          h('button', { class: 'btn danger', value: 'ok', style: 'margin:0' }, 'Xóa'))));
+    document.body.append(dlg);
+    dlg.showModal();
+    input.focus();
+  });
+}
+
+export async function api(method, url, body, password) {
   let res;
   try {
-    res = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+    const headers = body ? { 'Content-Type': 'application/json' } : {};
+    if (password) headers['X-Delete-Password'] = encodeURIComponent(password);
+    res = await fetch(url, { method, headers, body: body && JSON.stringify(body) });
   } catch {
     throw Object.assign(new Error('Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.'), { status: 0 });
   }
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !url.startsWith('/api/auth')) dispatchEvent(new CustomEvent('dnmh-login'));
+  if (data.needPassword) {
+    const typed = await askDeletePassword(data.error);
+    if (typed) return api(method, url, body, typed);
+  }
   if (!res.ok) throw Object.assign(new Error(data.error || 'App gặp lỗi.'), { status: res.status });
   return data;
 }
