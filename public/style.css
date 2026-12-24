@@ -722,4 +722,5 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 
 .banner { display: flex; align-items: center; gap: 12px; margin: 12px 24px 0; padding: 10px 16px; border: 1px solid #c9d1ee; border-radius: 10px; background: #eceffa; }
 .banner span { flex: 1; }
+.banner svg { width: 20px; height: 20px; flex: none; }
 .news-list { margin: 0; padding-left: 18px; line-height: 1.8; }
