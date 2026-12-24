@@ -23,6 +23,9 @@ const PATHS = {
   star: 'm12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7 9.6 9 12 4',
   upload: 'M12 15V4m0 0L8 8m4-4 4 4M4 19h16',
   more: 'M4 6h16M4 12h16M4 18h10',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  sliders: 'M4 7h9M17 7h3M15 4.5v5M4 17h3M11 17h9M9 14.5v5',
+  wide: 'M9 5H4v14h5M15 5h5v14h-5M9 12h6M9 12l2-2M9 12l2 2M15 12l-2-2M15 12l-2 2',
   close: 'M6 6l12 12M18 6 6 18',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
   open: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
@@ -146,6 +149,19 @@ export const iconBtn = (name, label, onclick, cls = '') =>
 /** Nút nhỏ có hình kèm chữ. title nói rõ hơn khi chữ trên nút phải ngắn. */
 export const textBtn = (name, label, title, onclick, cls = '') =>
   h('button', { type: 'button', class: `act ${cls}`, title, 'aria-label': title, onclick }, icon(name), label);
+
+/** Nút "Khác" mở ra danh sách các việc ít dùng. items: các nút textBtn hoặc link, bỏ qua mục trống. Bấm ra ngoài, Esc hoặc chọn xong thì đóng. */
+export function moreMenu(items, { label = 'Khác', title = 'Các việc khác', cls = 'act' } = {}) {
+  const list = h('div', { class: 'menu-list' }, items);
+  if (!list.children.length) return null;
+  const outside = (e) => { if (!box.contains(e.target)) box.open = false; };
+  const box = h('details', { class: 'menu',
+    ontoggle: () => document[box.open ? 'addEventListener' : 'removeEventListener']('pointerdown', outside),
+    onkeydown: (e) => { if (e.key === 'Escape' && box.open) { e.stopPropagation(); box.open = false; box.firstChild.focus(); } } },
+  h('summary', { class: cls, title, 'aria-label': title }, icon('dots'), label), list);
+  list.addEventListener('click', (e) => { if (e.target.closest('button,a')) box.open = false; });
+  return box;
+}
 
 export async function api(method, url, body) {
   let res;

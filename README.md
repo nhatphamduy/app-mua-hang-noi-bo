@@ -20,9 +20,19 @@ Cần Node.js 22.13 trở lên.
 
 Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào là theo tên dự án ghi trong phiếu, nên đổi tên dự án thì mọi phiếu của nó đổi theo. Trạng thái phiếu (Chưa mua, Đang mua, Đã đủ) tự tính từ dấu "Đặt", "Về" của người mua hàng. Chỉ xóa được dự án không còn phiếu.
 
+Các mục của app nằm ở thanh bên trái. Mỗi trang, mỗi thẻ chỉ để sẵn các nút dùng nhiều; việc ít dùng hơn (đổi tên, tạo bản sao, chuyển dự án, xóa...) nằm trong nút "Khác".
+
 Nút "Xuất dữ liệu" ở trang dự án tải về một file Excel có mọi dữ liệu của dự án: trang "Tổng hợp" liệt kê các phiếu, trang "Thiết bị" liệt kê mọi món kèm số phiếu, số lượng, trạng thái, ngày giao, đơn giá, nhà cung cấp. File có giá nên chỉ dùng nội bộ. Các cột bên phải và ảnh giữ đủ dữ liệu để nạp lại. Đây không phải form đề nghị mua hàng; muốn gửi phiếu thì dùng "Xuất Excel" ở từng phiếu.
 
-Thẻ "Tổng hợp" cạnh "Tất cả" gộp mọi phiếu của dự án thành một bảng theo món để xem dự án mua tổng bao nhiêu và tốn bao nhiêu, chia nhóm theo hãng hoặc nhà cung cấp được, xuất Excel riêng được. Cùng món thì cộng số lượng theo quy tắc của mục "Cần mua", khác đơn vị tính thì để riêng. Các phiếu ghi giá khác nhau thì app hiện khoảng giá, tiền cộng theo giá từng phiếu. Món lấy kho không tính tiền. Bấm một dòng để xem món đó ở phiếu nào. Bảng này chỉ để xem, không đổi phiếu; file "Xuất dữ liệu" cũng có trang "Gộp theo món" như vậy.
+Thẻ "Tổng hợp" cạnh "Tất cả" gộp mọi phiếu của dự án thành một bảng theo món để xem dự án mua tổng bao nhiêu và tốn bao nhiêu, chia nhóm theo hãng hoặc nhà cung cấp được. Cùng món thì cộng số lượng theo quy tắc của mục "Cần mua", khác đơn vị tính thì để riêng. Các phiếu ghi giá khác nhau thì app hiện khoảng giá, tiền cộng theo giá từng phiếu. Món lấy kho không tính tiền. Bấm một dòng để xem món đó ở phiếu nào. Bảng này chỉ để xem, không đổi phiếu; file "Xuất dữ liệu" cũng có trang "Gộp theo món" như vậy.
+
+Nút "Xuất báo cáo Excel" ở thẻ này tạo file báo cáo chi phí để nộp cấp trên, gồm ba trang:
+
+- **Báo cáo:** tiền hàng, hàng đã về, đang chờ về, chưa đặt; bảng chi phí dự án; chi phí theo phiếu, bộ phận, nhà cung cấp, hãng; các món nhiều tiền nhất; chỗ ký.
+- **Theo món:** mỗi món một dòng, có ảnh, tổng số lượng, đơn giá, thành tiền, tỷ trọng.
+- **Chi tiết:** từng dòng của từng phiếu, là gốc của mọi con số ở hai trang kia.
+
+Ô vàng là ô để điền trong Excel: giá còn thiếu ở trang Chi tiết; thuế GTGT, vận chuyển, gia công, nhân công, chi phí khác, dự phòng và ngân sách ở trang Báo cáo. App không biết các khoản này nên để trống, không tự đoán. Điền vào thì tổng tự tính lại. Số tiền điền trong file không quay về app.
 
 Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho xem trước tên dự án, số phiếu, số món rồi mới ghi:
 
@@ -34,10 +44,10 @@ Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho 
 
 ## Vai trò
 
-Nút "Người đề nghị | Người mua hàng" ở góc trên đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
+Nút "Người đề nghị | Người mua hàng" ở thanh bên trái đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
-- **Cả hai:** tạo phiếu trong dự án bằng nút hoặc ô "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
+- **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
 
 ## Gửi mua hàng
@@ -103,7 +113,7 @@ File do app xuất được mở thẳng thành phiếu. Nếu phiếu đó đã
 
 ## Chat AI
 
-Nút "Chat AI" trên thanh đầu trang ẩn hoặc hiện cửa sổ chat; nút X trong cửa sổ và phím Esc cũng ẩn được. App nhớ đang ẩn hay hiện. Mô tả thứ cần mua để AI lên danh sách, rồi nhắn tiếp để thêm, bớt, đổi món. "Xem lại, thêm vào phiếu" mở bảng xem lại như khi nhập Excel; không mở phiếu nào thì app tạo phiếu mới, đúng dự án đang xem. Sửa danh sách rồi thêm lần nữa vào cùng phiếu thì app chỉ lấy phần chênh. Cuộc chat còn khi chuyển trang, mất khi đóng thẻ trình duyệt hoặc bấm "Chat mới".
+Nút "Chat AI" ở thanh bên trái ẩn hoặc hiện khung chat; nút X trong khung và phím Esc cũng ẩn được. Kéo thanh ngăn ở mép trái khung để thu hẹp hoặc mở rộng, kéo sát mép phải thì ẩn, bấm đúp thì về cỡ thường; nút trên đầu khung mở rộng, thu nhỏ một lần bấm. App nhớ đang ẩn hay hiện và bề rộng của khung. Mô tả thứ cần mua để AI lên danh sách, rồi nhắn tiếp để thêm, bớt, đổi món. "Xem lại, thêm vào phiếu" mở bảng xem lại như khi nhập Excel; không mở phiếu nào thì app tạo phiếu mới, đúng dự án đang xem. Sửa danh sách rồi thêm lần nữa vào cùng phiếu thì app chỉ lấy phần chênh. Cuộc chat còn khi chuyển trang, mất khi đóng thẻ trình duyệt hoặc bấm "Chat mới".
 
 Dùng Gemini API của Google, gói miễn phí. Mỗi máy chạy app cần một khóa lấy ở https://aistudio.google.com/apikey rồi dán vào cửa sổ chat; khi đã bật đăng nhập thì chỉ quản trị dán hoặc đổi khóa được. Khóa nằm trong `data/app.db`, nên đừng gửi thư mục `data` cho người khác. Khóa của tài khoản chưa bật thanh toán thì không phát sinh phí; hết lượt thì chờ.
 

@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
+import { textBtn, moreMenu, h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
 import { readLinks, withLink } from './stock-match.js';
 import { stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
 import { can } from './session.js';
@@ -237,9 +237,9 @@ export function catalogView(root) {
       h('div', { class: 'acts' },
         past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
         h('span', { class: 'grow' }), buyLink(v.link), can.edit && frequentButton(v, draw),
-        iconBtn('merge', 'Gộp với món cùng loại thành một thẻ', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
-        iconBtn('edit', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
-        iconBtn('trash', 'Xóa khỏi danh mục', () => removeProduct(fresh(full), v), 'del')));
+        textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
+        moreMenu([textBtn('merge', 'Gộp thẻ', 'Gộp với món cùng loại thành một thẻ', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+          textBtn('trash', 'Xóa', 'Xóa khỏi danh mục', () => removeProduct(fresh(full), v), 'del')], { label: '', title: 'Gộp, xóa' })));
   };
 
   const removeGroup = async (d) => {
@@ -261,21 +261,22 @@ export function catalogView(root) {
         h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', ')), depTags(full)),
       h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
       h('div', { class: 'acts' }, h('span', { class: 'grow' }),
-        iconBtn('merge', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
-        iconBtn('edit', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
-        iconBtn('trash', 'Xóa cả nhóm khỏi danh mục', () => removeGroup(fresh(full)), 'del')));
+        textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
+        moreMenu([textBtn('merge', 'Gộp thêm', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+          textBtn('trash', 'Xóa cả nhóm', 'Xóa cả nhóm khỏi danh mục', () => removeGroup(fresh(full)), 'del')], { label: '', title: 'Gộp, xóa' })));
   };
 
-  const suggest = h('span');
-  const assign = h('span');
+  const hints = h('span', { class: 'hints' });
   const PAGE = 60;
   let rest = [];
   let shown = 0;
   const draw = () => {
     const groups = suggestGroups(catalog.devices);
-    suggest.replaceChildren(groups.length ? h('button', { type: 'button', class: 'btn', onclick: async () => { if (await suggestDialog(groups)) draw(); } }, icon('merge'), `Gợi ý gộp (${groups.length})`) : '');
     const free = can.edit ? unassigned(catalog.devices).length : 0;
-    assign.replaceChildren(free ? h('button', { type: 'button', class: 'btn', title: 'Xem gợi ý bộ phận cho các món chưa phân', onclick: async () => { if (await assignDialog(catalog.devices)) { await loadCatalog(); draw(); } } }, `Phân bộ phận (${free})`) : '');
+    hints.replaceChildren(moreMenu([
+      groups.length > 0 && textBtn('merge', `Gợi ý gộp (${groups.length})`, 'Các món cùng công dụng và cùng hãng có thể gộp một thẻ', async () => { if (await suggestDialog(groups)) draw(); }),
+      free > 0 && textBtn('user', `Phân bộ phận (${free})`, 'Xem gợi ý bộ phận cho các món chưa phân', async () => { if (await assignDialog(catalog.devices)) { await loadCatalog(); draw(); } }),
+    ], { label: 'Gợi ý', title: 'Gợi ý dọn danh mục', cls: 'btn' }) || '');
     const first = !facets.children.length;
     const opened = new Set([...facets.querySelectorAll('details[open]')].map((x) => x.dataset.key));
     const hot = filterCatalog(state.query, { ...state.filters, hot: true }).reduce((n, d) => n + d.variants.length, 0);
@@ -316,8 +317,8 @@ export function catalogView(root) {
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Thiết bị'), count), kho.box,
       h('div', { class: 'right' },
         h('div', { class: 'search', style: 'width:260px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm thiết bị', oninput: (e) => { state.query = e.target.value; search(); } })),
-        assign, suggest,
-        h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm'))),
+        hints,
+        h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm thiết bị'))),
     h('div', { class: 'catalog' }, facets, list)));
   draw();
 }

@@ -1,4 +1,4 @@
-import { h, icon, dmy, today, toast, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
+import { textBtn, h, icon, dmy, today, toast, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
 import { autosave } from './autosave.js';
 import { findVariant } from './catalog.js';
 import { brandName } from './brands.js';
@@ -21,7 +21,9 @@ export function buyerView(root, topActions, request) {
   // Dòng trống chưa có tên không hiện ở đây nên cũng không được tính vào tiến độ.
   const lines = request.lines.filter((l) => l.name);
   const { saved, changed, flush, watch, drop } = autosave(request);
-  topActions.replaceChildren(saved, h('button', { type: 'button', class: 'btn', title: 'Thêm cột đơn giá, thành tiền, nhà cung cấp', onclick: () => flush().then(() => downloadExcel(request.id, true)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Excel kèm giá'), h('button', { type: 'button', class: 'btn excel', onclick: () => flush().then(() => downloadExcel(request.id)).catch((e) => toast(e.message, { bad: true })) }, icon('file'), 'Xuất Excel'));
+  const save = (withPrice) => () => flush().then(() => downloadExcel(request.id, withPrice)).catch((e) => toast(e.message, { bad: true }));
+  request.more = [textBtn('file', 'Excel kèm giá', 'Thêm cột đơn giá, thành tiền, nhà cung cấp', save(true))];
+  topActions.replaceChildren(saved, h('button', { type: 'button', class: 'btn excel', onclick: save(false) }, icon('file'), 'Xuất Excel'));
   let filter = 'all';
   const chips = h('div', { class: 'chips' });
   const list = h('div', { class: 'buy-list' });

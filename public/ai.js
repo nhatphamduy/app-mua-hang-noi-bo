@@ -8,6 +8,11 @@ import { me, can } from './session.js';
 const KEY_PAGE = 'https://aistudio.google.com/apikey';
 const OPEN = 'dnmh-chat-open';
 const SAVED = 'dnmh-chat';
+const WIDTH = 'dnmh-chat-rong';
+const MIN = 300;
+const NORMAL = 380;
+/** Kéo hẹp hơn mức này thì ẩn hẳn khung chat. */
+const SHUT = 200;
 const EXAMPLES = ['Tủ điện 1 PLC, 2 trục servo 750W, 8 cảm biến, nguồn 24V', 'Tạo dự án Máy đóng gói, thêm phiếu Tủ điện chính'];
 const DATA_EXAMPLES = ['Dự án nào đang trễ hàng?', 'Lần gần nhất mua aptomat giá bao nhiêu?'];
 
@@ -31,6 +36,7 @@ let busy = false;
 let failed = '';
 let turn = 0;
 let panel;
+let bar;
 let log;
 let input;
 let send;
@@ -43,6 +49,39 @@ function restore() {
     if (user === (me.user?.id ?? null) && Array.isArray(messages)) state = { messages, added: added || [] };
   } catch { /* chưa chat lần nào */ }
 }
+
+/** Bề rộng khung chat: không hẹp quá để còn đọc được, không rộng quá để trang bên trái còn dùng được. */
+const screenWidth = () => document.defaultView.innerWidth;
+const widest = () => Math.max(MIN, screenWidth() - document.querySelector('.side').offsetWidth - 420);
+const widthNow = () => Math.min(widest(), Math.max(MIN, Number(localStorage.getItem(WIDTH)) || NORMAL));
+function resize(width, keep = true) {
+  if (keep) localStorage.setItem(WIDTH, String(Math.round(Math.min(widest(), Math.max(MIN, width)))));
+  document.body.style.setProperty('--chat-w', `${widthNow()}px`);
+  bar.setAttribute('aria-valuenow', String(widthNow()));
+  bar.setAttribute('aria-valuemax', String(widest()));
+}
+const isWide = () => widthNow() > NORMAL + 20;
+/** Thanh ngăn giữa trang và khung chat: kéo chuột hoặc phím mũi tên để đổi bề rộng, bấm đúp để về cỡ thường. */
+const splitter = () => h('div', { class: 'splitter', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': 'Bề rộng khung chat', 'aria-valuemin': MIN, title: 'Kéo để thu hẹp, mở rộng. Bấm đúp để về cỡ thường',
+  ondblclick: () => resize(NORMAL),
+  onkeydown: (e) => { const step = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (step) { e.preventDefault(); resize(widthNow() + step); } },
+  onpointerdown: (e) => {
+    if (e.button) return;
+    e.preventDefault();
+    const before = widthNow();
+    const from = e.clientX;
+    let width = before;
+    bar.setPointerCapture?.(e.pointerId);
+    document.body.classList.add('resizing');
+    const move = (x) => { width = before + from - x.clientX; resize(width); };
+    const stop = () => {
+      bar.removeEventListener('pointermove', move);
+      document.body.classList.remove('resizing');
+      if (width < SHUT) { resize(before); showChat(false); }
+    };
+    bar.addEventListener('pointermove', move);
+    for (const end of ['pointerup', 'pointercancel']) bar.addEventListener(end, stop, { once: true });
+  } });
 
 export const isChatOpen = () => document.body.classList.contains('chat-open');
 export function showChat(open = true) {
@@ -75,17 +114,17 @@ export function mountChat() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); }
   } });
   send = h('button', { type: 'button', class: 'btn primary', 'aria-label': 'Gửi', title: 'Gửi (Enter), xuống dòng (Shift + Enter)', onclick: () => ask() }, icon('up'));
+  bar = splitter();
   panel = h('aside', { id: 'chat', class: 'chat', 'aria-label': 'Chat AI', hidden: true, onkeydown: (e) => { if (e.key === 'Escape' && !e.isComposing) { showChat(false); toggle.focus(); } } },
-    h('div', { class: 'chat-head' }, icon('spark'), h('h2', {}, 'Chat AI'),
+    bar, h('div', { class: 'chat-head' }, icon('spark'), h('h2', {}, 'Chat AI'),
       iconBtn('plus', 'Chat mới', () => { turn += 1; busy = false; failed = ''; state = { messages: [], added: [] }; save(); draw(); input.focus(); }),
       can.admin && iconBtn('key', 'Đổi khóa AI', () => { ready = false; draw(); }),
+      iconBtn('wide', 'Mở rộng hoặc thu nhỏ khung chat', () => resize(isWide() ? NORMAL : screenWidth() * 0.42)),
       iconBtn('close', 'Ẩn chat', () => showChat(false))),
     log, h('div', { class: 'chat-foot' }, input, send));
   document.body.append(panel);
-  // Thanh trên có thể xuống dòng khi nhiều nút, nên cửa sổ chat luôn bắt đầu ngay dưới nó.
-  const bar = document.querySelector('.topbar');
-  const fit = () => { panel.style.top = `${bar.offsetHeight}px`; };
-  if (globalThis.ResizeObserver) new ResizeObserver(fit).observe(bar);
+  resize(0, false);
+  addEventListener('resize', () => resize(0, false));
   if (localStorage.getItem(OPEN)) {
     const focused = document.activeElement;
     showChat(true);

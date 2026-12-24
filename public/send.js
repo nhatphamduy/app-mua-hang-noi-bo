@@ -1,5 +1,5 @@
 // "Gửi mua hàng": phiếu soạn xong thì gửi, lúc đó các món mới vào mục Cần mua. Không liên quan tới duyệt phiếu.
-import { h, icon, api, toast, confirmBox } from './util.js';
+import { h, icon, textBtn, moreMenu, api, toast, confirmBox } from './util.js';
 import { firstProblem } from './match.js';
 import { dueOf, fromStock, isPending } from './status.js';
 import { can } from './session.js';
@@ -12,7 +12,7 @@ export function showProblem({ at, message }) {
   document.querySelectorAll('tr.line')[at]?.scrollIntoView({ block: 'center' });
 }
 
-/** Nhãn và nút ở đầu phiếu đang mở. done: chạy sau khi gửi hoặc rút lại, để màn hình đổi theo. */
+/** Nhãn và nút ở đầu phiếu đang mở. request.more: các việc ít dùng của màn hình đang mở, nằm chung trong nút "Khác". done: chạy sau khi gửi hoặc rút lại, để màn hình đổi theo. */
 export function sendBox(request, done) {
   const box = h('span', { class: 'sending' });
   const change = (on) => async (e) => {
@@ -37,10 +37,11 @@ export function sendBox(request, done) {
   const draw = () => box.replaceChildren(...(request.sentAt ? [
     h('span', { class: 'pill good', title: 'Các món của phiếu đang ở mục Cần mua' }, `Đã gửi mua · ${when(request.sentAt)}`),
     h('a', { class: 'btn', href: `#/track/${request.id}`, title: 'Xem từng món đang mua tới đâu và ghi nhận hàng' }, icon('truck'), 'Theo dõi'),
-    can.edit && h('button', { type: 'button', class: 'btn', title: 'Đưa phiếu về đang soạn. Chỉ rút được khi chưa món nào được đặt', onclick: change(false) }, 'Rút lại'),
+    moreMenu([...(request.more || []), can.edit && textBtn('back', 'Rút lại', 'Đưa phiếu về đang soạn. Chỉ rút được khi chưa món nào được đặt', change(false))], { cls: 'btn' }),
   ] : [
     h('span', { class: 'pill warn', title: 'Chưa gửi nên các món chưa vào mục Cần mua' }, 'Đang soạn'),
     can.edit && h('button', { type: 'button', class: 'btn primary', onclick: change(true) }, icon('cart'), 'Gửi mua hàng'),
+    moreMenu(request.more || [], { cls: 'btn' }),
   ]).filter(Boolean));
   draw();
   return box;

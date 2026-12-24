@@ -5,7 +5,7 @@ import { loadHistory, suppliers } from './history.js';
 import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
 import { projectsView, projectView } from './projects.js';
-import { mountChat, setChatFallback, showChat } from './ai.js';
+import { mountChat, setChatFallback } from './ai.js';
 import { me, can, loadMe, askLogin, logout } from './session.js';
 import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
@@ -40,6 +40,7 @@ for (const b of document.querySelectorAll('[data-role]')) {
   });
 }
 drawRole();
+for (const a of document.querySelectorAll('[data-icon]')) a.prepend(icon(a.dataset.icon));
 mountTips();
 
 const waiting = document.getElementById('nav-waiting');
@@ -146,7 +147,7 @@ async function route() {
       // Người mua chỉ đánh dấu đặt, về được sau khi phiếu đã gửi, nên gửi xong thì vẽ lại màn hình.
       topActions.prepend(sendBox(request, () => { if (buying) route(); }), approvalBox(request));
     } else {
-      const tools = { role, newRequest, openFile, showChat };
+      const tools = { role, newRequest, openFile };
       project = page === 'project' ? decodeURIComponent(id || '') : '';
       await rememberPeople();
       if (turn !== routing) return;

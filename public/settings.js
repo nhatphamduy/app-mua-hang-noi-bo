@@ -210,9 +210,17 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
     document.body.replaceChildren(h('main', { class: 'stopped' }, h('h1', {}, 'Đã tắt app'), h('p', {}, 'Dữ liệu đã lưu. Bạn đóng trang này được rồi, mở lại app bằng file mo-app.bat.')));
   }) }, 'Tắt app'));
 
-/** focus: 'kho' thì cuộn tới phần kho. */
+/** Mỗi lần chỉ hiện một phần, chọn ở cột bên trái. focus: phần mở sẵn, ví dụ 'kho'. */
 export async function settingsView(root, focus) {
-  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && departmentsSection(), can.admin && stocksSection(), can.admin && aiSection(), can.edit && checkSection(), can.admin && backupSection(), can.edit && trashSection(), me.canStop && stopSection()]);
-  root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections.filter(Boolean)));
-  if (focus) document.getElementById(focus)?.scrollIntoView();
+  const parts = [
+    ['tai-khoan', 'user', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin],
+    ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
+    ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
+  ].filter((x) => x[4]);
+  const sections = await Promise.all(parts.map((x) => x[3]()));
+  const show = (key) => parts.forEach(([k], i) => { sections[i].hidden = k !== key; tabs[i].setAttribute('aria-selected', String(k === key)); });
+  const tabs = parts.map(([key, name, label]) => h('button', { type: 'button', class: 'set-tab', role: 'tab', onclick: () => { history.replaceState(null, '', `#/settings/${key}`); show(key); } }, icon(name), label));
+  root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')),
+    h('div', { class: 'set-cols' }, h('div', { class: 'set-tabs', role: 'tablist', 'aria-label': 'Các phần cài đặt' }, tabs), h('div', {}, sections))));
+  show(parts.some(([k]) => k === focus) ? focus : parts[0][0]);
 }

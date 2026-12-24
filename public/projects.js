@@ -1,4 +1,4 @@
-import { h, icon, textBtn, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog } from './util.js';
+import { h, icon, textBtn, moreMenu, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog, money } from './util.js';
 import { loadProject } from './load-project.js';
 import { projectTotal } from './project-total.js';
 import { projectItems } from './group-items.js';
@@ -26,7 +26,6 @@ const searchBox = (label, onInput) => h('div', { class: 'search', style: 'width:
   h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
 const progress = (done, need) => h('div', { class: 'progress', role: 'img', 'aria-label': `Đã về ${done} trên ${need} món` }, h('i', { style: `width:${need ? (done / need) * 100 : 0}%` }));
 const chip = (on, label, n, onclick) => h('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick }, label, ' ', h('b', {}, n));
-const start = (name, label, onclick) => h('button', { type: 'button', class: 'btn', onclick: guard(onclick) }, icon(name), label);
 
 /** Hỏi một cái tên, mặc định là tên dự án. submit báo lỗi thì hộp thoại vẫn mở. */
 function askName(title, action, value, submit, props = {}) {
@@ -45,7 +44,7 @@ function askName(title, action, value, submit, props = {}) {
 
 /** Trang đầu: mỗi dự án một thẻ. */
 export async function projectsView(root, tools) {
-  const { role, openFile, showChat } = tools;
+  const { role, openFile } = tools;
   const projects = await load();
   let query = '';
   let closed = false;
@@ -59,11 +58,10 @@ export async function projectsView(root, tools) {
     const done = sum(p.requests, 'done');
     const images = [...new Set(p.requests.flatMap((r) => r.images))].slice(0, 4);
     return h('article', { class: 'card' }, h('a', { class: 'card-main', href: projectLink(p.name) },
-      h('div', { class: 'pics' }, (images.length ? images : ['']).map((x) => thumb(x, 'mid'))),
-      h('b', {}, p.name || NO_PROJECT), progress(done, need),
-      h('small', {}, `${p.requests.length} phiếu · về ${done} / ${need} món`),
-      costOfAll(p.requests) && h('small', {}, costOfAll(p.requests)),
-      !p.closed && h('div', { class: 'pills' }, latePill(duesOf(p.requests)))));
+      h('div', { class: 'card-top' }, h('b', {}, p.name || NO_PROJECT), !p.closed && latePill(duesOf(p.requests))),
+      h('div', { class: 'strip' }, images.length ? images.map((x) => thumb(x)) : h('small', {}, p.requests.length ? 'Các món chưa có ảnh' : 'Chưa có phiếu nào')),
+      progress(done, need),
+      h('div', { class: 'card-foot' }, h('small', {}, `${p.requests.length} phiếu · về ${done} / ${need} món${sum(p.requests, 'unpriced') ? ` · ${sum(p.requests, 'unpriced')} món chưa có giá` : ''}`), sum(p.requests, 'cost') > 0 && h('small', { class: 'cost' }, money(sum(p.requests, 'cost'))))));
   };
   const draw = () => {
     const of = (x) => projects.filter((p) => p.closed === x);
@@ -71,16 +69,15 @@ export async function projectsView(root, tools) {
       ...[of(false).filter((p) => isLate(p.requests))].filter((x) => x.length || late).map((x) => chip(late, 'Trễ hàng', x.length, () => { late = !late; closed = false; draw(); })));
     // Khi tìm thì tìm trong mọi dự án, kể cả đã xong.
     const shown = query.trim() ? projects.filter((p) => matches(query, p.name, ...p.requests.map(textOf))) : of(closed).filter((p) => !late || isLate(p.requests));
-    const create = h('button', { type: 'button', class: 'card new', onclick: add }, icon('plus'), 'Dự án mới');
-    cards.replaceChildren(...(query.trim() || closed || late || role === 'buy' || !can.edit ? [] : [create]), ...shown.map(card));
+    cards.replaceChildren(...shown.map(card));
     if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : 'Chưa có dự án nào')));
   };
   root.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'page-head' }, h('h1', {}, 'Dự án'),
       h('div', { class: 'right' }, searchBox('Tìm dự án, phiếu, thiết bị', (v) => { query = v; draw(); }),
-        role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => showChat()),
-        can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile()),
-        can.edit && h('button', { type: 'button', class: 'btn', title: 'Nạp lại một dự án từ file "Xuất dữ liệu"', onclick: guard(async () => { const name = await loadProject(); if (name === null) return; if (name) location.hash = projectLink(name); else await projectsView(root, tools); }) }, icon('upload'), 'Nạp dự án'))),
+        can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', 'Tạo phiếu từ một file Excel', guard(() => openFile())),
+          textBtn('upload', 'Nạp dự án', 'Nạp lại một dự án từ file "Xuất dữ liệu"', guard(async () => { const name = await loadProject(); if (name === null) return; if (name) location.hash = projectLink(name); else await projectsView(root, tools); }))], { cls: 'btn' }),
+        role !== 'buy' && can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Dự án mới'))),
     chips, cards));
   draw();
 }
@@ -164,10 +161,10 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
       can.edit && role !== 'buy' && actLink('edit', 'Sửa', 'Mở phiếu để sửa', `#/request/${r.id}`),
       r.sentAt && actLink('truck', 'Theo dõi', 'Xem hàng tới đâu và ghi nhận hàng', `#/track/${r.id}`),
       r.lineCount > 0 && h('a', { class: 'act', href: `/api/requests/${r.id}/excel`, title: `Xuất Excel phiếu #${r.id}`, 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file'), 'Xuất Excel'),
-      can.edit && [textBtn('edit', 'Đổi tên', 'Đổi tên phiếu', () => renameRequest(r)),
+      can.edit && moreMenu([textBtn('edit', 'Đổi tên', 'Đổi tên phiếu', () => renameRequest(r)),
         textBtn('copy', 'Tạo bản sao', 'Tạo bản sao', () => copy(r)),
         textBtn('move', 'Chuyển dự án', 'Chuyển dự án', () => move(r)),
-        textBtn('trash', 'Xóa', 'Xóa phiếu', () => remove(r), 'del')]));
+        textBtn('trash', 'Xóa', 'Xóa phiếu', () => remove(r), 'del')], { label: '', title: 'Đổi tên, tạo bản sao, chuyển dự án, xóa' })));
 
   const drawList = () => {
     const values = project.requests.map((r) => r.header.department);
@@ -184,9 +181,9 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     box.classList.toggle('sums', status === 'total');
     if (status === 'total') { box.replaceChildren(...projectTotal({ name: project.name, requests: picked, department, values, query, by, setBy: (x) => { by = x; drawList(); }, opened })); return; }
     const shown = all.filter((r) => (status === 'all' || shownStatus(r) === status) && matches(query, textOf(r)));
-    // Đang tìm, đang lọc hoặc dự án đã xong thì không chen ô tạo mới vào kết quả.
-    const create = can.edit && !project.closed && status === 'all' && !department && !query.trim() && h('button', { type: 'button', class: 'req-new', onclick: add }, icon('plus'), 'Phiếu mới');
-    box.replaceChildren(...(create ? [create] : []), ...(shown.length || (create && !all.length) ? shown.map(row) : [h('div', { class: 'empty' }, icon(project.requests.length ? 'search' : 'sheet'), h('p', {}, project.requests.length ? 'Không tìm thấy' : 'Dự án chưa có phiếu nào'))]));
+    const none = !project.requests.length;
+    box.replaceChildren(...(shown.length ? shown.map(row) : [h('div', { class: 'empty' }, icon(none ? 'sheet' : 'search'), h('p', {}, none ? 'Dự án chưa có phiếu nào' : 'Không tìm thấy'),
+      none && can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Phiếu mới'))]));
   };
   const draw = () => {
     const { requests } = project;
@@ -194,11 +191,11 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
       h('div', {}, h('a', { class: 'back', href: '#/' }, icon('back'), 'Dự án'),
         h('h1', {}, project.name || NO_PROJECT),
         h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} · nhận ${sum(requests, 'received')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
-      h('div', { class: 'acts' }, ...(project.name && can.edit ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close, project.closed ? 'on' : ''), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])),
       h('div', { class: 'right' }, search,
         h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? 'Mọi phiếu và thiết bị của dự án trong một file Excel. Có đơn giá, chỉ dùng nội bộ' : 'Dự án chưa có phiếu nào để xuất',
           onclick: () => download(`/api/projects/excel?name=${encodeURIComponent(project.name)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất dữ liệu'),
-        can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile(project.name)),
+        can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', 'Tạo phiếu từ một file Excel', guard(() => openFile(project.name))),
+          ...(project.name ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])], { cls: 'btn' }),
         can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Phiếu mới')));
     drawList();
   };

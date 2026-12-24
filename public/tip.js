@@ -13,7 +13,7 @@ export function placeTip(at, tip, view) {
 
 /** Nút hoặc link không có chữ thì cần chú thích. Nút có chữ giữ chú thích sẵn có của trình duyệt. */
 function wordless(target) {
-  const el = target?.closest?.('button, a[href]');
+  const el = target?.closest?.('button, a[href], summary');
   return el && !el.textContent.trim() && (el.title || el.dataset.tip || el.getAttribute('aria-label')) ? el : null;
 }
 

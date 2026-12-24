@@ -937,7 +937,7 @@ test('bộ phận: thiết bị thuộc nhiều bộ phận, đổi tên đổi 
 
   // Bảng tổng hợp và danh sách cần mua xuất theo bộ phận.
   for (const x of [await read(r.id), await read(odd.id)]) await send(x);
-  const sheet = async (url) => { const wb = await openBook(await (await fetch(base + url)).arrayBuffer()); return JSON.stringify(wb.worksheets[0].getSheetValues()); };
+  const sheet = async (url) => { const wb = await openBook(await (await fetch(base + url)).arrayBuffer()); return JSON.stringify(wb.worksheets.map((ws) => ws.getSheetValues())); };
   const total = await sheet(`/api/projects/excel?merged&name=BP&department=${encodeURIComponent('phong cu')}`);
   assert.deepEqual([/Chỉ tính bộ phận Phòng cũ/.test(total), total.includes('"B"'), total.includes('"A"')], [true, true, false]);
   const list = await sheet('/api/to-buy/excel?department=vision');
@@ -1019,13 +1019,29 @@ test('tổng hợp dự án: gộp mọi phiếu theo món, tiền theo giá t�
   assert.deepEqual(projectItems(list, 'brand').map((g) => [g.title, g.cost]), [['Khác', 20], ['SMC', 5505]]);
 
   const res = await fetch(`${base}/api/projects/excel?merged&name=${encodeURIComponent(name)}`);
-  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Tổng hợp Tổng hợp thử/);
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Báo cáo chi phí Tổng hợp thử/);
   const wb = await openBook(await res.arrayBuffer());
-  assert.deepEqual(wb.worksheets.map((ws) => ws.name), ['Gộp theo món']);
-  const ws = wb.worksheets[0];
-  assert.match(ws.getCell('A2').value, /3 món gộp từ 2 phiếu · Tổng tiền: 5\.525 đ \(1 món chưa có giá\)/);
-  assert.deepEqual(['G7', 'K7', 'L7', 'M7', 'O7'].map((x) => ws.getCell(x).value), [14.5, '1.000 - 3.000', 5500, 1, `#${a.id}: 4, #${b.id}: 0,5, #${b.id}: 10`]);
-  assert.equal(ws.getCell('L9').value.result, 5525);
+  assert.deepEqual(wb.worksheets.map((ws) => ws.name), ['Báo cáo', 'Theo món', 'Chi tiết']);
+  const of = (sheet) => { const ws = wb.getWorksheet(sheet); return (at) => { const v = ws.getCell(at).value; return v?.formula ? v.result ?? 0 : v; }; };
+  const [report, byItem, detail] = ['Báo cáo', 'Theo món', 'Chi tiết'].map(of);
+  // Món nhiều tiền nhất đứng trên; dòng lấy kho không tính tiền; dòng chưa có giá để trống và tô vàng.
+  assert.deepEqual([5, 6, 7, 8].map((r) => ['A', 'C', 'H', 'I', 'L', 'M'].map((c) => byItem(`${c}${r}`))), [[1, 'Van', 14.5, null, 1222, 5500], [2, 'Dây', 6, 5, 20, 20], [3, 'Van', 1, null, 5, 5], ['Cộng', null, null, null, null, 5525]]);
+  const lines = [5, 6, 7, 8, 9, 10].map((r) => ['B', 'E', 'J', 'K', 'L', 'M', 'N', 'O', 'P'].map((c) => detail(`${c}${r}`)));
+  assert.deepEqual(lines, [
+    [`#${a.id}`, 'Van', 4, 3, 'Mua', 'Về thiếu', 1000, 4000, 3000], [`#${a.id}`, 'Van', 1, null, 'Mua', 'Chưa mua', 5, 5, 0], [`#${a.id}`, 'Dây', 5, null, 'Kho', 'Lấy kho', null, 0, 0],
+    [`#${b.id}`, 'Van', 0.5, null, 'Mua', 'Chưa mua', 3000, 1500, 0], [`#${b.id}`, 'Van', 10, null, 'Mua', 'Chưa mua', null, 0, 0], [`#${b.id}`, 'Dây', 1, null, 'Mua', 'Chưa mua', 20, 20, 0],
+  ]);
+  assert.deepEqual([wb.getWorksheet('Chi tiết').getCell('N9').fill.fgColor?.argb, wb.getWorksheet('Chi tiết').getCell('N7').fill?.fgColor?.argb === 'FFFFF8DC'], ['FFFFF8DC', false]);
+  // Bốn ô trên cùng: tiền hàng, đã về, chờ về, chưa đặt. Ba ô sau cộng lại bằng ô đầu.
+  assert.deepEqual(['A10', 'C10', 'E10', 'G10'].map(report), [5525, 3000, 1000, 1525]);
+  assert.match(report('A12'), /Còn 1 dòng chưa có giá/);
+  const cells = []; wb.getWorksheet('Báo cáo').eachRow((r, n) => cells.push([n, r.getCell(1).value, r.getCell(2).value, r.getCell(5).value]));
+  const at = (label) => cells.find(([, x, y]) => x === label || y === label);
+  assert.equal(at('TỔNG CHI PHÍ DỰ ÁN')[3].result, 5525);
+  assert.match(at('TỔNG CHI PHÍ DỰ ÁN')[3].formula, /^SUM\(E\d+:E\d+\)$/);
+  for (const label of ['Tiền hàng', 'Thuế GTGT', 'Vận chuyển, bốc dỡ', 'Gia công, chế tạo ngoài', 'Nhân công, lắp đặt', 'Chi phí khác', 'Dự phòng phát sinh']) assert.ok(at(label), label);
+  assert.equal(cells.filter(([, x]) => x === 'Cộng').length, 4);
+  for (const [, x, , sum] of cells) if (x === 'Cộng') assert.equal(sum.result, 5525);
   assert.deepEqual((await loadFile(await (await projectFile(name)).arrayBuffer())).data.errors, [], 'trang gộp không làm hỏng việc nạp lại');
   for (const r of [a, b]) await api('DELETE', `/api/requests/${r.id}`);
 });

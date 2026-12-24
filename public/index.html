@@ -8,25 +8,27 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="topbar">
+<header class="side">
   <a href="#/" class="brand"><img src="/assets/logo.png" alt="Smart Technology for Industry" width="158" height="32"></a>
   <nav>
-    <a href="#/" data-nav="requests">Dự án</a>
-    <a href="#/to-buy" data-nav="to-buy">Cần mua</a>
-    <a href="#/orders" data-nav="orders">Đơn hàng</a>
-    <a href="#/approve" data-nav="approve" hidden>Duyệt <b id="nav-waiting"></b></a>
-    <a href="#/catalog" data-nav="catalog">Thiết bị</a>
-    <a href="#/settings" data-nav="settings">Cài đặt</a>
+    <a href="#/" data-nav="requests" data-icon="box">Dự án</a>
+    <a href="#/to-buy" data-nav="to-buy" data-icon="cart">Cần mua</a>
+    <a href="#/orders" data-nav="orders" data-icon="sheet">Đơn hàng</a>
+    <a href="#/approve" data-nav="approve" data-icon="check" hidden>Duyệt <b id="nav-waiting"></b></a>
+    <a href="#/catalog" data-nav="catalog" data-icon="kit">Thiết bị</a>
+    <a href="#/settings" data-nav="settings" data-icon="sliders">Cài đặt</a>
   </nav>
   <div class="role" role="group" aria-label="Vai trò">
     <button type="button" data-role="request">Người đề nghị</button>
     <button type="button" data-role="buy">Người mua hàng</button>
   </div>
-  <button type="button" id="chat-toggle" class="btn" aria-pressed="false" aria-controls="chat" title="Ẩn hoặc hiện chat AI" hidden>Chat AI</button>
-  <div id="top-actions"></div>
+  <button type="button" id="chat-toggle" class="side-btn" aria-pressed="false" aria-controls="chat" title="Ẩn hoặc hiện chat AI" hidden>Chat AI</button>
   <div id="account"></div>
 </header>
-<main id="view"></main>
+<div class="stage">
+  <div id="top-actions"></div>
+  <main id="view"></main>
+</div>
 <div id="toasts" popover="manual" role="status" aria-live="polite"></div>
 <datalist id="dl-category"></datalist>
 <datalist id="dl-purpose"></datalist>

@@ -14,7 +14,7 @@ import { priceField, costText } from './price.js';
 import { combobox } from './combo.js';
 import { groupDialog } from './group.js';
 import { importDialog } from './import.js';
-import { setChatTarget, showChat } from './ai.js';
+import { setChatTarget } from './ai.js';
 import { kitsDialog } from './kits.js';
 import { scanDialog } from './scan.js';
 import { productDialog, opensProduct } from './product.js';
@@ -418,7 +418,6 @@ export function editorView(root, topActions, request, config, start) {
       results, kho.box),
     h('section', { class: 'sheet' }, backToProject(header, 'wide'), infoBox,
       h('div', { class: 'lines-head' }, lineCount, h('div', { class: 'right' },
-        tool('spark', 'AI', () => showChat()),
         tool('sheet', 'Nhập Excel', openImport),
         tool('kit', 'Bộ mẫu', () => kitsDialog(lines, addKit).catch((e) => toast(e.message, { bad: true }))),
         tool('pen', 'Tự nhập', () => addBlank()))),

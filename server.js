@@ -13,7 +13,8 @@ import { createLookup } from './lib/ai-data.js';
 import { checkData } from './lib/data-check.js';
 import { projectKey, requestName } from './public/status.js';
 import { readTable } from './lib/import.js';
-import { buildMerged, buildProject, readProject } from './lib/project-file.js';
+import { buildProject, readProject } from './lib/project-file.js';
+import { buildReport } from './lib/report.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { groupItems } from './public/group-items.js';
@@ -432,7 +433,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         if (!requests.length) throw new HttpError(404, 'Dự án chưa có phiếu nào để xuất.');
         const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
         const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests, only: department && filterLabel(department, all.map((r) => r.header.department)) };
-        await sendExcel(res, merged ? buildMerged(project, localDay()) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Tổng hợp' : 'Dữ liệu'} ${safeName([project.name || 'Chưa ghi dự án', project.only].filter(Boolean).join(' '))} ${localDay()}.xlsx`);
+        await sendExcel(res, merged ? buildReport(project, { today: localDay(), imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png') }) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Báo cáo chi phí' : 'Dữ liệu'} ${safeName([project.name || 'Chưa ghi dự án', project.only].filter(Boolean).join(' '))} ${localDay()}.xlsx`);
         return;
       }
       const order = /^\/api\/orders\/(\d+)\/excel$/.exec(pathname);
