@@ -163,7 +163,10 @@ async function route() {
     } else if (page === 'orders') {
       await ordersView(view);
     } else if (page === 'order' && Number(id)) {
-      await orderView(view, topActions, Number(id));
+      // Giá lần trước và tên nhà cung cấp để gợi ý khi sửa đơn.
+      await loadHistory(config.recentDays);
+      fillDatalist('dl-supplier', suppliers());
+      if (turn === routing) await orderView(view, topActions, Number(id));
     } else if (page === 'settings') {
       await settingsView(view, id);
     } else if (page === 'request' && Number(id)) {

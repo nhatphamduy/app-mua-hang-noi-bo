@@ -86,7 +86,13 @@ Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án �
 - Mục Đơn hàng liệt kê đơn đang chờ, quá hẹn, đã về đủ, đã hủy. Số đã về lấy từ dấu "Về" trong phiếu; một dòng nằm ở nhiều đơn thì đơn đặt trước tính về trước.
 - Hàng về thì bấm "Hàng về" ở đơn: số còn chờ điền sẵn cho mọi dòng, dòng về thiếu thì sửa số, dòng chưa về thì để 0. Ghi nhầm thì bấm "Hoàn tác".
 - Ở hộp tạo đơn, phím Enter xuống ô của món dưới, không tạo đơn. Từ hai món đã có giá ở phiếu trước thì có nút lấy giá lần trước cho cả loạt.
-- Đổi được ngày hẹn và phần đầu của đơn. Hủy đơn thì các món chưa về trở lại Chưa mua.
+- "Sửa đơn" sửa được mọi thứ của đơn đã tạo: số đơn, ngày, nhà cung cấp, ghi chú, đơn giá, số lượng, bỏ món, và thêm món đang còn ở Cần mua.
+  - Bỏ món hay giảm số thì phần thiếu trở lại "Chưa mua". Giá và nhà cung cấp của món bỏ ra vẫn ghi trong phiếu, để tham khảo khi đặt chỗ khác.
+  - Món đã có hàng về thì không bỏ được và không giảm xuống dưới số đã về. Đơn đã về đủ vẫn sửa được giá theo hóa đơn. Đơn đã hủy thì không sửa được.
+  - Giá, nhà cung cấp vừa đổi được ghi lại vào phiếu, nên Tổng hợp và báo cáo theo giá mới. Dòng nằm ở nhiều đơn thì phiếu chỉ đổi khi đang ghi đúng giá cũ của đơn này.
+  - Dòng còn nằm trong đơn khác đã có hàng về thì app không cho sửa làm lệch số về của đơn kia.
+  - Đơn giữ lịch sử sửa món và giá. File Excel xuất lại ghi thêm ngày sửa, để nhà cung cấp phân biệt với file cũ; app không tự gửi.
+- Hủy đơn thì các món chưa về trở lại Chưa mua.
 - Ngày hẹn hiện trong phiếu. Quá ngày cần hoặc quá ngày hẹn đều báo trễ.
 - Phiếu sửa hay xóa sau khi đặt thì đơn giữ nguyên nội dung lúc đặt và báo chỗ khác.
 - File Excel của đơn không ghi tên dự án, người đề nghị và ghi chú của phiếu. Giá chưa gồm thuế. App chỉ tạo file, không gửi cho nhà cung cấp.
