@@ -1,8 +1,10 @@
 // Đơn đặt hàng theo nhà cung cấp. App chỉ tạo file Excel, không gửi gì ra ngoài.
-import { h, icon, iconBtn, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download } from './util.js';
+import { arriveDialog } from './arrive.js';
+import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download } from './util.js';
 import { groupItems } from './group-items.js';
 import { alertDay, dueOf } from './status.js';
 import { priceField, costText } from './price.js';
+import { lastPrice } from './history.js';
 import { askForm, can } from './session.js';
 
 const TAX = 'Chưa gồm thuế';
@@ -53,11 +55,19 @@ export async function orderDialog(lines) {
       h('div', { class: 'order-lines' }, x.lines.map((l) => {
         const more = h('small', { class: 'gap' });
         const check = () => { more.textContent = l.qty > l.left ? `Nhiều hơn số cần (${l.left})` : ''; };
-        const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: l.qty, 'aria-label': `Số lượng đặt ${x.name} cho phiếu #${l.requestId}`, oninput: () => { l.qty = Number(input.value) || 0; check(); drawSum(); } });
+        const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: l.qty, 'data-col': 'qty', 'aria-label': `Số lượng đặt ${x.name} cho phiếu #${l.requestId}`, oninput: () => { l.qty = Number(input.value) || 0; check(); drawSum(); } });
         return h('div', {}, h('span', { class: 'grow' }, `#${l.requestId} ${l.project || 'Chưa ghi dự án'}`), input, h('small', {}, x.unit), iconBtn('close', 'Bỏ khỏi đơn này', () => drop(x, l)), more);
       })));
-    const draw = () => { table.replaceChildren(...items.map(row)); drawSum(); };
-    const dlg = openDialog('Tạo đơn đặt hàng', 'wide', h('form', { class: 'order-form', onsubmit: async (e) => {
+    // Nhiều món đã có giá ở phiếu trước thì điền một lần. Giá vẫn sửa được từng món trước khi tạo đơn.
+    const oldPrices = h('button', { type: 'button', class: 'btn', onclick: () => { for (const x of items) if (!(x.price > 0)) x.price = lastPrice(x, 0)?.price || 0; draw(); } });
+    const draw = () => {
+      table.replaceChildren(...items.map(row));
+      const n = items.filter((x) => !(x.price > 0) && lastPrice(x, 0)).length;
+      oldPrices.hidden = n < 2;
+      oldPrices.textContent = `Lấy giá lần trước cho ${n} món`;
+      drawSum();
+    };
+    const dlg = openDialog('Tạo đơn đặt hàng', 'wide', enterMovesDown(h('form', { class: 'order-form', onsubmit: async (e) => {
       e.preventDefault();
       go.disabled = true;
       err.textContent = '';
@@ -71,9 +81,9 @@ export async function orderDialog(lines) {
     } },
     h('div', { class: 'order-head' }, HEAD(info).map(([key, label]) => h('label', { class: `field ${key}` }, h('span', {}, label), inputs[key]))),
     names.length > 1 && h('p', { class: 'warn-text draft-note' }, icon('alert'), `Các món đang ghi nhà cung cấp khác nhau: ${names.join(', ')}.`),
-    table,
+    oldPrices, table,
     h('p', { class: 'muted' }, 'Tạo đơn xong các món thành "Đã đặt". Đơn giá và nhà cung cấp cũng ghi vào phiếu. App chỉ tạo file Excel, bạn tự gửi cho nhà cung cấp.'),
-    h('div', { class: 'ask-foot' }, sum, err, go)));
+    h('div', { class: 'ask-foot' }, sum, err, go))));
     dlg.addEventListener('close', () => resolve(made));
     draw();
     if (!info.supplier) inputs.supplier.focus();
@@ -124,7 +134,9 @@ export async function orderView(root, topActions, id) {
   const page = h('div', { class: 'page' });
   function draw() {
     const live = can.buy && order.status !== 'cancelled';
+    const coming = order.lines.filter((x) => !x.gone && x.arrived < x.qty).map((x) => ({ ...x, uid: x.line, left: Math.round((x.qty - x.arrived) * 1e6) / 1e6, hint: x.ahead.length > 0 && `Đơn ${x.ahead.join(', ')} đặt trước còn thiếu, hàng về tính cho đơn đó trước` }));
     topActions.replaceChildren(...[
+      live && coming.length > 0 && h('button', { type: 'button', class: 'btn primary', onclick: () => arriveDialog(`Hàng về của đơn ${order.number}`, coming, async () => { order = await api('GET', `/api/orders/${id}`); draw(); }) }, icon('truck'), 'Hàng về'),
       live && h('button', { type: 'button', class: 'btn', onclick: () => askForm('Đổi ngày hẹn giao', 'Lưu', [['due', 'Ngày hẹn giao', { type: 'date', value: order.due }]], (x) => put(x)) }, icon('calendar'), 'Đổi ngày hẹn'),
       live && h('button', { type: 'button', class: 'btn', onclick: () => askForm(`Sửa đơn ${order.number}`, 'Lưu', HEAD(order), (x) => put(x)) }, icon('edit'), 'Sửa đơn'),
       live && order.status === 'waiting' && h('button', { type: 'button', class: 'btn', onclick: cancel }, 'Hủy đơn'),
@@ -136,7 +148,7 @@ export async function orderView(root, topActions, id) {
       order.note && h('p', {}, h('b', {}, 'Ghi chú gửi nhà cung cấp: '), order.note),
       h('div', { class: 'g-table review' }, h('table', {}, h('thead', {}, h('tr', {}, ['', 'Thiết bị', 'Phiếu', 'Số lượng', 'Đã về', 'Đơn giá', 'Thành tiền'].map((x) => h('th', {}, x)))), h('tbody', {}, order.lines.map(row)))),
       h('p', { class: 'order-sum' }, order.cost > 0 ? h('b', {}, money(order.cost)) : 'Chưa có đơn giá', order.cost > 0 && ` · ${TAX.toLowerCase()}${order.unpriced ? `, ${order.unpriced} dòng chưa có giá` : ''}`),
-      h('p', { class: 'muted' }, 'Số đã về lấy từ dấu "Về" của người mua trong phiếu.')].filter(Boolean));
+      h('p', { class: 'muted' }, 'Bấm "Hàng về" để ghi cả đơn một lần. Số đã về nằm trong phiếu, nên đánh dấu "Về" ở phiếu cũng được.')].filter(Boolean));
   }
   draw();
   root.replaceChildren(page);

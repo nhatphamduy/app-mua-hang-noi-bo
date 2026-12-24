@@ -1,4 +1,4 @@
-import { textBtn, h, icon, dmy, today, toast, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
+import { textBtn, h, icon, enterMovesDown, dmy, today, toast, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
 import { autosave } from './autosave.js';
 import { findVariant } from './catalog.js';
 import { brandName } from './brands.js';
@@ -32,6 +32,12 @@ export function buyerView(root, topActions, request) {
   const sum = h('span');
 
   const setOrdered = (l, on) => { l.note = markOrdered(l.note, on); };
+  /** Bỏ dấu "Về" là mất số và ngày đã ghi, nên cho lấy lại. */
+  const unreceive = (l) => {
+    const { issued, actualDate } = l;
+    receive(l, 0);
+    toast(`Đã bỏ dấu về của "${l.name}"`, { action: 'Hoàn tác', onAction: () => { if (!root.contains(list)) return; Object.assign(l, { issued, actualDate }); changed(); draw(); } });
+  };
   const receive = (l, n) => { l.issued = n; if (n > 0 && !l.actualDate) l.actualDate = today(); if (!(n > 0)) l.actualDate = ''; };
 
   const card = (l) => {
@@ -60,12 +66,12 @@ export function buyerView(root, topActions, request) {
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
         receiptGap(l, got) && h('p', { class: 'gap' }, icon('alert'), receiptGap(l, got)),
         status !== 'stock' && h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
-          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
+          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, buyLink(l.link), ...(!request.sentAt ? [] : [
         // Món nằm trong đơn thì đặt thêm hay bỏ đặt làm ở đơn.
         !placed && toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
-        toggle('truck', 'Về', l.issued > 0, (on) => receive(l, on ? total(l) : 0)),
+        toggle('truck', 'Về', l.issued > 0, (on) => (on ? receive(l, total(l)) : unreceive(l))),
         l.issued > 0 && h('div', { class: 'received' },
           stepper(() => Number(l.issued) || 0, (n) => { l.issued = n; changed(); drawTop(); }, `số lượng về của ${l.name}`),
           h('input', { type: 'date', class: 'in', value: l.actualDate, 'aria-label': `Ngày về của ${l.name}`, onchange: (e) => { l.actualDate = e.target.value; changed(); } }))])));
@@ -94,8 +100,9 @@ export function buyerView(root, topActions, request) {
     h('div', { class: 'page-head' }, h('div', {}, backToProject(header), h('h1', {}, header.project || 'Chưa đặt tên'),
       h('p', { class: 'sum' }, h('span', {}, requestName(request.id, header.title)), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
     h('div', { class: 'right done-count' }, icon('truck'), count)),
-    !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đang soạn, chưa gửi mua hàng. Gửi xong thì các món vào mục Cần mua và mới đánh dấu đặt, về được.'),
+    !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu chưa vào Cần mua. Bấm "Đưa vào Cần mua" ở trên thì mới đánh dấu đặt, về được.'),
     bar, chips, list));
+  enterMovesDown(list);
   draw();
   const unwatch = watch();
   return async (force) => {

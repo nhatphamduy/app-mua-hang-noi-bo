@@ -70,6 +70,13 @@ Thẻ phiếu có hai nút: "Sửa" mở phiếu để soạn, "Theo dõi" mở 
 
 Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng, nhà cung cấp, ngày cần hoặc dự án. Vai người mua mở app là vào thẳng mục này. "Mở phiếu Excel" chọn được nhiều file một lần. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
 
+- Mở nhiều file phiếu xong, người mua bấm "Đưa … phiếu vào Cần mua" một lần cho mọi phiếu vừa mở.
+- Món đã đặt hoặc về thiếu có nút "Về" để ghi số đã về ngay tại đây.
+- Nhãn "Tồn" cho biết kho đang có bao nhiêu trước khi đặt.
+- "Xuất Excel" ra đúng danh sách đang hiện, gồm cả chữ đang tìm và mục "Quá ngày giao".
+- Mở một phiếu rồi quay lại thì còn nguyên mục đang xem, chữ đang tìm, các món đã tích. Cách gom nhóm được nhớ cho lần sau.
+- Danh sách dài thì app vẽ 120 món đầu, bấm "Hiện thêm" để xem tiếp; tìm, chọn cả nhóm và xuất Excel vẫn tính đủ mọi món.
+
 ## Đơn đặt hàng
 
 Ở Cần mua, người mua tích các món của một nhà cung cấp (nhiều phiếu cũng được) rồi bấm "Tạo đơn". Mỗi đơn có số đơn, ngày đặt, nhà cung cấp, ngày hẹn giao, đơn giá và ghi chú gửi nhà cung cấp. Số lượng đặt sửa được, đặt một phần thì phần còn lại vẫn ở mục Chưa mua.
@@ -77,6 +84,8 @@ Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án �
 - Tạo đơn xong các món thành "Đã đặt". Đơn giá và nhà cung cấp cũng ghi vào phiếu.
 - Số đơn tự tăng theo năm (DH2026-001) và sửa được, không trùng nhau.
 - Mục Đơn hàng liệt kê đơn đang chờ, quá hẹn, đã về đủ, đã hủy. Số đã về lấy từ dấu "Về" trong phiếu; một dòng nằm ở nhiều đơn thì đơn đặt trước tính về trước.
+- Hàng về thì bấm "Hàng về" ở đơn: số còn chờ điền sẵn cho mọi dòng, dòng về thiếu thì sửa số, dòng chưa về thì để 0. Ghi nhầm thì bấm "Hoàn tác".
+- Ở hộp tạo đơn, phím Enter xuống ô của món dưới, không tạo đơn. Từ hai món đã có giá ở phiếu trước thì có nút lấy giá lần trước cho cả loạt.
 - Đổi được ngày hẹn và phần đầu của đơn. Hủy đơn thì các món chưa về trở lại Chưa mua.
 - Ngày hẹn hiện trong phiếu. Quá ngày cần hoặc quá ngày hẹn đều báo trễ.
 - Phiếu sửa hay xóa sau khi đặt thì đơn giữ nguyên nội dung lúc đặt và báo chỗ khác.
@@ -110,6 +119,12 @@ Quên mật khẩu thì quản trị đặt lại trong mục Cài đặt. Quả
 ## Đọc file Excel
 
 File do app xuất được mở thẳng thành phiếu. Nếu phiếu đó đã có trong app thì app hỏi lấy bản nào. File khác (.xlsx, .csv) đi qua bước xem lại: chỉ mã trùng khớp chắc chắn mới tự ghép, còn lại bạn chọn.
+
+Mở lại file của một phiếu đã có trong app (người kia sửa rồi gửi lại) thì app liệt kê chỗ khác nhau trước khi ghi: món thêm, món bỏ, số lượng, ngày cần. File không có gì mới thì app không hỏi.
+
+- Người mua mở: dấu đã đặt, số đã về, giá, nhà cung cấp và đơn hàng của các món còn trong phiếu vẫn giữ. Món nằm trong đơn mà tăng số lượng thì phần tăng thêm vào "Chưa mua"; món chỉ đánh dấu "Đặt" bằng tay thì app nhắc đặt thêm bao nhiêu. Món đã đặt mà bị bỏ thì app báo đỏ.
+- Người đề nghị mở file người mua gửi về: dấu đã đặt và số đã về lấy theo file, sổ "Đã nhận" vẫn giữ.
+- Tên phiếu đi theo file ở một ô ẩn, không hiện trên form.
 
 ## Chat AI
 
@@ -221,7 +236,7 @@ Danh sách bộ phận (ban đầu là Điện, Cơ khí, Vision) sửa ở Cài
 
 ## Tên phiếu
 
-Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở danh sách phiếu hoặc ô "Tên phiếu" trong Thông tin phiếu; để trống thì hiện số phiếu. Tên này chỉ dùng trong app, không ghi vào file Excel. Thẻ phiếu chỉ hiện thông tin phiếu, bấm vào mới thấy thiết bị; ô Tìm vẫn tìm được theo thiết bị.
+Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở danh sách phiếu hoặc ô "Tên phiếu" trong Thông tin phiếu; để trống thì hiện số phiếu. Tên này không hiện trên form Excel; app ghi nó ở ô ẩn để người mở file thấy đúng tên phiếu. Thẻ phiếu chỉ hiện thông tin phiếu, bấm vào mới thấy thiết bị; ô Tìm vẫn tìm được theo thiết bị.
 
 ## Nhiều mã cùng loại
 

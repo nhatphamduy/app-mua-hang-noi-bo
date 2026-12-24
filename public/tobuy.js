@@ -1,5 +1,9 @@
 import { h, icon, api, toast, thumb, buyLink, dmy, today, fold } from './util.js';
-import { groupItems } from './group-items.js';
+import { filterBuying, groupItems, isOverdue } from './group-items.js';
+import { arriveDialog } from './arrive.js';
+import { findVariant, loadCatalog } from './catalog.js';
+import { nameOf } from './match.js';
+import { loadStock, stockDialog, stockOf, stockTag } from './stock.js';
 import { lateness, projectKey, SOON_DAYS } from './status.js';
 import { copyText } from './buyer.js';
 import { can } from './session.js';
@@ -15,28 +19,35 @@ export const latePill = (dues, day = today()) => {
   return soon ? h('span', { class: 'pill warn', title: `${soon} món đến hạn trong ${SOON_DAYS} ngày tới` }, icon('calendar'), `${soon} món sắp đến hạn`) : null;
 };
 
-/** Danh sách cần mua của mọi dự án đang làm, gom theo hãng hoặc nhà cung cấp. */
-export async function toBuyView(root) {
+const GROUPS = [['brand', 'Theo hãng'], ['supplier', 'Theo nhà cung cấp'], ['due', 'Theo ngày cần'], ['project', 'Theo dự án']];
+const PILLS = 6;
+// Vẽ dần từng đợt, để danh sách cả nghìn món vẫn gõ tìm, tích chọn nhanh.
+const BATCH = 120;
+// Mục đang xem, chữ đang tìm, các dòng đã tích và chỗ đang cuộn: mở một phiếu rồi quay lại thì còn nguyên.
+const kept = { status: 'todo', late: false, department: '', query: '', top: 0, limit: BATCH, chosen: new Set() };
+const savedGroup = () => { const by = localStorage.getItem('dnmh-gom'); return GROUPS.some(([x]) => x === by) ? by : 'brand'; };
+
+/** Danh sách cần mua của mọi dự án đang làm, gom theo hãng, nhà cung cấp, ngày cần hoặc dự án. */
+export async function toBuyView(root, { openFile }) {
   let lines = await api('GET', '/api/to-buy');
-  let status = 'todo';
-  let by = 'brand';
-  let onlyLate = false;
-  let department = '';
-  let query = '';
+  let { status, late: onlyLate, department, query } = kept;
+  if (!lines.some((l) => inDepartment(l.department, department))) department = '';
+  let by = savedGroup();
   const chips = h('div', { class: 'chips' });
   const list = h('div', { class: 'buy-list' });
   const note = h('p');
-  const isLate = (l) => [l.due, l.promised].some((d) => Boolean(d) && d < today());
+  const isLate = (l) => isOverdue(l, today());
   // Các dòng đã tích để tạo đơn. Tích rồi đổi mục, tìm món khác vẫn giữ.
-  const chosen = new Set();
   const keyOf = (l) => `${l.requestId}|${l.uid}`;
+  const { chosen } = kept;
+  for (const key of chosen) if (!lines.some((l) => keyOf(l) === key)) chosen.delete(key);
   const open = (l) => ['todo', 'part'].includes(l.status);
   const picked = () => lines.filter((l) => open(l) && chosen.has(keyOf(l)));
   const pick = (list, on) => { for (const l of list.filter(open)) if (on) chosen.add(keyOf(l)); else chosen.delete(keyOf(l)); draw(); };
   const makeOrder = h('button', { type: 'button', class: 'btn primary', hidden: !can.buy, onclick: async () => {
     try {
       const order = await orderDialog(picked());
-      if (order) { toast(`Đã tạo đơn ${order.number}`); location.hash = `#/order/${order.id}`; } else { lines = await api('GET', '/api/to-buy'); draw(); }
+      if (order) { for (const x of order.lines) chosen.delete(`${x.requestId}|${x.line}`); toast(`Đã tạo đơn ${order.number}`); location.hash = `#/order/${order.id}`; } else { lines = await api('GET', '/api/to-buy'); draw(); }
     } catch (e) { toast(e.message, { bad: true }); }
   } });
   const chip = (on, label, n, onclick) => h('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick }, label, ' ', h('b', {}, n));
@@ -53,11 +64,17 @@ export async function toBuyView(root) {
   const undo = async (picked) => {
     try { lines = await api('POST', '/api/to-buy/order', { on: false, lines: picked }); draw(); } catch (x) { toast(x.message, { bad: true }); }
   };
+  const reload = async () => { lines = await api('GET', '/api/to-buy'); draw(); };
+  /** Món có ở quá nhiều phiếu thì chỉ hiện vài phiếu cần sớm nhất. */
+  const short = (pills) => (pills.length <= PILLS + 1 ? pills : [...pills.slice(0, PILLS), h('button', { type: 'button', class: 'pill act', onclick: (e) => e.currentTarget.replaceWith(...pills.slice(PILLS)) }, `và ${pills.length - PILLS} phiếu nữa`)]);
   const row = (x) => {
     // Dòng nằm trong đơn thì đặt thêm hay bỏ đặt đều làm ở đơn, không bấm "Đặt" ở đây.
     const quick = !x.lines.some((l) => l.partly || l.orders.length);
     const waiting = quick && x.lines.some((l) => l.status === 'todo');
     const ordered = quick && !waiting && x.lines.some((l) => l.status === 'ordered');
+    const coming = x.lines.filter((l) => l.status === 'ordered' || (l.status === 'part' && !l.partly));
+    const { device, variant } = findVariant(x.lines.find((l) => l.variantId)?.variantId);
+    const inStock = device && stockOf(nameOf(device, variant), variant);
     const free = x.lines.filter(open);
     const on = free.length > 0 && free.every((l) => chosen.has(keyOf(l)));
     return h('article', { class: `buy-row${can.buy ? ' pickable' : ''}${on ? ' picked' : ''}` },
@@ -66,12 +83,13 @@ export async function toBuyView(root) {
         h('div', { class: 'nm' }, x.name),
         h('div', { class: 'ident' }, by !== 'brand' && x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code), x.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${x.code}`, onclick: () => copyText(x.code, 'Đã chép mã') }, icon('copy'))),
         x.spec && h('div', { class: 'sub', title: x.spec }, x.spec),
-        h('div', { class: 'pills' }, x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: [l.project, l.requester, isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
-          `#${l.requestId} ${l.project || 'Chưa ghi dự án'}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`)),
+        h('div', { class: 'pills' }, stockTag(inStock, () => stockDialog(inStock)), short(x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: [l.project, l.requester, isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
+          `#${l.requestId} ${l.project || 'Chưa ghi dự án'}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`))),
           [...new Map(x.lines.flatMap((l) => l.orders).map((o) => [o.id, o])).values()].map((o) => h('a', { class: 'pill', href: `#/order/${o.id}`, title: 'Mở đơn đặt hàng' }, icon('sheet'), o.number)))),
       h('div', { class: 'need-qty' }, h('b', {}, x.left), h('small', {}, x.unit)),
       h('div', { class: 'buy-acts' }, /^https?:/.test(x.link || '') && buyLink(x.link),
-        can.buy && (waiting || ordered) && h('button', { type: 'button', class: `state${ordered ? ' on' : ''}`, 'aria-pressed': String(ordered), onclick: mark(x, waiting) }, icon('cart'), 'Đặt')));
+        can.buy && (waiting || ordered) && h('button', { type: 'button', class: `state${ordered ? ' on' : ''}`, 'aria-pressed': String(ordered), onclick: mark(x, waiting) }, icon('cart'), 'Đặt'),
+        can.buy && coming.length > 0 && h('button', { type: 'button', class: 'state', title: 'Ghi số đã về và ngày về', onclick: () => arriveDialog(`Hàng về: ${x.name}`, coming, reload) }, icon('truck'), 'Về')));
   };
   const asText = (g) => g.items.map((x) => [x.name, x.code, x.brand, x.spec.replace(/\s+/g, ' '), x.left, x.unit].join('\t')).join('\n');
 
@@ -81,32 +99,45 @@ export async function toBuyView(root) {
   };
 
   function draw() {
-    const words = fold(query).split(/\s+/).filter(Boolean);
     const of = (s) => lines.filter((l) => (!s || l.status === s) && inDepartment(l.department, department));
-    const shown = of(status).filter((l) => (!onlyLate || isLate(l)) && words.every((w) => fold([l.name, l.code, l.brand, l.spec, l.project, l.supplier, `#${l.requestId}`].join(' ')).includes(w)));
+    const shown = filterBuying(lines, { status, department, late: onlyLate, query }, today());
+    Object.assign(kept, { status, late: onlyLate, department, query });
     const groups = groupItems(shown, by);
     note.textContent = `${groups.reduce((n, g) => n + g.items.length, 0)} món từ ${new Set(shown.map((l) => projectKey(l.project))).size} dự án`;
-    chips.replaceChildren(...STATUS.map(([s, label]) => chip(status === s, label, of(s).length, () => { status = s; draw(); })),
+    chips.replaceChildren(...STATUS.map(([s, label]) => chip(status === s, label, of(s).length, () => { status = s; kept.limit = BATCH; draw(); })),
       chip(onlyLate, 'Quá ngày giao', of(status).filter(isLate).length, () => { onlyLate = !onlyLate; draw(); }),
       ...[departmentFilter(lines.map((l) => l.department), department, (x) => { department = x; draw(); })].filter(Boolean));
     const n = picked().length;
     makeOrder.disabled = !n;
     makeOrder.title = n ? '' : 'Tích các món của một nhà cung cấp rồi tạo đơn';
     makeOrder.replaceChildren(icon('sheet'), n ? `Tạo đơn (${n} dòng)` : 'Tạo đơn');
-    excel.href = `/api/to-buy/excel?by=${by}&status=${status}&department=${encodeURIComponent(department)}`;
-    list.replaceChildren(...(groups.length ? groups.flatMap((g) => [
+    excel.href = `/api/to-buy/excel?by=${by}&status=${status}&department=${encodeURIComponent(department)}${onlyLate ? '&late' : ''}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ''}`;
+    let room = kept.limit;
+    const count = groups.reduce((n, g) => n + g.items.length, 0);
+    list.replaceChildren(...(groups.length ? groups.flatMap((g) => {
+      if (room <= 0) return [];
+      const items = g.items.slice(0, room);
+      room -= items.length;
+      return [
       h('h2', { class: `group${by === 'due' && g.title && g.title < today() ? ' late' : ''}` }, titleOf(g), h('span', {}, g.items.length),
         h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${titleOf(g)}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy')),
         can.buy && g.items.some((x) => x.lines.some(open)) && h('button', { type: 'button', class: 'link', onclick: () => { const all = g.items.flatMap((x) => x.lines.filter(open)); pick(all, !all.every((l) => chosen.has(keyOf(l)))); } }, 'Chọn cả nhóm')),
-      ...g.items.map(row)]) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Phiếu đã gửi mua hàng thì các món mới vào đây.'))]));
+      ...items.map(row)];
+    }).concat(count > kept.limit ? h('button', { type: 'button', class: 'btn more', onclick: () => { kept.limit += BATCH * 2; draw(); } }, `Hiện thêm (còn ${count - kept.limit} món)`) : []) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Phiếu đã gửi mua hàng thì các món mới vào đây.'))]));
   }
-  const excel = h('a', { class: 'btn excel', download: '', title: 'Xuất danh sách theo trạng thái đang chọn' }, icon('file'), 'Xuất Excel');
+  const excel = h('a', { class: 'btn excel', download: '', title: 'Xuất đúng danh sách đang hiện' }, icon('file'), 'Xuất Excel');
   root.replaceChildren(h('div', { class: 'page buyer' },
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Cần mua'), note),
       h('div', { class: 'right' },
-        h('div', { class: 'search', style: 'width:240px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm món cần mua', oninput: (e) => { query = e.target.value; draw(); } })),
-        h('select', { class: 'in', style: 'width:auto', 'aria-label': 'Gom theo', onchange: (e) => { by = e.target.value; draw(); } }, h('option', { value: 'brand' }, 'Theo hãng'), h('option', { value: 'supplier' }, 'Theo nhà cung cấp'), h('option', { value: 'due' }, 'Theo ngày cần'), h('option', { value: 'project' }, 'Theo dự án')),
+        h('div', { class: 'search', style: 'width:240px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm món cần mua', value: query, oninput: (e) => { query = e.target.value; kept.limit = BATCH; draw(); } })),
+        h('select', { class: 'in', style: 'width:auto', 'aria-label': 'Gom theo', onchange: (e) => { by = e.target.value; localStorage.setItem('dnmh-gom', by); draw(); } }, GROUPS.map(([value, label]) => h('option', { value, selected: value === by }, label))),
+        can.buy && h('button', { type: 'button', class: 'btn', title: 'Mở một hoặc nhiều file phiếu người đề nghị gửi', onclick: openFile }, icon('upload'), 'Mở phiếu Excel'),
         excel, makeOrder)),
     chips, list));
   draw();
+  root.scrollTop = kept.top;
+  // Bấm sang phiếu hay đơn thì nhớ chỗ đang cuộn.
+  list.addEventListener('click', (e) => { kept.top = e.target.closest?.('a[href^="#"]') ? root.scrollTop : 0; });
+  // Số tồn kho đọc sau, không bắt trang chờ.
+  loadStock().then(loadCatalog).then(() => { if (root.contains(list) && !list.contains(document.activeElement)) draw(); }, () => {});
 }

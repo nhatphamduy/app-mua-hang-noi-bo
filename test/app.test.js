@@ -1229,6 +1229,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
       const version = async () => (await call('GET', `/api/requests/${old.id}`)).data.version;
       assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.edit, who);
       assert.equal((await call('POST', '/api/to-buy/order', { on: true, lines: list })).status, want.order, who);
+      assert.equal((await call('POST', '/api/to-buy/arrive', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} ghi hàng về`);
       assert.equal((await call('POST', `/api/requests/${old.id}/send`, { on: true, version: await version() })).status, want.edit, `${who} gửi mua`);
       const { data: seen } = await call('GET', `/api/requests/${old.id}`);
       const took = await call('POST', `/api/requests/${old.id}/receive`, { lines: [{ uid: seen.lines[0].uid, qty: 1 }] });
@@ -1371,7 +1372,7 @@ test('Excel: link hiện gọn nhưng đọc ngược ra đủ link, ghi chú v�
   await api('DELETE', `/api/requests/${r.id}`);
 });
 
-test('tên phiếu: đổi được, phiếu cũ không có tên vẫn dùng, không vào file Excel, không làm phiếu thành "đã sửa"', async () => {
+test('tên phiếu: đổi được, phiếu cũ không có tên vẫn dùng, không hiện trên form Excel, không làm phiếu thành "đã sửa"', async () => {
   const { data: r } = await api('POST', '/api/requests', { header: { project: 'Tên phiếu', number: 'S-1' }, lines: [{ name: 'Van', qty: 1 }] });
   assert.equal(r.header.title, '');
   const named = (await api('PUT', `/api/requests/${r.id}`, { ...r, header: { ...r.header, title: '  Tủ điện chính ' } })).data;
@@ -1379,7 +1380,7 @@ test('tên phiếu: đổi được, phiếu cũ không có tên vẫn dùng, kh
   assert.equal((await api('GET', '/api/requests')).data.find((x) => x.id === r.id).header.title, 'Tủ điện chính');
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
-  assert.equal(JSON.stringify(wb.worksheets.map((ws) => ws.getSheetValues())).includes('Tủ điện chính'), false);
+  assert.equal(JSON.stringify(wb.worksheets.filter((ws) => ws.state === 'visible').map((ws) => ws.getSheetValues())).includes('Tủ điện chính'), false);
   assert.equal((await api('PUT', '/api/projects', { name: 'Tên phiếu', newName: 'Tên phiếu 2' })).status, 200);
   assert.equal((await api('GET', `/api/requests/${r.id}`)).data.header.title, 'Tủ điện chính');
   await api('DELETE', `/api/requests/${r.id}`);

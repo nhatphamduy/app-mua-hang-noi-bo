@@ -231,12 +231,31 @@ export function download(href, message = 'Đang tải file Excel về máy') {
   toast(message);
 }
 
+/**
+ * Phím Enter trong bảng nhiều dòng: xuống ô cùng cột ở dòng dưới như trong Excel, hết cột thì tới nút lưu.
+ * Không gửi cả biểu mẫu khi mới gõ xong một ô. Ô cùng cột có cùng data-col; ô khác thì sang ô kế tiếp.
+ */
+export function enterMovesDown(box) {
+  box.addEventListener('keydown', (e) => {
+    const from = e.target;
+    if (e.key !== 'Enter' || e.isComposing || from.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const { col } = from.dataset;
+    const list = [...box.querySelectorAll(col ? `input[data-col="${col}"]` : 'input')];
+    const next = list[list.indexOf(from) + 1] || box.querySelector('.ask-foot .btn.primary');
+    if (!next) { from.blur(); return; }
+    next.focus();
+    next.select?.();
+  });
+  return box;
+}
+
 export function confirmBox(title, message, action, { cancel = 'Hủy', danger = true } = {}) {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'small', onclose: () => { dlg.remove(); resolve(dlg.returnValue === 'ok'); } },
       h('form', { method: 'dialog' },
         h('div', { class: 'dlg-head' }, h('h2', {}, title)),
-        h('div', { class: 'dlg-body' }, h('p', {}, message)),
+        h('div', { class: 'dlg-body' }, message instanceof Node ? message : h('p', {}, message)),
         h('div', { class: 'dlg-foot' },
           h('button', { class: 'btn', value: 'no' }, cancel),
           h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, value: 'ok', style: 'margin:0' }, action))));

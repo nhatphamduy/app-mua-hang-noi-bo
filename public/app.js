@@ -83,26 +83,37 @@ async function newRequest(then = '', file = null, inProject = '') {
 async function openFile(inProject = '') {
   const files = await pickExcel();
   if (files.length > 1) {
-    const results = await openMany(files);
+    const results = await openMany(files, { buying: role === 'buy' });
     await route();
-    openedDialog(results);
+    await openedDialog(results);
     return;
   }
   const [file] = files;
   if (!file) return;
-  const id = await openOwnFile(file, await api('GET', '/api/requests'));
+  const id = await openOwnFile(file, await api('GET', '/api/requests'), { buying: role === 'buy' });
   if (id) location.hash = `#/request/${id}`;
   else await newRequest('/import', file, inProject);
 }
 
 /** Kết quả mở nhiều file: phiếu nào mở được thì bấm vào để xem, file nào lỗi thì nói vì sao. */
-function openedDialog(results) {
+async function openedDialog(results) {
   const done = results.filter((r) => r.id).length;
+  const ids = new Set(results.map((r) => r.id));
+  const drafts = (await api('GET', '/api/requests')).filter((r) => ids.has(r.id) && !r.sentAt);
+  // Người mua nhận được file thì phiếu đã được gửi mua rồi: đưa hết vào Cần mua bằng một nút, không phải mở từng phiếu.
+  const send = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
+    send.disabled = true;
+    const failed = [];
+    for (const r of drafts) try { await api('POST', `/api/requests/${r.id}/send`, { on: true, version: r.version }); } catch (e) { failed.push(`Phiếu #${r.id}: ${e.message}`); }
+    dlg.close();
+    toast(failed.length ? failed.join(' ') : `Đã đưa ${drafts.length} phiếu vào Cần mua`, { bad: failed.length > 0 });
+    if (location.hash === '#/to-buy') await route(); else location.hash = '#/to-buy';
+  } }, icon('cart'), `Đưa ${drafts.length} phiếu vào Cần mua`);
   const dlg = openDialog(`Đã mở ${done} / ${results.length} file`, 'mid',
     h('ul', { class: 'opened' }, results.map((r) => h('li', {},
       r.id ? h('a', { href: `#/request/${r.id}`, onclick: () => dlg.close() }, r.name) : h('span', {}, r.name),
       r.error && h('small', {}, r.error)))),
-    done > 0 && h('p', { class: 'muted' }, 'Phiếu mới mở đang ở mức soạn. Bấm "Gửi mua hàng" trong phiếu thì món mới vào Cần mua.'));
+    drafts.length > 0 && (role === 'buy' ? h('div', { class: 'ask-foot' }, send) : h('p', { class: 'muted' }, 'Phiếu mới mở đang ở mức soạn. Bấm "Gửi mua hàng" trong phiếu thì món mới vào Cần mua.')));
 }
 
 const PAGES = new Set(['catalog', 'to-buy', 'orders', 'approve', 'settings']);
@@ -148,7 +159,7 @@ async function route() {
       // Lịch sử mua để gợi ý giá lần trước khi tạo đơn.
       await loadHistory(config.recentDays);
       fillDatalist('dl-supplier', suppliers());
-      if (turn === routing) await toBuyView(view);
+      if (turn === routing) await toBuyView(view, { openFile: () => openFile().catch((e) => toast(e.message, { bad: true })) });
     } else if (page === 'orders') {
       await ordersView(view);
     } else if (page === 'order' && Number(id)) {
@@ -167,7 +178,7 @@ async function route() {
       pendingFile = null;
       pendingRows = null;
       // Người mua chỉ đánh dấu đặt, về được sau khi phiếu đã gửi, nên gửi xong thì vẽ lại màn hình.
-      topActions.prepend(sendBox(request, () => { if (buying) route(); }), approvalBox(request));
+      topActions.prepend(sendBox(request, () => { if (buying) route(); }, buying), approvalBox(request));
     } else {
       const tools = { role, newRequest, openFile };
       project = page === 'project' ? decodeURIComponent(id || '') : '';

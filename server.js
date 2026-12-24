@@ -20,7 +20,7 @@ import { buildProject, readProject } from './lib/project-file.js';
 import { buildReport } from './lib/report.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
-import { groupItems } from './public/group-items.js';
+import { filterBuying, groupItems } from './public/group-items.js';
 import { matchLine } from './public/match.js';
 import { depKey, filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
@@ -119,7 +119,7 @@ function needOf(method, pathname) {
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
-  return pathname === '/api/to-buy/order' || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
+  return /^\/api\/to-buy\/(order|arrive)$/.test(pathname) || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
@@ -386,6 +386,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/requests\/(\d+)\/receive$/, async (req, id) => store.receive(Number(id), (await readJson(req)).lines, { user: req.user, day: localDay() })],
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
     ['GET', /^\/api\/to-buy$/, () => withApprovals(store.toBuy(), (l) => l.requestId)],
+    ['POST', /^\/api\/to-buy\/arrive$/, async (req) => { store.arriveLines(await readJson(req)); return { ok: true }; }],
     ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return withApprovals(store.toBuy(), (l) => l.requestId); }],
     // Đơn đặt hàng. App chỉ tạo file, không gửi gì cho nhà cung cấp.
     ['GET', /^\/api\/orders$/, () => store.orders.list()],
@@ -482,8 +483,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       }
       if (req.method === 'GET' && pathname === '/api/to-buy/excel') {
         const query = URL.parse(req.url, 'http://x').searchParams;
-        const status = query.get('status');
-        const lines = store.toBuy().filter((l) => (!status || l.status === status) && inDepartment(l.department, query.get('department')));
+        const lines = filterBuying(store.toBuy(), { status: query.get('status') || '', department: query.get('department') || '', late: query.has('late'), query: query.get('q') || '' }, localDay());
         await sendExcel(res, await buildBuyList(groupItems(lines, ['supplier', 'due', 'project'].includes(query.get('by')) ? query.get('by') : 'brand')), `Danh sách cần mua ${localDay()}.xlsx`);
         return;
       }

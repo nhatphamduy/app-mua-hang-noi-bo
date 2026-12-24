@@ -10,7 +10,7 @@ export function priceField(l, exceptRequest, changed) {
   const draw = () => {
     const old = !(l.price > 0) && lastPrice(l, exceptRequest);
     box.replaceChildren(h('input', {
-      class: 'in', inputmode: 'decimal', value: show(l.price), placeholder: 'Đơn giá (đ)', 'aria-label': `Đơn giá của ${l.name}`,
+      class: 'in', inputmode: 'decimal', 'data-col': 'price', value: show(l.price), placeholder: 'Đơn giá (đ)', 'aria-label': `Đơn giá của ${l.name}`,
       onchange: (e) => {
         const s = e.target.value.replace(/[\sđ₫]|vnd/gi, '');
         const n = s ? parseNumber(s) : 0;

@@ -3,6 +3,16 @@ import { fold } from './util.js';
 import { codeKey, isDuplicate } from './match.js';
 import { brandKey } from './brands.js';
 import { costOf, fromStock, statusOf, total } from './status.js';
+import { inDepartment } from './departments.js';
+
+/** Dòng đã quá ngày: ngày cần hoặc ngày nhà cung cấp hẹn. */
+export const isOverdue = (l, day) => [l.due, l.promised].some((d) => Boolean(d) && d < day);
+/** Lọc danh sách Cần mua. Màn hình và file Excel dùng chung, để file đúng bằng những gì đang thấy. */
+export function filterBuying(lines, { status = '', department = '', late = false, query = '' }, day) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  return lines.filter((l) => (!status || l.status === status) && inDepartment(l.department, department) && (!late || isOverdue(l, day))
+    && words.every((w) => fold([l.name, l.code, l.brand, l.spec, l.project, l.supplier, `#${l.requestId}`].join(' ')).includes(w)));
+}
 
 /**
  * by: 'brand', 'supplier', 'due' (ngày cần), 'project', hoặc 'all' là không chia nhóm. Trả về [{ title, items: [{ name, code, brand, spec, unit, image, link, left, due, lines }] }].
