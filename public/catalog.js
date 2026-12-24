@@ -1,6 +1,7 @@
 import { h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
 import { stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
-import { historyOf, historyDialog } from './history.js';
+import { can } from './session.js';
+import { historyOf, historyDialog, isFrequent, frequentTag, frequentButton, FREQUENT_REQUESTS, FREQUENT_MONTHS } from './history.js';
 import { productDialog, opensProduct } from './product.js';
 import { useBrands } from './brands.js';
 import { nameOf } from './match.js';
@@ -55,7 +56,7 @@ function textOf(d) {
   return folded.get(d);
 }
 
-/** Lọc danh mục. Từ khóa khớp từng từ, không cần đúng thứ tự hay đúng dấu. */
+/** Lọc danh mục, filters.hot là chỉ lấy mã hay dùng. Từ khóa khớp từng từ, không cần đúng thứ tự hay đúng dấu. */
 export function filterCatalog(query, filters, skip) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const same = (value, wanted) => value === (wanted === NONE ? '' : wanted);
@@ -64,6 +65,7 @@ export function filterCatalog(query, filters, skip) {
     if (filters.purpose && skip !== 'purpose' && !same(d.purpose, filters.purpose)) return [];
     const all = textOf(d);
     const variants = d.variants.filter((v) => {
+      if (filters.hot && skip !== 'hot' && !isFrequent(v)) return false;
       if (filters.brand && skip !== 'brand' && !same(v.brand, filters.brand)) return false;
       return words.every((w) => all.get(v.id).includes(w));
     });
@@ -219,13 +221,13 @@ export function catalogView(root) {
     return h('article', { class: 'product' },
       h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng: ${d.name} ${v.code}`, onclick: () => productDialog(item) }, thumb(v.image, 'big', d.name)), kept && stockTag(kept, () => stockDialog(kept)),
       h('div', { class: 'product-body opens', onclick: opensProduct(() => item) },
-        h('h2', {}, d.name),
+        frequentTag(isFrequent(v)), h('h2', {}, d.name),
         h('p', { class: 'ident' }, v.brand && h('b', {}, v.brand), v.code && h('span', { class: 'code' }, v.code)),
         v.spec && h('p', { class: 'sub', title: v.spec }, v.spec)),
       h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
       h('div', { class: 'acts' },
         past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
-        h('span', { class: 'grow' }), buyLink(v.link),
+        h('span', { class: 'grow' }), buyLink(v.link), can.edit && frequentButton(v, draw),
         iconBtn('merge', 'Gộp với món cùng loại', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
         iconBtn('edit', 'Sửa, thêm mã khác', async () => { if (await deviceDialog(fresh(full))) draw(); }),
         iconBtn('trash', 'Xóa sản phẩm', () => removeProduct(fresh(full), v), 'del')));
@@ -245,7 +247,7 @@ export function catalogView(root) {
       h('button', { type: 'button', class: 'pic', title: 'So sánh các mã', 'aria-label': `So sánh ${full.variants.length} mã: ${d.name}`, onclick: open },
         pics.length > 1 ? h('div', { class: 'pics' }, pics.map((x) => thumb(x, 'mid'))) : thumb(pics[0], 'big', d.name)),
       h('div', { class: 'product-body opens', onclick: (e) => { if (!String(getSelection())) open(e); } },
-        h('h2', {}, d.name),
+        frequentTag(full.variants.some(isFrequent)), h('h2', {}, d.name),
         h('p', { class: 'ident' }, h('b', {}, `${full.variants.length} mã`), h('span', {}, [...new Set(full.variants.map((v) => v.brand).filter(Boolean))].join(', '))),
         h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', '))),
       h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
@@ -262,8 +264,11 @@ export function catalogView(root) {
   const draw = () => {
     const groups = suggestGroups(catalog.devices);
     suggest.replaceChildren(groups.length ? h('button', { type: 'button', class: 'btn', onclick: async () => { if (await suggestDialog(groups)) draw(); } }, icon('merge'), `Gợi ý gộp (${groups.length})`) : '');
+    const first = !facets.children.length;
     const opened = new Set([...facets.querySelectorAll('details[open]')].map((x) => x.dataset.key));
-    facets.replaceChildren(...FACETS.map((f, i) => h('details', { 'data-key': f.key, open: facets.children.length ? opened.has(f.key) : i === 0 }, h('summary', {}, f.title, icon('down')),
+    const hot = filterCatalog(state.query, { ...state.filters, hot: true }).reduce((n, d) => n + d.variants.length, 0);
+    facets.replaceChildren(h('button', { type: 'button', class: `facet hot-filter${state.filters.hot ? ' on' : ''}`, 'aria-pressed': String(Boolean(state.filters.hot)), title: `Mã có trong từ ${FREQUENT_REQUESTS} phiếu trong ${FREQUENT_MONTHS} tháng gần nhất, hoặc bạn tự gắn nhãn`,
+      onclick: () => { state.filters.hot = !state.filters.hot; search(); } }, h('span', {}, icon('star'), 'Hay dùng'), h('span', {}, hot)), ...FACETS.map((f, i) => h('details', { 'data-key': f.key, open: first ? i === 0 : opened.has(f.key) }, h('summary', {}, f.title, icon('down')),
       facetCounts(f, state.query, state.filters).map((o) => h('button', {
         type: 'button', class: `facet${state.filters[f.key] === o.value ? ' on' : ''}${o.value === NONE ? ' none' : ''}`,
         'aria-pressed': String(state.filters[f.key] === o.value),

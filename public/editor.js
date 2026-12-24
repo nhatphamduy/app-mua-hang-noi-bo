@@ -1,7 +1,7 @@
 import { h, icon, iconBtn, api, toast, dmy, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
 import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
-import { loadHistory, historyOf, repeatTag, historyDialog } from './history.js';
+import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentTag } from './history.js';
 import { autosave } from './autosave.js';
 import { liftCommon, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
 import { costOf, requestName, requestStatus, total } from './status.js';
@@ -85,8 +85,9 @@ export function editorView(root, topActions, request, config, start) {
     options: () => facetCounts(f, parseQuery().text, state.filters),
   }));
   const stockOnly = h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => { state.inStock = e.target.checked; resetPicker(); } }), 'Còn hàng');
+  const hotOnly = h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => setFilter('hot', e.target.checked) }), 'Hay dùng');
   const reset = h('button', { type: 'button', class: 'link', onclick: () => { state.filters = {}; state.inStock = false; resetPicker(); } }, 'Bỏ lọc');
-  filters.append(...combos.map((c) => c.box), stockOnly, reset);
+  filters.append(...combos.map((c) => c.box), stockOnly, hotOnly, reset);
   let inList = new Map();
   const badge = (n) => n > 0 && h('span', { class: 'badge', title: 'Đã có trong phiếu' }, n);
   /** Thiết bị có nhiều mã thì mở bảng so sánh, một mã (hoặc tìm đúng một mã) thì thêm ngay. */
@@ -98,9 +99,9 @@ export function editorView(root, topActions, request, config, start) {
   const pickerTile = (hit) => {
     const { d, v } = hit;
     const onclick = () => pick(hit);
-    if (v) return tile(d, v, { twin: d.many, extra: stockTag(stockOf(nameOf(d, v), v)), onclick, badge: badge(inList.get(v.id)) });
+    if (v) return tile(d, v, { twin: d.many, tag: frequentTag(isFrequent(v)), extra: stockTag(stockOf(nameOf(d, v), v)), onclick, badge: badge(inList.get(v.id)) });
     const kept = d.variants.map((x) => stockOf(nameOf(d, x), x)).filter((x) => x?.qty > 0 && !unsure(x)).length;
-    return groupTile(d, { onclick, badge: badge(d.variants.reduce((n, x) => n + (inList.get(x.id) || 0), 0)), extra: kept > 0 && h('span', { class: 'pill good', title: `${kept} mã còn trong kho` }, icon('box'), `Kho ${kept} mã`) });
+    return groupTile(d, { onclick, tag: frequentTag(findDevice(d.id).variants.some(isFrequent)), badge: badge(d.variants.reduce((n, x) => n + (inList.get(x.id) || 0), 0)), extra: kept > 0 && h('span', { class: 'pill good', title: `${kept} mã còn trong kho` }, icon('box'), `Kho ${kept} mã`) });
   };
   // Vẽ dần theo cuộn để danh mục lớn vẫn nhẹ.
   const more = () => {
@@ -116,6 +117,7 @@ export function editorView(root, topActions, request, config, start) {
     combos[2].box.hidden = !catalog.devices.some((d) => d.purpose);
     stockOnly.hidden = !stock.connected;
     stockOnly.firstChild.checked = state.inStock;
+    hotOnly.firstChild.checked = Boolean(state.filters.hot);
     reset.hidden = !(Object.values(state.filters).some(Boolean) || state.inStock);
     state.flat = filterCatalog(text, state.filters).flatMap((d) => {
       const variants = d.variants.filter((v) => !state.inStock || !stock.connected || stockOf(nameOf(d, v), v)?.qty > 0);

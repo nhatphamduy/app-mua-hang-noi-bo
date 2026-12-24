@@ -1,8 +1,13 @@
-import { h, icon, api, dmy, today, money, openDialog } from './util.js';
+import { h, icon, iconBtn, api, dmy, today, money, openDialog, toast } from './util.js';
 import { codeKey, sameItem } from './match.js';
 import { fromStock } from './status.js';
 
+/** Nhãn "Hay dùng" tự có khi mã nằm trong ít nhất ngần này phiếu, trong ngần này tháng gần nhất. */
+export const FREQUENT_REQUESTS = 3;
+export const FREQUENT_MONTHS = 6;
+
 let rows = [];
+let frequent = new Map();
 let byVariant = new Map();
 let byCode = new Map();
 let recentDays = 30;
@@ -12,6 +17,41 @@ export async function loadHistory(days) {
   // Tra theo mã thay vì dò cả lịch sử cho từng món.
   byVariant = Map.groupBy(rows.filter((r) => r.variantId), (r) => r.variantId);
   byCode = Map.groupBy(rows.filter((r) => r.code), (r) => codeKey(r.code));
+  frequent = new Map();
+}
+
+/** Lùi n tháng, ngày 31 lùi về tháng ngắn thì lấy ngày cuối tháng đó. */
+export function monthsBefore(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - n, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 - n, Math.min(d, last))).toISOString().slice(0, 10);
+}
+/** Số phiếu có mã này từ ngày since. Dòng đã nối với một mã thì chỉ tính cho đúng mã đó, vì nhiều mã khác màu có thể chung mã hàng. */
+export function countRequests(v, list, since) {
+  return new Set(list.filter((r) => r.date >= since && (r.variantId ? r.variantId === v.id : sameItem({ ...v, variantId: v.id }, r))).map((r) => r.requestId)).size;
+}
+function autoFrequent(v) {
+  if (!frequent.has(v.id)) {
+    const near = [...(byVariant.get(v.id) || []), ...((v.code && byCode.get(codeKey(v.code))) || []).filter((r) => !r.variantId)];
+    frequent.set(v.id, near.length >= FREQUENT_REQUESTS && countRequests(v, near, monthsBefore(today(), FREQUENT_MONTHS)) >= FREQUENT_REQUESTS);
+  }
+  return frequent.get(v.id);
+}
+/** Mã hay dùng: người dùng đã gắn hoặc bỏ nhãn thì theo người dùng, chưa thì app tự tính. */
+export const isFrequent = (v) => (v.pin ? v.pin > 0 : autoFrequent(v));
+export const frequentTag = (on) => on && h('span', { class: 'hot', title: 'Hay dùng' }, icon('star'), 'Hay dùng');
+/** Nút gắn, bỏ nhãn "Hay dùng" của một mã. done: chạy sau khi lưu xong. */
+export function frequentButton(v, done) {
+  const on = isFrequent(v);
+  const label = on ? 'Bỏ nhãn Hay dùng' : 'Gắn nhãn Hay dùng';
+  const btn = iconBtn('star', label, async () => {
+    btn.disabled = true;
+    // Lựa chọn trùng với kết quả app tự tính thì trả về tự tính.
+    const pin = !on === autoFrequent(v) ? 0 : on ? -1 : 1;
+    try { await api('PUT', `/api/variants/${v.id}/pin`, { pin }); v.pin = pin; toast(on ? 'Đã bỏ nhãn Hay dùng' : 'Đã gắn nhãn Hay dùng'); await done(); } catch (e) { btn.disabled = false; toast(e.message, { bad: true }); }
+  }, `star${on ? ' on' : ''}`);
+  btn.setAttribute('aria-pressed', String(on));
+  return btn;
 }
 
 /** Các lần món này có trong phiếu, mới nhất trước. */

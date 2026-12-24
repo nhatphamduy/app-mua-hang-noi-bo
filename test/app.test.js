@@ -12,6 +12,7 @@ import { openStore } from '../lib/db.js';
 import { csvUrl, readStock } from '../lib/stock.js';
 import { suggestGroups } from '../public/group.js';
 import { canonBrand } from '../public/brands.js';
+import { countRequests, monthsBefore } from '../public/history.js';
 import { groupItems } from '../public/group-items.js';
 import { groupProjects, lateness, requestStatus, statusOf } from '../public/status.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
@@ -448,6 +449,24 @@ test('gợi ý gộp: cùng tên, cùng họ, mã gần giống, và phải cùn
   assert.deepEqual(ids([d('Van', ['V1', 'V2'], { brand: ['SMC', 'smc'] }), d('Van', 'V3', { brand: 'SMC' })]), [[1, 2]], 'món đã gộp cùng hãng');
   // 1 giống 2 vì cùng tên, 2 giống 3 vì mã gần nhau, 1 và 3 không giống: không gộp cả ba.
   assert.deepEqual(ids([d('Van', 'AAAA-1'), d('Van', 'XYZ-12345-01'), d('Xi lanh', 'XYZ-12345-02')]), [[1, 2]]);
+});
+
+test('nhãn Hay dùng: đếm phiếu của đúng mã, trong đúng khoảng; gắn và bỏ tay được giữ lại', async () => {
+  assert.deepEqual([['2026-12-24', 6], ['2026-08-31', 6], ['2026-03-31', 1]].map((x) => monthsBefore(...x)), ['2026-06-24', '2026-02-28', '2026-02-28']);
+  const v = { id: 7, code: 'LA38-11', brand: 'CML' };
+  const row = (requestId, date, o = {}) => ({ requestId, date, variantId: 7, code: 'LA38-11', brand: 'CML', ...o });
+  const count = (...list) => countRequests(v, list, '2026-06-24');
+  assert.equal(count(row(1, '2026-12-01'), row(1, '2026-12-01'), row(2, '2026-06-24'), row(3, '2026-06-23')), 2, 'một phiếu hai dòng tính một, quá hạn không tính');
+  assert.equal(count(row(1, '2026-12-01', { variantId: 8 }), row(2, '2026-12-01', { variantId: null, code: 'la38-11' }), row(3, '2026-12-01', { variantId: null, brand: 'IDEC' })), 1, 'mã khác màu và khác hãng không tính');
+  const { data: d } = await api('POST', '/api/devices', { name: 'Hay dùng', variants: [{ code: 'HD-1' }, { code: 'HD-2' }] });
+  const pins = async () => (await api('GET', '/api/catalog')).data.find((x) => x.id === d.id).variants.map((x) => x.pin);
+  assert.deepEqual(await pins(), [0, 0]);
+  assert.equal((await api('PUT', `/api/variants/${d.variants[1].id}/pin`, { pin: 1 })).status, 200);
+  assert.equal((await api('PUT', `/api/devices/${d.id}`, { ...d, purpose: 'Tủ' })).status, 200, 'gắn nhãn không làm hỏng cửa sổ đang sửa');
+  assert.deepEqual(await pins(), [0, 1]);
+  assert.equal((await api('PUT', `/api/variants/${d.variants[1].id}/pin`, { pin: 5 })).status, 400);
+  assert.equal((await api('PUT', '/api/variants/999999/pin', { pin: 1 })).status, 404);
+  await api('DELETE', `/api/devices/${d.id}`);
 });
 
 test('hai nơi cùng sửa một thiết bị: bản cũ không xóa mất mã vừa thêm', async () => {

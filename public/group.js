@@ -3,7 +3,8 @@ import { attrsOf, familyOf } from './decode.js';
 import { nameOf, nearCode, nearLoose, loose, codeKey } from './match.js';
 import { brandKey, brandName } from './brands.js';
 import { stockOf, stockTag, unsure } from './stock.js';
-import { historyOf } from './history.js';
+import { can } from './session.js';
+import { historyOf, isFrequent, frequentTag, frequentButton } from './history.js';
 import { catalog, loadCatalog } from './catalog.js';
 import { productDialog } from './product.js';
 
@@ -86,7 +87,7 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
       onAdd && h('td', {}, h('label', { class: 'g-check' }, check)),
       h('td', {}, thumb(v.image, '', device.name)),
       h('td', {}, h('button', { type: 'button', class: 'g-code', title: 'Giải thích mã hàng', onclick: () => productDialog({ ...v, name: nameOf(device, v) }) },
-        h('b', {}, v.code || v.spec || 'Chưa có mã'), h('small', {}, [v.brand, v.label].filter(Boolean).join(' · ')))),
+        h('b', {}, v.code || v.spec || 'Chưa có mã'), h('small', {}, [v.brand, v.label].filter(Boolean).join(' · '))), frequentTag(isFrequent(v))),
       diff.map((k) => h('td', { class: 'val', 'data-label': k }, valueOf(v, k) || h('span', { class: 'muted' }, '–'))),
       hasStock && h('td', {}, stockTag(stockOf(nameOf(device, v), v))),
       hasSpec && h('td', { class: 'spec' }, v.code ? v.spec : ''),
@@ -94,7 +95,7 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
         type: 'button', class: `btn${v.id === current ? '' : ' primary'}`, disabled: taken || v.id === current, title: taken && 'Mã này đã có trong phiếu',
         onclick: () => { dlg.close(); onPick(v); },
       }, v.id === current ? 'Đang chọn' : taken ? 'Đã có' : 'Chọn')
-        : variants.length > 1 && iconBtn('split', 'Tách mã này thành món riêng', () => split(v))));
+        : [can.edit && frequentButton(v, () => { draw(); manage.changed(); }), variants.length > 1 && iconBtn('split', 'Tách mã này thành món riêng', () => split(v))]));
   };
   const draw = () => {
     const found = sorted(list.filter((v) => passes(v)));

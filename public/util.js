@@ -20,6 +20,7 @@ const PATHS = {
   edit: 'M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4',
   down: 'm6 9 6 6 6-6',
   file: 'M12 4v11m0 0-4-4m4 4 4-4M4 19h16',
+  star: 'm12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8L7 19l1.1-5.5L4 9.7 9.6 9 12 4',
   upload: 'M12 15V4m0 0L8 8m4-4 4 4M4 19h16',
   more: 'M4 6h16M4 12h16M4 18h10',
   close: 'M6 6l12 12M18 6 6 18',
@@ -125,17 +126,17 @@ export function openDialog(title, cls, ...children) {
 }
 
 /** Thẻ ảnh của một sản phẩm, dùng ở mọi chỗ cần chọn món. */
-export const tile = (d, v, { onclick, extra, badge, cls = '', twin = false } = {}) => h('button', {
+export const tile = (d, v, { onclick, extra, badge, tag, cls = '', twin = false } = {}) => h('button', {
   type: 'button', class: `tile ${cls}`, onclick, title: [v.label || d.name, v.brand, v.code, v.spec].filter(Boolean).join(' · '),
 },
-thumb(v.image, 'mid', d.name), extra, badge,
+thumb(v.image, 'mid', d.name), extra, badge, tag,
 h('span', { class: 'tile-name' }, v.label || d.name),
 h('span', { class: 'tile-id' }, v.brand && h('b', {}, v.brand), v.code),
 (twin || !v.code) && v.spec && h('span', { class: 'tile-spec' }, v.spec));
 
 /** Thẻ của thiết bị có nhiều mã. */
-export const groupTile = (d, { onclick, extra, badge } = {}) => h('button', { type: 'button', class: 'tile many', onclick, title: `${d.name} · ${d.variants.length} mã` },
-  thumb(d.variants.find((v) => v.image)?.image, 'mid', d.name), extra, badge,
+export const groupTile = (d, { onclick, extra, badge, tag } = {}) => h('button', { type: 'button', class: 'tile many', onclick, title: `${d.name} · ${d.variants.length} mã` },
+  thumb(d.variants.find((v) => v.image)?.image, 'mid', d.name), extra, badge, tag,
   h('span', { class: 'tile-name' }, d.name),
   h('span', { class: 'tile-id' }, h('b', {}, `${d.variants.length} mã`), [...new Set(d.variants.map((v) => v.brand).filter(Boolean))].slice(0, 3).join(', ')));
 

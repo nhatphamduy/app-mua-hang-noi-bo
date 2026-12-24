@@ -168,6 +168,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     }],
     ['GET', /^\/api\/pending-images$/, () => store.pendingImages()],
     ['PUT', /^\/api\/variants\/(\d+)\/image$/, async (req, id) => { store.finishImage(Number(id), (await readJson(req)).image); return {}; }],
+    ['PUT', /^\/api\/variants\/(\d+)\/pin$/, async (req, id) => { store.pinVariant(Number(id), (await readJson(req)).pin); return {}; }],
     ['GET', /^\/api\/catalog$/, () => store.catalog()],
     ['POST', /^\/api\/devices$/, async (req) => store.saveDevice(null, await readJson(req))],
     ['PUT', /^\/api\/devices\/(\d+)$/, async (req, id) => store.saveDevice(Number(id), await readJson(req))],

@@ -113,6 +113,10 @@ Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở
 
 Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. App chỉ gợi ý các món cùng công dụng và cùng hãng, và có cùng họ mã, cùng tên hoặc mã gần giống. Cả hai món chưa ghi công dụng thì app so ô "Loại"; một món có, một món chưa ghi, hoặc thiếu hãng thì không gợi ý. Muốn gộp món khác thì dùng nút gộp ở từng thiết bị. Gộp nhầm thì tách từng mã ra được.
 
+## Nhãn "Hay dùng"
+
+Mã có trong từ 3 phiếu trở lên trong 6 tháng gần nhất tự có nhãn "Hay dùng" (phiếu trong thùng rác không tính). Nút ngôi sao ở trang Thiết bị gắn hoặc bỏ nhãn, lựa chọn này thắng số app tự tính. Thẻ nhiều mã có nhãn khi có ít nhất một mã hay dùng; bấm thẻ để xem đó là mã nào. Lọc theo nhãn được ở màn lập phiếu và trang Thiết bị. Hai con số trên là `FREQUENT_REQUESTS` và `FREQUENT_MONTHS` trong `public/history.js`.
+
 ## Sửa tên viết sai
 
 Hãng viết sai chính tả được đưa về một tên, khai báo ở `public/brands.js`. Trong app, "Sửa tên hãng" ở bộ lọc Hãng đổi tên cho cả danh mục và nhớ cách viết cũ. Tên món đặt bừa trong phiếu cũ và Sheet được sửa theo `seed/corrections.json`: chỉ đổi khi món còn đúng tên cũ (`was`), không đè tên bạn tự đặt. Mã hàng và Google Sheet giữ nguyên.
