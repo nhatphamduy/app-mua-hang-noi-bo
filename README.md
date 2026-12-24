@@ -92,7 +92,7 @@ App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút
 
 ## Ảnh mẫu và link mua hàng
 
-Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
+Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Món mới của app khai báo ở `seed/additions.json`, mỗi món một `id` riêng: máy đang dùng cũng nhận đúng một lần, trừ khi danh mục đã có mã đó; xóa đi thì app không thêm lại. Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
 
 ## Nhiều mã cùng loại
 

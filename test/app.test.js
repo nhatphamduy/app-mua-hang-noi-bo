@@ -705,3 +705,43 @@ test('chat AI: nhớ các lượt trước, chỉ kèm danh sách mới nhất, 
     for (const bad of [undefined, [], [{ role: 'user', text: ' ' }], [{ role: 'user', text: 'a' }, { role: 'ai', text: 'b' }], [{ role: 'system', text: 'a' }], [{ role: 'user', text: 'x'.repeat(6001) }], [null]]) assert.equal((await chat(bad)).status, 400);
   } finally { reply = csvReply; }
 });
+
+test('món mới trong seed/additions.json: máy đang dùng nhận đúng một lần, không trùng, xóa rồi không thêm lại', () => {
+  const seedDir = path.join(import.meta.dirname, '..', 'seed');
+  const dir = mkdtempSync(path.join(tmpdir(), 'dnmh-mon-moi-'));
+  let store = openStore({ dataDir: dir, seedDir });
+  const reopen = () => { store.close(); store = openStore({ dataDir: dir, seedDir }); };
+  const cable = () => store.catalog().filter((d) => d.variants.some((v) => v.code === 'Y1082'));
+  const others = () => JSON.stringify(store.catalog().filter((d) => !d.variants.some((v) => v.code === 'Y1082')));
+  // Giả làm máy cài từ bản trước: chưa có món này, chưa từng nghe tới danh sách món mới.
+  const asOld = () => { for (const d of cable()) store.deleteDevice(d.id); store.setMeta('additions', '[]'); };
+
+  const [d] = cable();
+  assert.equal(cable().length, 1);
+  assert.deepEqual([d.name, d.category, d.unit, d.variants[0].brand], ['Cáp USB 2.0 sang RS422/RS485', 'Dây & cáp', '', 'Unitek']);
+  assert.match(d.variants[0].link, /^https:\/\/phongvu\.vn\/.*y1082--s1701817$/);
+  assert.equal(store.pendingImages().some((x) => x.id === d.variants[0].id), true);
+
+  asOld();
+  const before = others();
+  reopen();
+  assert.equal(cable().length, 1);
+  assert.equal(others(), before);
+  reopen();
+  assert.equal(cable().length, 1);
+
+  store.deleteDevice(cable()[0].id);
+  reopen();
+  assert.equal(cable().length, 0);
+
+  // Người dùng đã tự thêm, kể cả viết mã khác kiểu hay để hãng khác: giữ nguyên món của họ và app vẫn mở được.
+  for (const mine of [{ brand: '', code: 'y-1082', spec: 'của tôi' }, { brand: 'Hãng khác', code: 'Y1082', spec: '' }]) {
+    asOld();
+    const saved = store.saveDevice(null, { name: 'Cáp tôi tự thêm', variants: [mine] });
+    reopen();
+    const same = store.catalog().filter((x) => x.variants.some((v) => v.code.replace('-', '').toUpperCase() === 'Y1082'));
+    assert.deepEqual(same.map((x) => [x.id, x.name, x.variants[0].brand, x.variants[0].spec]), [[saved.id, 'Cáp tôi tự thêm', mine.brand, mine.spec]]);
+    store.deleteDevice(saved.id);
+  }
+  store.close();
+});

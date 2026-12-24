@@ -1,0 +1,15 @@
+[
+ {
+  "id": "unitek-y1082",
+  "name": "Cáp USB 2.0 sang RS422/RS485",
+  "category": "Dây & cáp",
+  "unit": "",
+  "variants": [
+   {
+    "brand": "Unitek",
+    "code": "Y1082",
+    "spec": "Dài 0.8m, lấy nguồn từ cổng USB, tương thích USB 1.1, truyền xa tới 1800m ở 9.6kbps"
+   }
+  ]
+ }
+]
