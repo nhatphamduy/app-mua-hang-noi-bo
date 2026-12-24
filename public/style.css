@@ -184,6 +184,13 @@ dialog.wide{width:min(1120px,calc(100vw - 32px))}
 .g-table tr.cur td{background:var(--navy-l)}
 .g-table .val{white-space:nowrap;font-weight:500}
 .g-table .spec{min-width:160px;max-width:260px;color:var(--ink2);font-size:12.5px}
+.g-multi tbody tr{cursor:pointer}
+.g-multi td:first-child{padding:0}
+.g-check{display:grid;place-items:center;min-width:44px;min-height:44px;cursor:pointer}
+.g-qty{display:grid;gap:3px;justify-items:center;width:max-content;cursor:default}
+.g-qty small{color:var(--ink2);font-size:12px}
+.g-add{align-items:center}
+.g-count{margin-right:auto;color:var(--ink2);font-size:13px}
 .g-code{min-width:150px;display:grid;gap:1px;border:0;background:none;padding:0;text-align:left;cursor:pointer}
 .g-code b{font-weight:600}.g-code:hover b{color:var(--navy);text-decoration:underline}
 .g-list{display:grid;gap:6px;margin-top:10px;max-height:46vh;overflow:auto}
@@ -494,6 +501,15 @@ dialog .dlg-body form{max-height:none}
   .topbar{flex-wrap:wrap;height:auto;padding:6px 14px}.role button{padding:0 9px}
   .buy-row{grid-template-columns:56px minmax(0,1fr) auto}.buy-acts{grid-column:1/-1}
   .vblock{grid-template-columns:minmax(0,1fr) 32px}.vblock .grid{grid-column:1/-1;grid-row:2}.grid .wide{grid-column:1/-1}
+}
+@media (max-width:700px){
+  .g-multi table,.g-multi tbody{display:block}.g-multi thead{display:none}
+  .g-multi tr{display:grid;grid-template-columns:44px 56px minmax(0,1fr);gap:4px 10px;align-items:center;padding:8px 10px 10px 0;border-bottom:1px solid var(--line)}
+  .g-multi tr:last-child{border-bottom:0}.g-multi td{border:0;padding:0}.g-multi td:empty{display:none}
+  .g-multi td:nth-child(n+4){grid-column:3;max-width:none;min-width:0;white-space:normal}
+  .g-multi .val::before{content:attr(data-label) ": ";color:var(--ink2);font-weight:400}
+  .g-multi .g-qty{display:flex;align-items:center;gap:10px}
+  .g-add{flex-wrap:wrap}.g-add .btn{flex:1;justify-content:center}.g-count:not(:empty){flex-basis:100%}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 

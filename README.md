@@ -101,7 +101,7 @@ Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở
 
 ## Nhiều mã cùng loại
 
-Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Bấm thẻ để so sánh thông số, lọc rồi chọn mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. Gộp nhầm thì tách từng mã ra được.
+Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. Gộp nhầm thì tách từng mã ra được.
 
 ## Sửa tên viết sai
 

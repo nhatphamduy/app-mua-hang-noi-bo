@@ -93,7 +93,7 @@ export function editorView(root, topActions, request, config, start) {
   const pick = ({ d, v }) => {
     const { qty } = parseQuery();
     if (v) add(d, v, qty);
-    else groupDialog(findDevice(d.id), { shown: d.variants, inList, onPick: (x) => add(d, x, qty) });
+    else groupDialog(findDevice(d.id), { shown: d.variants, inList, qty, onAdd: (list) => addPicks(d, list) });
   };
   const pickerTile = (hit) => {
     const { d, v } = hit;
@@ -155,13 +155,31 @@ export function editorView(root, topActions, request, config, start) {
     mergeLine(lines[at], l);
     return at;
   }
+  const rowOf = (d, v) => lines.find((l) => l.variantId === v.id || isDuplicate(l, fromVariant(d, v), true));
+  /** Món đã có thì chỉ tăng số lượng, giữ ghi chú của dòng đó. Trả về vị trí dòng. */
+  function bump(d, v, qty) {
+    const old = rowOf(d, v);
+    if (!old) return put({ ...fromVariant(d, v), qty });
+    old.qty = Math.round(((Number(old.qty) || 0) + qty) * 1e6) / 1e6;
+    return lines.indexOf(old);
+  }
   function add(d, v, qty = 1) {
-    // Bấm thêm món đã có: chỉ tăng số lượng, giữ ghi chú của dòng đó.
-    let at = lines.findIndex((l) => l.variantId === v.id || isDuplicate(l, fromVariant(d, v), true));
-    if (at >= 0) lines[at].qty = (Number(lines[at].qty) || 0) + qty;
-    else at = put({ ...fromVariant(d, v), qty });
+    const at = bump(d, v, qty);
     changed();
     draw(at);
+  }
+  /** Thêm các mã đã tích trong hộp chọn mã: [{ v, qty }]. */
+  function addPicks(d, list) {
+    let at = -1;
+    for (const { v, qty } of list) {
+      // Số điền là số cái cần thêm, nên dòng tính theo bộ được đổi về tổng số trước khi cộng.
+      const old = rowOf(d, v);
+      if (old && Number(old.sets) > 1) Object.assign(old, { qty: total(old), sets: 1 });
+      at = bump(d, v, qty);
+    }
+    changed();
+    draw(at);
+    toast(`Đã thêm ${list.length} mã vào phiếu`);
   }
   function addMany(list) {
     let at = -1;
@@ -302,7 +320,7 @@ export function editorView(root, topActions, request, config, start) {
     const sum = h('div', { class: 'sum-line' });
     const row = h('tr', { class: 'line' });
     const swapPill = (device, variant) => device?.variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(device, {
-      current: variant.id, inList: new Map(lines.filter((x) => x.variantId).map((x) => [x.variantId, total(x)])), swap: true,
+      current: variant.id, inList: new Map(lines.filter((x) => x.variantId).map((x) => [x.variantId, total(x)])),
       onPick: (v) => { Object.assign(l, fromVariant(device, v), { price: 0, supplier: '' }); changed(); draw(); },
     }) }, icon('refresh'), `Đổi mã (${device.variants.length})`);
     const merge = (at) => {

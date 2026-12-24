@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, thumb, openDialog, confirmBox, fold } from './util.js';
+import { h, icon, iconBtn, api, toast, thumb, stepper, openDialog, confirmBox, fold } from './util.js';
 import { attrsOf, familyOf } from './decode.js';
 import { nameOf, nearCode, nearLoose, loose, codeKey } from './match.js';
 import { stockOf, stockTag, unsure } from './stock.js';
@@ -19,10 +19,11 @@ export function splitColumns(variants, params = []) {
 }
 
 /**
- * Bảng so sánh các mã của một thiết bị. onPick: chọn một mã; swap: đang đổi mã của dòng có mã current;
- * manage: mở từ danh mục, cho sửa và tách mã.
+ * Bảng so sánh các mã của một thiết bị. Ba cách mở:
+ * onAdd: tích nhiều mã, điền số lượng rồi thêm một lần, nhận [{ v, qty }]; qty là số lượng khi mới tích.
+ * onPick: đổi sang một mã khác, current là mã đang dùng. manage: mở từ danh mục, cho sửa và tách mã.
  */
-export function groupDialog(device, { shown = device.variants, inList = new Map(), current, swap = false, onPick, manage }) {
+export function groupDialog(device, { shown = device.variants, inList = new Map(), current, onPick, onAdd, qty = 1, manage }) {
   const { variants } = device;
   const { same, diff } = splitColumns(variants, device.params);
   const brands = new Set(variants.map((v) => v.brand));
@@ -33,7 +34,25 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
   const filters = {};
   let list = shown.length < variants.length ? shown : variants;
   const top = h('div', { class: 'g-top' });
-  const box = h('div', { class: 'g-table' });
+  const box = h('div', { class: `g-table${onAdd ? ' g-multi' : ''}` });
+  // Mã đã tích và số lượng, giữ nguyên khi đổi bộ lọc.
+  const picks = new Map();
+  let visible = [];
+  const count = h('span', { class: 'g-count', role: 'status' });
+  const clear = h('button', { type: 'button', class: 'link', onclick: () => { picks.clear(); draw(); box.querySelector('input')?.focus(); } }, 'Bỏ chọn');
+  const addBtn = h('button', { type: 'button', class: 'btn primary', onclick: () => {
+    const list = variants.filter((v) => picks.has(v.id)).map((v) => ({ v, qty: picks.get(v.id) }));
+    if (!list.length) return;
+    dlg.close();
+    onAdd(list);
+  } });
+  const drawFoot = () => {
+    const hidden = picks.size - visible.filter((v) => picks.has(v.id)).length;
+    count.textContent = !picks.size ? 'Tích các mã cần đặt' : hidden ? `${hidden} mã đã tích đang bị bộ lọc ẩn` : '';
+    clear.hidden = !picks.size;
+    addBtn.disabled = !picks.size;
+    addBtn.replaceChildren(icon('plus'), picks.size ? `Thêm vào phiếu (${picks.size} mã)` : 'Thêm vào phiếu');
+  };
 
   const rank = (v) => { const s = stockOf(nameOf(device, v), v); return (s?.qty > 0 && !unsure(s) ? 2 : 0) + (historyOf({ variantId: v.id, code: v.code, brand: v.brand }).length ? 1 : 0); };
   const sorted = (rows) => [...rows].sort((a, b) => rank(b) - rank(a) || diff.reduce((n, k) => n || compare(valueOf(a, k), valueOf(b, k)), 0) || compare(a.code, b.code));
@@ -43,23 +62,43 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
     if (!await confirmBox('Tách mã này ra?', `${v.code || v.spec} sẽ thành một món riêng.`, 'Tách', { danger: false })) return;
     try { await api('POST', `/api/variants/${v.id}/split`, {}); await loadCatalog(); dlg.close(); manage.changed(); toast('Đã tách'); } catch (e) { toast(e.message, { bad: true }); }
   };
+  /** Ô tích và ô số lượng của một mã: sửa ô này thì ô kia theo. */
+  const pickCells = (v) => {
+    const name = [v.code || v.spec || 'mã này', v.code && v.spec].filter(Boolean).join(', ');
+    const set = (n) => {
+      if (n > 0) picks.set(v.id, n); else picks.delete(v.id);
+      check.checked = picks.has(v.id);
+      check.closest('tr')?.classList.toggle('cur', check.checked);
+      drawFoot();
+    };
+    const amount = () => stepper(() => picks.get(v.id) || 0, set, `số lượng ${name}`, 0);
+    const check = h('input', { type: 'checkbox', checked: picks.has(v.id), 'aria-label': `Chọn ${name}`, onchange: () => { set(check.checked ? qty || 1 : 0); cell.firstChild.replaceWith(amount()); } });
+    const cell = h('div', { class: 'g-qty' }, amount(), inList.has(v.id) && h('small', {}, `Phiếu có ${inList.get(v.id)}`));
+    return { check, cell };
+  };
   const row = (v) => {
-    const taken = swap && v.id !== current && inList.has(v.id);
-    return h('tr', { class: v.id === current ? 'cur' : '' },
+    const taken = onPick && v.id !== current && inList.has(v.id);
+    const { check, cell } = onAdd ? pickCells(v) : {};
+    // Bấm vào chỗ trống của hàng cũng là tích, trừ khi đang bôi đen chữ.
+    const onclick = onAdd && ((e) => { if (!e.target.closest('button, label, .g-qty') && !String(getSelection())) check.click(); });
+    return h('tr', { class: v.id === current || picks.has(v.id) ? 'cur' : '', ...(onAdd && { onclick }) },
+      onAdd && h('td', {}, h('label', { class: 'g-check' }, check)),
       h('td', {}, thumb(v.image, '', device.name)),
       h('td', {}, h('button', { type: 'button', class: 'g-code', title: 'Giải thích mã hàng', onclick: () => productDialog({ ...v, name: nameOf(device, v) }) },
         h('b', {}, v.code || v.spec || 'Chưa có mã'), h('small', {}, [v.brand, v.label].filter(Boolean).join(' · ')))),
-      diff.map((k) => h('td', { class: 'val' }, valueOf(v, k) || h('span', { class: 'muted' }, '–'))),
+      diff.map((k) => h('td', { class: 'val', 'data-label': k }, valueOf(v, k) || h('span', { class: 'muted' }, '–'))),
       hasStock && h('td', {}, stockTag(stockOf(nameOf(device, v), v))),
       hasSpec && h('td', { class: 'spec' }, v.code ? v.spec : ''),
-      h('td', {}, onPick ? h('button', {
+      h('td', {}, onAdd ? cell : onPick ? h('button', {
         type: 'button', class: `btn${v.id === current ? '' : ' primary'}`, disabled: taken || v.id === current, title: taken && 'Mã này đã có trong phiếu',
         onclick: () => { dlg.close(); onPick(v); },
-      }, v.id === current ? 'Đang chọn' : taken ? 'Đã có' : 'Chọn', !swap && inList.has(v.id) && h('span', { class: 'badge-in' }, `(${inList.get(v.id)})`))
+      }, v.id === current ? 'Đang chọn' : taken ? 'Đã có' : 'Chọn')
         : variants.length > 1 && iconBtn('split', 'Tách mã này thành món riêng', () => split(v))));
   };
   const draw = () => {
     const found = sorted(list.filter((v) => passes(v)));
+    visible = found;
+    const focused = top.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
     top.replaceChildren(...facets.map((k) => {
       const values = [...new Set(variants.filter((v) => passes(v, k)).map((v) => valueOf(v, k)).filter(Boolean))].sort(compare);
       return (values.length > 1 || filters[k]) && h('select', { class: `in${filters[k] ? ' active' : ''}`, 'aria-label': k, onchange: (e) => { filters[k] = e.target.value; list = variants; draw(); } },
@@ -67,12 +106,19 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
     }).filter(Boolean),
     list !== variants ? h('button', { type: 'button', class: 'link', onclick: () => { list = variants; draw(); } }, `Xem cả ${variants.length} mã`) : '',
     h('span', { class: 'grow' }), manage ? h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); manage.edit(); } }, icon('edit'), 'Sửa, thêm mã') : '');
-    box.replaceChildren(found.length ? h('table', {}, h('thead', {}, h('tr', {}, ['', 'Mã hàng', ...diff, hasStock && 'Kho', hasSpec && 'Quy cách', ''].filter((x) => x !== false).map((x) => h('th', {}, x)))),
+    box.replaceChildren(found.length ? h('table', {}, h('thead', {}, h('tr', {}, [onAdd && '', '', 'Mã hàng', ...diff, hasStock && 'Kho', hasSpec && 'Quy cách', onAdd ? 'Số lượng' : ''].filter((x) => typeof x === 'string').map((x) => h('th', {}, x)))),
       h('tbody', {}, found.map(row))) : h('div', { class: 'empty' }, icon('search'), h('p', {}, 'Không có mã nào khớp')));
+    if (focused) [...top.children].find((x) => x.getAttribute('aria-label') === focused)?.focus();
+    drawFoot();
   };
   draw();
   const dlg = openDialog(device.name, 'wide', top, same.length > 0 && h('p', { class: 'g-same' }, 'Giống nhau: ', same.map(([k, x]) => `${k} ${x}`).join(' · ')), box);
-  box.querySelector('.btn.primary')?.focus();
+  if (onAdd) {
+    dlg.querySelector('.dlg-col').append(h('div', { class: 'dlg-foot g-add' }, count, clear, addBtn));
+    // Enter ở ô tích hay ô số lượng: thêm luôn.
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input') && !e.isComposing) { e.preventDefault(); addBtn.click(); } });
+  }
+  box.querySelector(onAdd ? 'input' : '.btn.primary')?.focus();
 }
 
 /** Tên riêng cần giữ khi gộp: người dùng muốn giữ, món không có mã, hoặc kho đang nhận ra món nhờ tên cũ. */

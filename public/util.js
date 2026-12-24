@@ -93,7 +93,7 @@ export const thumb = (image, cls = '', name = '') => {
 };
 export const buyLink = (link) => link && h('a', { class: 'icon', href: link, target: '_blank', rel: 'noopener noreferrer', title: 'Mở trang mua hàng', 'aria-label': 'Mở trang mua hàng' }, icon('open'));
 
-/** Ô số lượng có nút bớt, thêm. get/set làm việc với số. */
+/** Ô số lượng có nút bớt, thêm. get/set làm việc với số. min = 0: được để 0, không tô đỏ. */
 export function stepper(get, set, label, min = 1) {
   const input = h('input', {
     class: 'in', type: 'number', min: 0, step: 'any', value: get(), 'aria-label': label,
@@ -102,12 +102,12 @@ export function stepper(get, set, label, min = 1) {
   const put = (n, write = true) => {
     set(Math.round(n * 1e6) / 1e6);
     if (write) input.value = get();
-    input.classList.toggle('warn', !(get() > 0));
+    input.classList.toggle('warn', min > 0 && !(get() > 0));
     less.disabled = get() <= min;
   };
   const less = h('button', { type: 'button', 'aria-label': `Bớt ${label}`, onclick: () => put(Math.max(min, get() - 1)) }, icon('minus'));
   const box = h('div', { class: 'stepper' }, less, input, h('button', { type: 'button', 'aria-label': `Thêm ${label}`, onclick: () => put(get() + 1) }, icon('plus')));
-  input.classList.toggle('warn', !(get() > 0));
+  input.classList.toggle('warn', min > 0 && !(get() > 0));
   less.disabled = get() <= min;
   return box;
 }
