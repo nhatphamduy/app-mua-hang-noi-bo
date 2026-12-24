@@ -591,7 +591,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // Đóng cửa sổ thì ghi nốt và đóng file dữ liệu tử tế trước khi thoát.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { server.close(() => process.exit(0)); server.closeAllConnections(); });
   // Tắt từ nút trong Cài đặt: trả lời xong, chờ các yêu cầu đang lưu dở rồi mới đóng dữ liệu.
+  let stopping = false;
   function stop(then) {
+    if (stopping) return;
+    stopping = true;
     console.log(then ? 'Khởi động lại sau khi cập nhật.' : 'Tắt app theo yêu cầu trong Cài đặt.');
     setTimeout(() => {
       server.close(() => { then?.(); process.exit(0); });

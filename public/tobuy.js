@@ -1,11 +1,10 @@
-import { h, icon, api, toast, thumb, buyLink, dmy, today, fold } from './util.js';
+import { h, icon, api, toast, copyText, thumb, buyLink, dmy, today, fold } from './util.js';
 import { filterBuying, groupItems, isOverdue } from './group-items.js';
 import { arriveDialog } from './arrive.js';
 import { findVariant, loadCatalog } from './catalog.js';
 import { nameOf } from './match.js';
 import { loadStock, stockDialog, stockOf, stockTag } from './stock.js';
 import { lateness, projectKey, SOON_DAYS } from './status.js';
-import { copyText } from './buyer.js';
 import { can } from './session.js';
 import { departmentFilter, inDepartment } from './departments.js';
 import { orderDialog } from './orders.js';

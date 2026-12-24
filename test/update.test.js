@@ -20,6 +20,10 @@ test('nhận ra bản mới, cập nhật được, file sửa tay thì không �
   assert.deepEqual((await up.check()).notes, ['hai']);
   assert.equal(await up.apply(), true);
   assert.equal(readFileSync(path.join(root, 'app', 'a.txt'), 'utf8'), 'hai');
+  // Bấm hai lần cùng lúc thì chỉ chạy một lượt, không vướng nhau.
+  commit('hai ruoi');
+  assert.deepEqual(await Promise.all([up.apply(), up.apply()]), [true, true]);
+  assert.equal(readFileSync(path.join(root, 'app', 'a.txt'), 'utf8'), 'hai ruoi');
   commit('ba');
   writeFileSync(path.join(root, 'app', 'a.txt'), 'sua tay');
   await assert.rejects(up.apply(), /đã bị sửa/);

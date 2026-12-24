@@ -1,4 +1,4 @@
-import { textBtn, h, icon, enterMovesDown, dmy, today, toast, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
+import { textBtn, h, icon, enterMovesDown, dmy, today, toast, copyText, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
 import { autosave } from './autosave.js';
 import { findVariant } from './catalog.js';
 import { brandName } from './brands.js';
@@ -10,8 +10,6 @@ import { orderPills, isLateLine } from './orders.js';
 import { costOf, total, receiptGap, receivedOf, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
-
-export const copyText = (text, done) => navigator.clipboard.writeText(text).then(() => toast(done), () => toast('Không chép được', { bad: true }));
 
 const STATUS = [['all', 'Tất cả'], ...Object.entries(LINE_STATUS)];
 

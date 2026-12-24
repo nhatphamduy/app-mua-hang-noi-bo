@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, buyLink, toast, confirmBox, dmy, openDialog } from './util.js';
+import { h, icon, iconBtn, api, copyText, buyLink, toast, confirmBox, dmy, openDialog } from './util.js';
 import { requestName } from './status.js';
 import { deviceDialog, findDevice, loadCatalog } from './catalog.js';
 import { setChatReading } from './ai.js';
@@ -124,7 +124,7 @@ async function syncSection() {
       h('li', {}, 'Chọn hàm capQuyen, bấm Run (Chạy) và cấp quyền. Google báo chưa xác minh ứng dụng thì bấm Advanced (Nâng cao) rồi đi tiếp: đây là mã của chính bạn.'),
       h('li', {}, 'Deploy (Triển khai) > New deployment > chọn loại Web app. Execute as: Me. Who has access: Anyone.'),
       h('li', {}, 'Chép Web app URL (kết thúc bằng /exec), dán vào ô link kết nối trong app rồi bấm Lưu.')),
-    area, h('button', { type: 'button', class: 'btn primary', onclick: () => { area.select(); navigator.clipboard.writeText(code).then(() => toast('Đã chép mã'), () => toast('Hãy bấm Ctrl+C để chép', { bad: true })); } }, 'Chép mã'));
+    area, h('button', { type: 'button', class: 'btn primary', onclick: () => copyText(code, 'Đã chép mã') }, 'Chép mã'));
   });
   const draw = () => box.replaceChildren(section('Danh sách chung',
     h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua Google Drive. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,

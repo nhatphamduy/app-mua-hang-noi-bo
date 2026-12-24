@@ -34,6 +34,7 @@ export async function scanDialog(onAdd) {
     h('div', { class: 'scan-view' }, video, h('i')), hint, cameras,
     h('button', { type: 'button', class: 'btn', onclick: async () => {
       const file = await chooseFile();
+      if (!file) return;
       try {
         const text = await (await loadReader())(file);
         if (text) hit(text); else toast('Không thấy mã trong ảnh này.', { bad: true });

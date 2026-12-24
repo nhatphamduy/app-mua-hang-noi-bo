@@ -1,9 +1,28 @@
+/**
+ * Bấm nhanh hai lần thì chỉ tính một: việc của lần bấm trước chưa xong thì bỏ qua lần sau.
+ * Việc dẫn sang trang khác thì chờ thêm một chút, vì nút còn nằm đó tới khi trang mới hiện ra.
+ */
+const LEAVING_MS = 600;
+function once(fn) {
+  let busy = false;
+  return function run(e) {
+    if (busy) { e.preventDefault(); return; }
+    const from = location.hash;
+    const work = fn.call(this, e);
+    if (typeof work?.then !== 'function') return;
+    busy = true;
+    const free = () => { if (location.hash === from) busy = false; else setTimeout(() => { busy = false; }, LEAVING_MS); };
+    work.then(free, free);
+  };
+}
+
 /** Tạo phần tử. Chuỗi luôn đi qua text node nên dữ liệu người dùng không bao giờ thành HTML. */
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    if (k === 'onclick' || k === 'onsubmit') el.addEventListener(k.slice(2), once(v));
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
     else if (k === 'value' || k === 'checked' || k === 'selected') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
@@ -283,10 +302,25 @@ export async function storeImage(source) {
 // Giữ tham chiếu tới ô chọn file, nếu không trình duyệt có thể dọn mất nó trước khi người dùng chọn xong.
 let fileInput;
 export const chooseFile = (accept = 'image/*', { multiple = false } = {}) => new Promise((resolve) => {
-  const input = h('input', { type: 'file', accept, multiple, onchange: () => resolve(multiple ? [...input.files] : input.files[0]) });
+  const input = h('input', { type: 'file', accept, multiple, onchange: () => resolve(multiple ? [...input.files] : input.files[0]),
+    // Đóng cửa sổ chọn file mà không chọn gì thì cũng phải trả lời, kẻo nút vừa bấm khóa luôn.
+    oncancel: () => resolve(multiple ? [] : undefined) });
   fileInput = input;
   fileInput.click();
 });
+
+/** Chép chữ. Máy khác mở app qua địa chỉ mạng (http) thì trình duyệt không cho dùng cách mới, nên lùi về cách cũ. */
+export async function copyText(text, done) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const area = h('textarea', { value: text, style: 'position:fixed;opacity:0' });
+    (document.querySelector('dialog[open]:last-of-type') || document.body).append(area);
+    area.select();
+    try { ok = document.execCommand('copy'); } catch { /* trình duyệt chặn */ }
+    area.remove();
+  }
+  toast(ok ? done : 'Không chép được', { bad: !ok });
+}
 
 async function clipboardImage() {
   let items;
@@ -315,7 +349,7 @@ export function imageField(get, set, getLink) {
       try { set(await load()); draw(); } catch (x) { toast(x.message, { bad: true }); button.disabled = false; }
     };
     box.replaceChildren(...[
-      h('button', { type: 'button', class: 'pic', title: get() ? 'Đổi ảnh' : 'Chọn ảnh', 'aria-label': get() ? 'Đổi ảnh' : 'Chọn ảnh', onclick: use(async () => storeImage(await chooseFile())) }, thumb(get(), 'mid')),
+      h('button', { type: 'button', class: 'pic', title: get() ? 'Đổi ảnh' : 'Chọn ảnh', 'aria-label': get() ? 'Đổi ảnh' : 'Chọn ảnh', onclick: use(async () => { const file = await chooseFile(); return file ? storeImage(file) : get(); }) }, thumb(get(), 'mid')),
       navigator.clipboard?.read && iconBtn('paste', 'Dán ảnh vừa sao chép', use(async () => storeImage(await clipboardImage()))),
       getLink && iconBtn('link', 'Lấy ảnh từ link mua hàng', use(() => {
         if (!getLink()) throw new Error('Hãy nhập link mua hàng trước.');
