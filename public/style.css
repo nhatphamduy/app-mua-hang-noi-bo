@@ -570,6 +570,8 @@ dialog .dlg-body form{max-height:none}
 .set-head>div{flex:1;min-width:0}
 .set-head p{color:var(--ink2)}
 .set-list .warn-text{color:#8a4b00;padding:8px 0}
+.set-more{border-top:1px solid var(--line);margin-top:8px}
+.set-more summary{cursor:pointer;padding:9px 0;font-weight:600}
 .set-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
 .set-row small{display:block}
 .set-row .btn{height:32px;padding:0 12px;font-size:13px}
@@ -623,6 +625,15 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .load-modes span{display:grid;gap:4px}.load-modes small{color:var(--ink2)}
 .load-list{max-height:34vh;overflow:auto;margin:10px 0}.load-list .off{opacity:.6}
 .load-errors{margin:10px 0 4px;padding-left:20px;display:grid;gap:6px;max-height:50vh;overflow:auto}
+.chat-read{display:block;margin-top:6px;color:var(--ink3);font-size:12px}
+.plan{margin-top:8px;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:#fff}
+.plan ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
+.plan li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;align-items:start;overflow-wrap:anywhere}
+.plan li svg{width:16px;height:16px;margin-top:3px;color:var(--navy)}
+.plan.done{border-color:var(--green)}
+.plan.done li svg{color:var(--green)}
+.plan.old{color:var(--ink2);background:none}
+.plan-foot{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .chat-start{display:grid;gap:8px;color:var(--ink2)}
 .chat-start .btn{white-space:normal;height:auto;padding:9px 12px;text-align:left;justify-content:flex-start}
 .chat-note{color:var(--ink2)}

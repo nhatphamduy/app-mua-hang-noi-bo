@@ -9,14 +9,16 @@ import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
+import { createLookup } from './lib/ai-data.js';
+import { checkData } from './lib/data-check.js';
+import { projectKey, requestName } from './public/status.js';
 import { readTable } from './lib/import.js';
 import { buildMerged, buildProject, readProject } from './lib/project-file.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { groupItems } from './public/group-items.js';
 import { matchLine } from './public/match.js';
-import { projectKey } from './public/status.js';
-import { filterLabel, inDepartment } from './public/departments.js';
+import { depKey, filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
 import { applyConfig, writeTemplate } from './lib/config.js';
@@ -106,9 +108,9 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop|ai\/log)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
-  if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
+  if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
   return pathname === '/api/to-buy/order' || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
@@ -149,6 +151,82 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     const file = path.join(store.imageDir, name);
     if (!existsSync(file)) { writeFileSync(`${file}.tmp`, data); renameSync(`${file}.tmp`, file); }
   };
+
+  /** AI có được đọc dự án, phiếu, giá, tồn kho không. Mặc định tắt, vì nội dung được gửi sang Google. */
+  const aiReads = () => store.getMeta('aiData') === '1';
+  /** Dự án, phiếu, bộ phận có thật trong app, để đối chiếu bản nháp của AI. */
+  const known = {
+    project(name) {
+      const key = projectKey(name);
+      return key ? [...store.projects().map((p) => p.name), ...store.allRequests().map((r) => r.header.project)].find((x) => projectKey(x) === key) || '' : '';
+    },
+    request(id) {
+      const r = store.allRequests().find((x) => x.id === id);
+      return r ? [requestName(id, r.header.title), r.header.title && `#${id}`, r.header.project, r.sentAt && 'đã gửi mua hàng'].filter(Boolean).join(' · ') : '';
+    },
+    department: (name) => (depKey(name) ? store.departments.list().find((d) => !d.hidden && depKey(d.name) === depKey(name))?.name || '' : ''),
+  };
+  async function aiChat(req) {
+    const { messages, open } = await readJson(req);
+    const lookup = aiReads() ? createLookup({
+      store, requests: () => withApprovals(store.listRequests(), (r) => r.id), getStock: () => stock.get(), today: localDay,
+      allowed: (path) => !auth.enabled() || may(req.user, needOf('GET', path)),
+    }) : null;
+    const sent = [];
+    let out;
+    try {
+      out = await chat({
+        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, fetchImpl, logOf: store.aiLog.get,
+        open: { project: known.project(open?.project), request: known.request(Number(open?.request)) ? Number(open.request) : 0 },
+      });
+    } finally {
+      // Đã gửi đi thì phải có trong nhật ký, kể cả khi AI trả lời lỗi.
+      if (sent.length) out = { ...out, log: store.aiLog.ask({ user: req.user, sent, plan: out?.plan, note: out ? '' : 'AI không trả lời được' }) };
+    }
+    return { ...out, read: sent.slice(1).map((s) => s.label) };
+  }
+  /** Người dùng đồng ý bản nháp: app làm theo bản đã lưu ở nhật ký, bằng quyền của người bấm. Món của phiếu do màn hình phiếu ghi sau khi người dùng xem lại. */
+  async function aiAgree(req) {
+    const input = await readJson(req);
+    const log = store.aiLog.get(input.log);
+    if (!log?.plan.length) throw new HttpError(404, 'Không tìm thấy bản nháp này. Hãy nhờ AI soạn lại.');
+    if (auth.enabled() && log.userId !== req.user.id) throw new HttpError(403, 'Bản nháp này của người khác.');
+    if (log.done.length >= log.plan.length) throw new HttpError(409, 'Bản nháp này đã làm xong rồi.');
+    const count = Math.max(0, Math.min(2000, Math.trunc(Number(input.count)) || 0));
+    const { done } = log;
+    let requestId = null;
+    const step = {
+      project({ project }) {
+        try { store.createProject({ name: project }); } catch (e) { if (e.status !== 409) throw e; return { text: `Đã có sẵn dự án "${project}"`, project }; }
+        return { text: `Đã tạo dự án "${project}"`, project };
+      },
+      device({ name, brand, code, spec, unit, category, department }) {
+        // Đã có thiết bị cùng tên thì thêm mã vào đó, như khi lưu món từ phiếu.
+        const same = store.catalog().find((d) => d.name.trim().toLowerCase() === name.toLowerCase());
+        try {
+          if (same) store.saveDevice(same.id, { ...same, variants: [...same.variants, { brand, code, spec }] });
+          else store.saveDevice(null, { name, category, unit, departments: department ? [department] : [], variants: [{ brand, code, spec }] });
+        } catch (e) { if (e.status !== 409) throw e; return { text: `Danh mục đã có ${[name, code].filter(Boolean).join(' ')}` }; }
+        return { text: `Đã thêm vào danh mục: ${[name, brand, code].filter(Boolean).join(' · ')}` };
+      },
+      request({ project, title, department }) {
+        requestId = store.createRequest({ header: { ...(input.header && typeof input.header === 'object' ? input.header : {}), project, title, ...(department && { department }) }, lines: [] }).id;
+        return { text: `Đã tạo phiếu #${requestId}${count ? ` với ${count} món` : ''}, đang soạn`, request: requestId };
+      },
+      add({ request }) {
+        requestId = store.getRequest(request).id;
+        return { text: `Thêm ${count} món vào phiếu #${request}`, request };
+      },
+    };
+    // Tạo dự án và thiết bị trước, phiếu sau cùng. Việc đã làm ở lần bấm trước thì bỏ qua.
+    const order = log.plan.map((p, i) => ({ p, i })).sort((a, b) => ['project', 'device', 'request', 'add'].indexOf(a.p.type) - ['project', 'device', 'request', 'add'].indexOf(b.p.type));
+    for (const { p, i } of order) {
+      if (done.some((d) => d.i === i)) continue;
+      done.push({ i, ...step[p.type](p) });
+      store.aiLog.did(log.id, done, req.user);
+    }
+    return { done, requestId };
+  }
 
   const routes = [
     // Để lần mở sau biết cổng này đang là app này hay phần mềm khác. Không trả về dữ liệu gì.
@@ -265,14 +343,22 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/backups$/, async (req) => { await readJson(req); store.backup.daily(); return store.backup.list(); }],
     ['POST', /^\/api\/backups\/restore$/, async (req) => { store.backup.restore((await readJson(req)).name); return store.backup.list(); }],
     // Khóa AI chỉ nằm trên máy này, không bao giờ trả về trình duyệt.
-    ['GET', /^\/api\/ai$/, () => ({ ready: Boolean(store.getMeta('aiKey')) })],
+    ['GET', /^\/api\/ai$/, () => ({ ready: Boolean(store.getMeta('aiKey')), data: aiReads() })],
+    ['PUT', /^\/api\/ai\/data$/, async (req) => {
+      const on = (await readJson(req)).on === true;
+      if (on !== aiReads()) { store.setMeta('aiData', on ? '1' : '0'); store.aiLog.switched(req.user, on); }
+      return { data: on };
+    }],
+    ['GET', /^\/api\/ai\/log$/, () => store.aiLog.list().map(({ userId, ...x }) => x)],
+    ['GET', /^\/api\/data-check$/, () => checkData({ devices: store.catalog(), requests: store.listRequests(), orders: store.orders.list() })],
     ['PUT', /^\/api\/ai$/, async (req) => {
       const key = String((await readJson(req)).key || '').trim();
       if (!/^[\x21-\x7e]{10,300}$/.test(key)) throw new HttpError(400, 'Khóa này không đúng dạng.');
       store.setMeta('aiKey', key);
       return { ready: true };
     }],
-    ['POST', /^\/api\/ai\/chat$/, async (req) => chat({ key: store.getMeta('aiKey'), messages: (await readJson(req)).messages, devices: store.catalog(), fetchImpl })],
+    ['POST', /^\/api\/ai\/chat$/, aiChat],
+    ['POST', /^\/api\/ai\/agree$/, aiAgree],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],
     ['POST', /^\/api\/kits$/, async (req) => { store.createKit(await readJson(req)); return store.kits(); }],

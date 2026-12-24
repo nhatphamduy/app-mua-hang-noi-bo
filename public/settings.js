@@ -1,5 +1,7 @@
 import { h, icon, iconBtn, api, buyLink, toast, confirmBox, dmy, openDialog } from './util.js';
 import { requestName } from './status.js';
+import { deviceDialog, findDevice, loadCatalog } from './catalog.js';
+import { setChatReading } from './ai.js';
 import { me, can, ROLES, askForm, setupLogin, changePassword } from './session.js';
 
 const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`; };
@@ -116,7 +118,52 @@ async function trashSection() {
   return box;
 }
 
-const NOTES = { request: 'lập và sửa phiếu', buy: 'sửa phiếu, đánh dấu đặt và về', approve: 'duyệt, trả lại phiếu', admin: 'tài khoản, sao lưu, link kho, khóa AI' };
+/** Công tắc cho AI đọc dữ liệu và nhật ký AI. */
+async function aiSection() {
+  let [{ data: on }, log] = await Promise.all([api('GET', '/api/ai'), api('GET', '/api/ai/log')]);
+  let all = false;
+  const box = h('div');
+  const toggle = guard(async () => {
+    if (!on && !await confirmBox('Cho AI đọc dữ liệu của app?', 'Khi có người hỏi, app gửi phần liên quan của dự án, phiếu, đơn đặt hàng, giá, tồn kho, lịch sử mua sang Google. Với khóa miễn phí, Google có thể dùng nội dung này để cải tiến sản phẩm và cho người của họ đọc; Google cũng khuyên không gửi thông tin mật lên gói miễn phí. Khóa AI, tài khoản và link Sheet không bao giờ được gửi.', 'Cho phép', { danger: false })) return;
+    ({ data: on } = await api('PUT', '/api/ai/data', { on: !on }));
+    log = await api('GET', '/api/ai/log');
+    setChatReading(on);
+    draw();
+    toast(on ? 'AI đã được đọc dữ liệu' : 'AI không đọc dữ liệu nữa');
+  });
+  const line = (x) => (x.kind === 'switch' ? h('small', {}, x.note) : [
+    h('small', {}, `Đã gửi: ${x.sent.map((s) => `${s.label} (${s.rows} dòng)`).join(', ')}${x.note ? `. ${x.note}` : ''}`),
+    x.done.length ? h('small', {}, `${x.agreedBy} đồng ý lúc ${when(x.agreedAt)}: ${x.done.map((d) => d.text).join('; ')}`) : x.plan.length > 0 && h('small', {}, `AI soạn ${x.plan.length} việc, chưa ai đồng ý`)]);
+  const draw = () => box.replaceChildren(section('AI đọc dữ liệu',
+    h('p', {}, on ? 'Đang bật: AI tra được dự án, phiếu, đơn đặt hàng, giá, tồn kho, lịch sử mua. Phần liên quan tới câu hỏi được gửi sang Google.' : 'Đang tắt: AI chỉ thấy danh mục thiết bị và nội dung chat. AI vẫn soạn được dự án, phiếu, thiết bị theo lời nhắn.'),
+    h('button', { type: 'button', class: `btn${on ? '' : ' primary'}`, 'aria-pressed': String(on), onclick: toggle }, icon(on ? 'close' : 'check'), on ? 'Tắt' : 'Bật'),
+    h('details', { class: 'set-more', open: all, ontoggle: (e) => { all = e.currentTarget.open; } }, h('summary', {}, `Nhật ký AI (${log.length}${log.length === 200 ? ' dòng mới nhất' : ''})`),
+      h('div', { class: 'set-list' }, log.map((x) => h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, `${when(x.at)}${x.by ? ` · ${x.by}` : ''}`), line(x)))),
+        !log.length && h('p', { class: 'muted' }, 'Chưa có lượt nào')))));
+  draw();
+  return box;
+}
+
+/** Chỗ dữ liệu còn thiếu hoặc nghi trùng. Chỉ liệt kê, người dùng tự sửa. */
+async function checkSection() {
+  const box = h('div');
+  const opened = new Set();
+  const load = async () => {
+    const groups = await api('GET', '/api/data-check');
+    const n = groups.reduce((x, g) => x + g.items.length, 0);
+    const fix = (x) => guard(async () => { await loadCatalog(); const d = findDevice(x.deviceId); if (!d) await load(); else if (await deviceDialog(d)) await load(); });
+    box.replaceChildren(section('Kiểm tra dữ liệu', h('p', {}, n ? 'Những chỗ nên xem lại để dữ liệu gọn và AI tra đúng. App chỉ liệt kê, không tự sửa hay xóa.' : 'Không thấy chỗ nào cần sửa.'),
+      h('button', { type: 'button', class: 'btn', onclick: guard(load) }, icon('refresh'), 'Kiểm tra lại'),
+      h('div', {}, groups.filter((g) => g.items.length).map((g) => h('details', { class: 'set-more', open: opened.has(g.key), ontoggle: (e) => { if (e.currentTarget.open) opened.add(g.key); else opened.delete(g.key); } }, h('summary', {}, `${g.title} (${g.items.length})`),
+        h('div', { class: 'set-list' }, g.items.slice(0, 200).map((x) => h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, x.text), x.sub && h('small', {}, x.sub)),
+          x.requestId ? h('a', { class: 'btn', href: `#/request/${x.requestId}` }, 'Mở phiếu') : x.orderId ? h('a', { class: 'btn', href: `#/order/${x.orderId}` }, 'Mở đơn') : h('button', { type: 'button', class: 'btn', onclick: fix(x) }, 'Sửa'))),
+          g.items.length > 200 && h('p', { class: 'muted' }, `Còn ${g.items.length - 200} mục nữa, hãy sửa bớt rồi kiểm tra lại.`)))))));
+  };
+  await load();
+  return box;
+}
+
+const NOTES = { request: 'lập và sửa phiếu', buy: 'sửa phiếu, đánh dấu đặt và về', approve: 'duyệt, trả lại phiếu', admin: 'tài khoản, sao lưu, link kho, khóa AI, cho AI đọc dữ liệu' };
 /** Ô chọn quyền. Trả về phần tử và hàm đọc các quyền đang chọn. */
 function rolePicker(chosen) {
   const boxes = ROLES.map(([key, label]) => [key, h('input', { type: 'checkbox', checked: chosen.includes(key) }), label]);
@@ -165,7 +212,7 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
 
 /** focus: 'kho' thì cuộn tới phần kho. */
 export async function settingsView(root, focus) {
-  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && departmentsSection(), can.admin && stocksSection(), can.admin && backupSection(), can.edit && trashSection(), me.canStop && stopSection()]);
+  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && departmentsSection(), can.admin && stocksSection(), can.admin && aiSection(), can.edit && checkSection(), can.admin && backupSection(), can.edit && trashSection(), me.canStop && stopSection()]);
   root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections.filter(Boolean)));
   if (focus) document.getElementById(focus)?.scrollIntoView();
 }

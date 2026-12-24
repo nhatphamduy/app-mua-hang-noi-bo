@@ -91,7 +91,7 @@ Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, tr�
 - **Người đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
 - **Người mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
 - **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
-- **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, xóa hẳn phiếu.
+- **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, công tắc cho AI đọc dữ liệu, nhật ký AI, xóa hẳn phiếu.
 
 Duyệt chỉ để ghi nhận: phiếu chưa duyệt vẫn đặt mua được. Mỗi lần gửi, duyệt, trả lại đều được ghi lại. Đổi dự án, món hoặc số lượng sau khi duyệt thì phiếu hiện "Đã sửa sau khi duyệt"; ghi chú, giá, "Đặt", "Về" thì không. Xuất Excel mà ô người duyệt còn trống thì app ghi tên người đã duyệt, chữ ký vẫn ký tay.
 
@@ -107,7 +107,26 @@ Nút "Chat AI" trên thanh đầu trang ẩn hoặc hiện cửa sổ chat; nút
 
 Dùng Gemini API của Google, gói miễn phí. Mỗi máy chạy app cần một khóa lấy ở https://aistudio.google.com/apikey rồi dán vào cửa sổ chat; khi đã bật đăng nhập thì chỉ quản trị dán hoặc đổi khóa được. Khóa nằm trong `data/app.db`, nên đừng gửi thư mục `data` cho người khác. Khóa của tài khoản chưa bật thanh toán thì không phát sinh phí; hết lượt thì chờ.
 
-App gửi cho Google nội dung chat và tên, hãng, mã, quy cách trong danh mục; không gửi tồn kho, giá, phiếu, dự án, nên AI không trả lời được các câu về những thứ đó. Ở gói miễn phí Google có thể đọc và dùng nội dung này. Tên model khai báo ở `lib/ai.js`.
+App gửi cho Google nội dung chat và tên, hãng, mã, quy cách trong danh mục. Theo điều khoản của Google (https://ai.google.dev/gemini-api/terms), ở gói miễn phí Google có thể dùng nội dung gửi lên để cải tiến sản phẩm và cho người của họ đọc, và khuyên không gửi thông tin mật; gói trả phí thì không dùng để cải tiến sản phẩm. Tên model khai báo ở `lib/ai.js`.
+
+### AI đọc dữ liệu của app
+
+Công tắc nằm ở Cài đặt > AI đọc dữ liệu, mặc định tắt; khi đã bật đăng nhập thì chỉ quản trị đổi được.
+
+- **Tắt:** AI chỉ thấy danh mục và nội dung chat, không trả lời được về dự án, phiếu, giá, tồn kho.
+- **Bật:** AI tra được dự án, phiếu (kể cả số đã về, đã nhận), đơn đặt hàng, tồn kho, giá, lịch sử mua, món cần mua, đúng bằng quyền xem của người đang hỏi. Mỗi câu hỏi app chỉ gửi các hàng liên quan, tối đa 60 hàng một lần tra. Dưới câu trả lời có dòng "Đã đọc" ghi loại dữ liệu đã gửi. Tắt lại thì các câu trả lời cũ có dữ liệu không được gửi lại nữa.
+
+Khóa AI, tài khoản, mật khẩu, phiên đăng nhập và link Sheet không bao giờ được gửi; mọi link trong ghi chú cũng bị bỏ. AI chỉ đọc qua lớp tra cứu ở `lib/ai-data.js`: muốn thêm loại dữ liệu hay bớt cột thì sửa ở đó.
+
+### AI soạn dự án, phiếu, thiết bị
+
+Nhắn "tạo dự án…", "tạo phiếu…", "thêm vào phiếu 12…", "thêm vào danh mục…" thì AI đưa một bản nháp. App chỉ ghi khi bạn bấm đồng ý, bằng quyền của chính bạn; có món thì bạn xem lại bảng món trước. Phiếu AI soạn ở trạng thái "Đang soạn", bạn tự bấm "Gửi mua hàng". AI không xóa, sửa, gửi mua hàng, đặt hàng, ghi hàng về, duyệt hay đổi giá được.
+
+Cài đặt > AI đọc dữ liệu > Nhật ký AI ghi ai hỏi, lúc nào, loại dữ liệu nào đã gửi đi, AI soạn gì và ai đồng ý. Nhật ký không ghi nội dung chat, giữ 5000 dòng mới nhất, không bị đổi khi khôi phục bản sao lưu; khi đã bật đăng nhập thì chỉ quản trị xem được.
+
+## Kiểm tra dữ liệu
+
+Cài đặt > Kiểm tra dữ liệu liệt kê món thiếu mã hàng, hãng, đơn vị tính, món nghi trùng nhau, thiết bị chưa phân bộ phận, phiếu chưa ghi dự án hoặc bộ phận, và đơn đang chờ có dòng khác với phiếu. App chỉ liệt kê, bạn bấm "Sửa", "Mở phiếu" hoặc "Mở đơn" để tự sửa.
 
 ## Quét mã
 
@@ -133,7 +152,7 @@ Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục đượ
 
 ## Tồn kho từ Google Sheet
 
-App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem. 
+App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.
 
 Thêm, sửa, tắt hay bỏ kho ở Cài đặt > Kho Google Sheet (nút mắt xích cạnh giờ đọc kho mở mục này), dùng được nhiều Sheet cùng lúc. Khi đã bật đăng nhập thì chỉ quản trị sửa được.
 

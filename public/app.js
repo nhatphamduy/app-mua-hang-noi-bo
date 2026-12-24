@@ -56,12 +56,20 @@ let pendingFile = null;
 // Dự án của trang đang mở, để phiếu tạo từ chat AI vào đúng dự án.
 let project = '';
 let pendingRows = null;
-setChatFallback({ id: null, label: 'phiếu mới', add: async ({ rows }) => { pendingRows = { rows }; return newRequest('/ai', null, project); } });
-async function newRequest(then = '', file = null, inProject = '') {
-  pendingFile = file;
+/** Thông tin chung cho phiếu mới: người đề xuất, bộ phận của lần trước, ngày hôm nay. */
+function newHeader(inProject = '') {
   let last = {};
   try { last = JSON.parse(localStorage.getItem('dnmh-me')) || {}; } catch { /* lần đầu dùng */ }
-  const r = await api('POST', '/api/requests', { header: { ...last, project: inProject, date: today(), type: config.requestTypes[0] }, lines: [] });
+  return { ...last, project: inProject, date: today(), type: config.requestTypes[0] };
+}
+setChatFallback({
+  id: null, label: 'phiếu mới', project: () => project, header: newHeader, refresh: () => { if (!leave) route(); },
+  add: async ({ rows }) => { pendingRows = { rows }; return newRequest('/ai', null, project); },
+  open(id, rows) { pendingRows = rows.length ? { rows } : null; location.hash = `#/request/${id}${rows.length ? '/ai' : ''}`; },
+});
+async function newRequest(then = '', file = null, inProject = '') {
+  pendingFile = file;
+  const r = await api('POST', '/api/requests', { header: newHeader(inProject), lines: [] });
   location.hash = `#/request/${r.id}${then}`;
   return r.id;
 }

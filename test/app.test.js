@@ -1272,7 +1272,7 @@ test('chat AI: nhớ các lượt trước, chỉ kèm danh sách mới nhất, 
     assert.match(input, /NGƯỜI DÙNG: cần van SMC sy-3120[^]*TRỢ LÝ: Đã đổi\.\nDANH SÁCH HIỆN TẠI: \[.*SY-3120.*\][^]*NGƯỜI DÙNG: tăng van lên 2$/);
     assert.equal(input.includes('Danh sách rất cũ'), false);
     answers({ reply: 'Tôi không thấy tồn kho.', items: [], ask: [] });
-    assert.deepEqual((await chat([{ role: 'user', text: 'kho còn không' }])).data, { reply: 'Tôi không thấy tồn kho.', items: [], ask: [] });
+    assert.deepEqual((({ log, ...x }) => x)((await chat([{ role: 'user', text: 'kho còn không' }])).data), { reply: 'Tôi không thấy tồn kho.', items: [], ask: [], plan: [], read: [] });
     answers({ reply: '', items: [], ask: [] });
     assert.equal((await chat([{ role: 'user', text: 'a' }])).status, 502);
     answers({ reply: 'ok', items: [], ask: [] });
