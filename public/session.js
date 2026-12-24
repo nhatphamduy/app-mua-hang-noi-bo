@@ -2,7 +2,7 @@ import { h, icon, api, toast, openDialog } from './util.js';
 
 /** Người đang dùng. enabled: app có bật đăng nhập không; chưa bật thì ai cũng làm được mọi việc như trước. */
 export const me = { enabled: false, user: null, canSetup: false };
-export const ROLES = [['request', 'Đề nghị'], ['buy', 'Mua hàng'], ['approve', 'Duyệt'], ['admin', 'Quản trị']];
+export const ROLES = [['request', 'Người đề nghị'], ['buy', 'Người mua hàng'], ['approve', 'Duyệt'], ['admin', 'Quản trị']];
 const has = (r) => Boolean(me.user?.roles.includes(r));
 export const can = {
   get request() { return !me.enabled || has('request') || has('admin'); },

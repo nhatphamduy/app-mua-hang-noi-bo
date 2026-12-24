@@ -14,10 +14,10 @@ Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào l
 
 ## Vai trò
 
-Nút "Đề nghị | Mua hàng" ở góc trên đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
+Nút "Người đề nghị | Người mua hàng" ở góc trên đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
 
-- **Đề nghị:** lập phiếu, xuất Excel.
-- **Mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
+- **Người đề nghị:** lập phiếu, xuất Excel.
+- **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
 
 ## Cần mua
 
@@ -37,8 +37,8 @@ File Excel theo form chung không có giá. Nút "Excel kèm giá" ở màn hìn
 
 Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, trên chính máy đang chạy app; người bật là quản trị và tạo tài khoản cho người khác. Một người có thể có nhiều quyền:
 
-- **Đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
-- **Mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
+- **Người đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
+- **Người mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
 - **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
 - **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, xóa hẳn phiếu.
 

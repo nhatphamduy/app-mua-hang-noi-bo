@@ -504,6 +504,8 @@ dialog .dlg-body form{max-height:none}
 a.pill{text-decoration:none;overflow:hidden;text-overflow:ellipsis}
 a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media (max-width:700px){.buy-price{grid-template-columns:1fr 1fr}}
+/* Điện thoại hẹp: hai nút vai trò chia đều một hàng, bỏ hình cho đủ chỗ chữ. */
+@media (max-width:480px){.role:not([hidden]){flex-basis:100%;order:1}.role button{flex:1;justify-content:center}.role svg{display:none}}
 
 /* Tài khoản, duyệt phiếu */
 #account{display:flex;align-items:center;gap:10px;font-size:13px;white-space:nowrap}
