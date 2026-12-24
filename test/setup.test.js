@@ -38,3 +38,17 @@ test('máy mới tự nối theo ket-noi.txt một lần, ngắt rồi thì thô
   server.defaultLink(file);
   assert.equal(server.sync.status().folder, '');
 });
+
+test('đồng bộ khi mở trang', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mo-'));
+  const shared = path.join(dir, 'chung'); mkdirSync(shared);
+  const server = createApp({ dataDir: path.join(dir, 'data') });
+  t.after(async () => { await new Promise((r) => { server.close(r); }); rmSync(dir, { recursive: true, force: true }); });
+  server.sync.configure(shared);
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  const before = server.sync.status().at;
+  await new Promise((r) => { setTimeout(r, 10); });
+  await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
+  await new Promise((r) => { setTimeout(r, 100); });
+  assert.ok(server.sync.status().at > before);
+});

@@ -42,7 +42,6 @@ const MAX_BODY = 8 * 1024 * 1024;
 // File cả dự án có kèm ảnh nên lớn hơn.
 const MAX_PROJECT = 40 * 1024 * 1024;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
-const SYNC_EVERY_MS = 60 * 1000;
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
@@ -493,6 +492,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       try { name = decodeURIComponent(pathname); } catch { throw new HttpError(404, 'Không tìm thấy.'); }
       const file = path.normalize(path.join(PUBLIC, name === '/' ? 'index.html' : name));
       if (!file.startsWith(PUBLIC + path.sep)) throw new HttpError(404, 'Không tìm thấy.');
+      // Danh sách chung chỉ đồng bộ lúc mở app: khi khởi động và mỗi lần mở lại trang.
+      if (name === '/') store.sync.cycle();
       sendFile(req, res, file);
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(e);
@@ -569,7 +570,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     server.backup.daily();
     server.defaultLink(path.join(ROOT, 'ket-noi.txt'));
     server.sync.cycle();
-    setInterval(() => server.sync.cycle(), SYNC_EVERY_MS).unref();
     server.updater.check();
     setInterval(() => server.updater.check(), UPDATE_CHECK_MS).unref();
     setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();
