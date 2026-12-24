@@ -70,6 +70,15 @@ test('hai máy đồng bộ qua Apps Script: gửi, nhận, ảnh, sai khóa', a
   await a.sync.cycle(); await a.sync.cycle();
   assert.ok(!google.calls.includes('put'), 'không đổi gì thì không gửi lại');
 
+  // Link có khóa không nằm trong bản sao lưu, khôi phục thì giữ link đang dùng.
+  a.backup.daily();
+  const copy = path.join(dir, 'a', 'backups', a.backup.list().items[0].name);
+  const saved = new (await import('node:sqlite')).DatabaseSync(copy);
+  assert.equal(saved.prepare("SELECT COUNT(*) AS n FROM meta WHERE key IN ('syncKey','syncLink')").get().n, 0);
+  saved.close();
+  a.backup.restore(a.backup.list().items[0].name);
+  assert.equal(a.sync.status().folder, link);
+
   b.sync.configure(link.replace(/key=.*/, 'key=sai-khoa-sai-khoa-sai'));
   assert.match((await b.sync.cycle()).error, /Sai khóa/);
 });
