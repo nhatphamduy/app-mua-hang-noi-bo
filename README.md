@@ -160,6 +160,19 @@ Nên để bản sao lưu ở ổ khác: sửa dòng `BACKUP_DIR` trong `data/ca
 
 Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục được cho tới khi xóa hẳn.
 
+## Danh sách thiết bị dùng chung
+
+Mỗi người cài app trên máy của mình; dự án, phiếu và đơn hàng nằm riêng ở máy đó. Chỉ danh sách thiết bị (tên, loại, hãng, mã, quy cách, ảnh, link, thông số, bộ phận) được dùng chung.
+
+1. Cài [Google Drive cho máy tính](https://www.google.com/drive/download/) và đăng nhập tài khoản chung của công ty.
+2. Trong Drive tạo một thư mục, ví dụ `Danh sach thiet bi`. Máy đã có dữ liệu đầy đủ nhất kết nối trước.
+3. Máy khác chờ Drive tải xong thư mục rồi mới kết nối: mở Cài đặt > Danh sách chung, dán đường dẫn thư mục, bấm Lưu.
+
+- App đồng bộ mỗi phút và khi mở. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
+- Xóa món chỉ mất trên máy người xóa.
+- Số tồn kho không đi qua thư mục chung, mỗi máy đọc từ Google Sheet.
+- Đừng sửa tay các file trong thư mục chung.
+
 ## Tồn kho từ Google Sheet
 
 App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.

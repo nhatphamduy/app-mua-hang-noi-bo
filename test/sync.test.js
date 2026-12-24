@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openStore } from '../lib/db.js';
+
+const seedDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'seed');
+function setup(t) {
+  const root = mkdtempSync(path.join(tmpdir(), 'sync-'));
+  const shared = mkdtempSync(path.join(tmpdir(), 'drive-'));
+  const stores = [];
+  t.after(() => { for (const s of stores) s.close(); rmSync(root, { recursive: true, force: true }); rmSync(shared, { recursive: true, force: true }); });
+  const machine = (name) => { const s = openStore({ dataDir: path.join(root, name), seedDir }); stores.push(s); return s; };
+  return { shared, machine };
+}
+const codes = (s) => s.catalog().flatMap((d) => d.variants.map((v) => `${d.name}|${v.brand}|${v.code}|${v.spec}`)).sort();
+const byCode = (s, code) => s.catalog().find((d) => d.variants.some((v) => v.code === code));
+const add = (s, name, code, extra = {}) => s.saveDevice(null, { name, variants: [{ code, ...extra }] });
+const edit = (s, code, change) => { const d = byCode(s, code); return s.saveDevice(d.id, { ...d, ...change }); };
+const pause = () => new Promise((r) => { setTimeout(r, 5); });
+
+test('hai máy: thêm, sửa, ảnh, máy mới nhận bản đã sửa, không trùng', async (t) => {
+  const { shared, machine } = setup(t);
+  const a = machine('a');
+  const seedCode = a.catalog().find((d) => d.variants[0].code).variants[0].code;
+  edit(a, seedCode, { name: 'Tên đã sửa ở máy A' });
+  writeFileSync(path.join(a.imageDir, 'anh-thu_10x10.jpg'), 'x');
+  add(a, 'Món riêng của A', 'A-001', { image: 'anh-thu_10x10.jpg' });
+  assert.equal(a.sync.configure(shared).error, '');
+
+  const b = machine('b');
+  b.sync.configure(shared);
+  assert.equal(b.sync.status().error, '');
+  assert.equal(byCode(b, seedCode).name, 'Tên đã sửa ở máy A');
+  assert.ok(existsSync(path.join(b.imageDir, byCode(b, 'A-001').variants[0].image)));
+  a.sync.run();
+  assert.deepEqual(codes(b), codes(a));
+
+  await pause();
+  add(b, 'Món của B', 'B-001');
+  edit(b, 'A-001', { name: 'B sửa lại' });
+  b.sync.run(); a.sync.run();
+  assert.equal(byCode(a, 'A-001').name, 'B sửa lại');
+  assert.deepEqual(codes(b), codes(a));
+  assert.equal(a.sync.run().sent, 0);
+  assert.equal(b.sync.run().sent, 0);
+});
+
+test('hai máy tự thêm cùng một mã thì không thành hai món; xóa chỉ ở máy xóa; dự án không ra thư mục chung', async (t) => {
+  const { shared, machine } = setup(t);
+  const a = machine('a');
+  const b = machine('b');
+  a.createProject({ name: 'Dự án bí mật' });
+  a.sync.configure(shared); b.sync.configure(shared);
+  add(a, 'Van điện', 'V-9'); add(b, 'Van điện', 'V-9');
+  for (let i = 0; i < 3; i += 1) { a.sync.run(); b.sync.run(); }
+  const count = (s) => codes(s).filter((x) => x.includes('|V-9|')).length;
+  assert.equal(count(a), 1); assert.equal(count(b), 1);
+  await pause();
+  edit(a, 'V-9', { name: 'Van điện từ' });
+  a.sync.run(); b.sync.run();
+  assert.equal(byCode(b, 'V-9').name, 'Van điện từ');
+  assert.equal(count(b), 1);
+  b.deleteDevice(byCode(b, 'V-9').id);
+  b.sync.run(); a.sync.run(); b.sync.run();
+  assert.equal(count(a), 1); assert.equal(count(b), 0);
+  const { readdirSync, readFileSync } = await import('node:fs');
+  for (const f of readdirSync(path.join(shared, 'thiet-bi'))) assert.doesNotMatch(readFileSync(path.join(shared, 'thiet-bi', f), 'utf8'), /bí mật/);
+});
+
+test('thư mục không còn thì báo lỗi, app vẫn chạy', (t) => {
+  const { shared, machine } = setup(t);
+  const a = machine('a');
+  assert.throws(() => a.sync.configure('khong/co'), /Không thấy thư mục/);
+  a.sync.configure(shared);
+  rmSync(shared, { recursive: true, force: true });
+  assert.match(a.sync.run().error, /Google Drive/);
+});
+
+test('thêm mã vào thẻ, gộp thẻ lan sang máy khác; bản trùng từ kho không làm món bị nhân đôi', async (t) => {
+  const { shared, machine } = setup(t);
+  const a = machine('a');
+  add(a, 'Cảm biến X', 'X-1'); add(a, 'Cảm biến Y', 'Y-1');
+  a.sync.configure(shared);
+  const b = machine('b'); const c = machine('c');
+  b.sync.configure(shared);
+  await pause();
+  const card = byCode(b, 'X-1');
+  b.saveDevice(card.id, { ...card, variants: [...card.variants, { code: 'X-2' }] });
+  b.sync.run(); a.sync.run();
+  assert.deepEqual(byCode(a, 'X-2').variants.map((v) => v.code).sort(), ['X-1', 'X-2']);
+  await pause();
+  a.mergeDevices({ ids: [byCode(a, 'X-1').id, byCode(a, 'Y-1').id], name: 'Cảm biến chung' });
+  const stock = [{ id: 'k1', code: 'ZZ-7', name: 'Món kho', brand: '', unit: '' }];
+  a.addStockItems(stock); b.addStockItems(stock); c.addStockItems(stock);
+  c.sync.configure(shared);
+  for (let i = 0; i < 3; i += 1) { a.sync.run(); b.sync.run(); c.sync.run(); }
+  for (const s of [a, b, c]) {
+    assert.equal(byCode(s, 'X-1').name, 'Cảm biến chung');
+    assert.equal(byCode(s, 'X-1').id, byCode(s, 'Y-1').id);
+    assert.equal(codes(s).filter((x) => x.includes('|ZZ-7|')).length, 1);
+  }
+  assert.deepEqual(codes(b), codes(a));
+  assert.deepEqual(codes(c), codes(a));
+});

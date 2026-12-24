@@ -39,6 +39,7 @@ const MAX_BODY = 8 * 1024 * 1024;
 // File cả dự án có kèm ảnh nên lớn hơn.
 const MAX_PROJECT = 40 * 1024 * 1024;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
+const SYNC_EVERY_MS = 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
 /**
@@ -109,7 +110,7 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop|ai\/log)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync)(\/|$)/.test(pathname) && !(method === 'GET' && pathname === '/api/sync')) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
@@ -351,6 +352,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['GET', /^\/api\/backups$/, () => store.backup.list()],
     ['POST', /^\/api\/backups$/, async (req) => { await readJson(req); store.backup.daily(); return store.backup.list(); }],
     ['POST', /^\/api\/backups\/restore$/, async (req) => { store.backup.restore((await readJson(req)).name); return store.backup.list(); }],
+    // Danh sách thiết bị dùng chung qua một thư mục đã đồng bộ lên mạng (Google Drive).
+    ['GET', /^\/api\/sync$/, () => store.sync.status()],
+    ['PUT', /^\/api\/sync$/, async (req) => store.sync.configure((await readJson(req)).folder)],
+    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); return store.sync.run(); }],
     // Khóa AI chỉ nằm trên máy này, không bao giờ trả về trình duyệt.
     ['GET', /^\/api\/ai$/, () => ({ ready: Boolean(store.getMeta('aiKey')), data: aiReads() })],
     ['PUT', /^\/api\/ai\/data$/, async (req) => {
@@ -479,6 +484,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   });
   server.on('close', () => store.close());
   server.backup = store.backup;
+  server.sync = store.sync;
   return server;
 }
 
@@ -524,6 +530,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     writeTemplate(dataDir);
     if (process.env.OPEN_BROWSER) openBrowser(site);
     server.backup.daily();
+    server.sync.run();
+    setInterval(() => server.sync.run(), SYNC_EVERY_MS).unref();
     setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();
   });
 }

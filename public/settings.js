@@ -98,6 +98,32 @@ async function backupSection() {
   return box;
 }
 
+/** Danh sách thiết bị dùng chung cả công ty qua một thư mục Google Drive. */
+async function syncSection() {
+  let data = await api('GET', '/api/sync');
+  const box = h('div');
+  const input = h('input', { type: 'text', class: 'input', 'aria-label': 'Đường dẫn thư mục chung', placeholder: 'G:\\My Drive\\Danh sach thiet bi', value: data.folder });
+  const act = (method, body, done) => guard(async () => {
+    data = await api(method, '/api/sync', body);
+    input.value = data.folder;
+    await loadCatalog();
+    draw();
+    if (data.error) throw new Error(data.error);
+    toast(done);
+  });
+  const draw = () => box.replaceChildren(section('Danh sách chung',
+    h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua một thư mục Google Drive trên máy. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,
+    h('div', { class: 'set-list' },
+      h('div', { class: 'set-row' }, h('div', { class: 'grow' }, input),
+        h('button', { type: 'button', class: 'btn primary', onclick: (e) => act('PUT', { folder: input.value }, input.value.trim() ? 'Đã kết nối' : 'Đã ngắt')(e) }, 'Lưu'),
+        data.folder && h('button', { type: 'button', class: 'btn', onclick: act('POST', {}, 'Đã đồng bộ') }, 'Đồng bộ ngay')),
+      data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
+      data.folder && data.at && h('p', { class: 'muted' }, `Đồng bộ lúc ${when(data.at)}. Nhận ${data.received} mã, gửi ${data.sent} mã.`),
+      !data.folder && h('p', { class: 'muted' }, 'Chưa kết nối. Để trống rồi Lưu là ngắt kết nối.'))));
+  draw();
+  return box;
+}
+
 /** Thùng rác: phiếu đã xóa, đưa lại hoặc xóa hẳn. */
 async function trashSection() {
   let items = await api('GET', '/api/trash');
@@ -213,7 +239,7 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
 /** Mỗi lần chỉ hiện một phần, chọn ở cột bên trái. focus: phần mở sẵn, ví dụ 'kho'. */
 export async function settingsView(root, focus) {
   const parts = [
-    ['tai-khoan', 'user', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin],
+    ['tai-khoan', 'user', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
     ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
     ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);
