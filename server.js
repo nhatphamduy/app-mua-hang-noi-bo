@@ -313,8 +313,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       const gone = device?.variants.filter((v) => !kept.has(v.id)).map((v) => v.id) || [];
       if (!gone.length) return store.saveDevice(Number(id), input);
       requireDelete(req);
-      store.sync.markDeleted(gone);
-      return store.saveDevice(Number(id), input);
+      const confirmDeleted = store.sync.markDeleted(gone);
+      const saved = store.saveDevice(Number(id), input);
+      confirmDeleted();
+      return saved;
     }],
     ['GET', /^\/api\/brands$/, () => store.brandAliases()],
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
@@ -322,8 +324,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/variants\/(\d+)\/split$/, (req, id) => store.splitVariant(Number(id))],
     ['DELETE', /^\/api\/devices\/(\d+)$/, (req, id) => {
       requireDelete(req);
-      store.sync.markDeleted(store.catalog().find((d) => d.id === Number(id))?.variants.map((v) => v.id) || []);
+      const confirmDeleted = store.sync.markDeleted(store.catalog().find((d) => d.id === Number(id))?.variants.map((v) => v.id) || []);
       store.deleteDevice(Number(id));
+      confirmDeleted();
       return {};
     }],
     ['PUT', /^\/api\/delete-password$/, async (req) => {

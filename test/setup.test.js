@@ -70,6 +70,17 @@ test('xóa thiết bị hay bỏ mã cần mật khẩu; mật khẩu đi theo t
   const fewer = { ...made, variants: [made.variants[0]] };
   assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, fewer)).data.needPassword, true);
   assert.equal((await call(b, 'DELETE', `/api/devices/${made.id}`, undefined, 'sai')).status, 403);
-  assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, fewer, 'mat-khau-1')).status, 200);
+  // Lưu không được (thiết bị vừa sửa nơi khác) thì không được xóa mã ở máy nào.
+  a.sync.run(); b.sync.run();
+  assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, { ...fewer, version: 999 }, 'mat-khau-1')).status, 409);
+  b.sync.run(); a.sync.run(); b.sync.run();
+  for (const s of [a, b]) {
+    const list = (await call(s, 'GET', '/api/catalog', undefined, 'mat-khau-1')).data;
+    const codes = (list.devices || list).flatMap((d) => d.variants.map((v) => v.code));
+    assert.ok(codes.includes('D-1') && codes.includes('D-2'));
+  }
+  const now = (await call(b, 'GET', '/api/catalog')).data;
+  const current = (now.devices || now).find((d) => d.id === made.id);
+  assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, { ...current, variants: current.variants.filter((v) => v.code === 'D-1') }, 'mat-khau-1')).status, 200);
   assert.equal((await call(b, 'DELETE', `/api/devices/${made.id}`, undefined, 'mat-khau-1')).status, 200);
 });

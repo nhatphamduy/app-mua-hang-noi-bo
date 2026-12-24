@@ -130,8 +130,9 @@ test('xóa có quyền lan sang mọi máy, kể cả máy nối sau; thêm lạ
   await pause();
   for (const code of ['X-9', seedCode]) {
     const d = byCode(a, code);
-    a.sync.markDeleted(d.variants.map((v) => v.id));
+    const confirm = a.sync.markDeleted(d.variants.map((v) => v.id));
     a.deleteDevice(d.id);
+    confirm();
   }
   a.sync.run(); b.sync.run();
   assert.equal(byCode(b, 'X-9'), undefined);
