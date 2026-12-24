@@ -93,7 +93,7 @@ export const thumb = (image, cls = '', name = '') => {
   const [mark, title] = image.startsWith('dong-') ? ['Cùng dòng', 'Ảnh cùng dòng, có thể khác chi tiết'] : image.startsWith('mau-') ? ['Minh họa', 'Ảnh minh họa loại sản phẩm, không phải đúng món này'] : [];
   return h('span', { class: `thumb ${cls}`, title }, h('img', { src: `/images/${image}`, alt: '', loading: 'lazy' }), mark && h('i', {}, mark));
 };
-export const buyLink = (link) => link && h('a', { class: 'icon', href: link, target: '_blank', rel: 'noopener noreferrer', title: 'Mở trang mua hàng', 'aria-label': 'Mở trang mua hàng' }, icon('open'));
+export const buyLink = (link, label = 'Mở trang mua hàng') => link && h('a', { class: 'icon', href: link, target: '_blank', rel: 'noopener noreferrer', title: label, 'aria-label': label }, icon('open'));
 
 /** Ô số lượng có nút bớt, thêm. get/set làm việc với số. min = 0: được để 0, không tô đỏ. */
 export function stepper(get, set, label, min = 1) {

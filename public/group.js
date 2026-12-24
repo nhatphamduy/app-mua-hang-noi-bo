@@ -108,7 +108,7 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
     }).filter(Boolean),
     list !== variants ? h('button', { type: 'button', class: 'link', onclick: () => { list = variants; draw(); } }, `Xem cả ${variants.length} mã`) : '',
     h('span', { class: 'grow' }), manage ? h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); manage.edit(); } }, icon('edit'), 'Sửa, thêm mã') : '');
-    box.replaceChildren(found.length ? h('table', {}, h('thead', {}, h('tr', {}, [onAdd && '', '', 'Mã hàng', ...diff, hasStock && 'Kho', hasSpec && 'Quy cách', onAdd ? 'Số lượng' : ''].filter((x) => typeof x === 'string').map((x) => h('th', {}, x)))),
+    box.replaceChildren(found.length ? h('table', {}, h('thead', {}, h('tr', {}, [onAdd && '', '', 'Mã hàng', ...diff, hasStock && 'Tồn kho', hasSpec && 'Quy cách', onAdd ? 'Số lượng' : ''].filter((x) => typeof x === 'string').map((x) => h('th', {}, x)))),
       h('tbody', {}, found.map(row))) : h('div', { class: 'empty' }, icon('search'), h('p', {}, 'Không có mã nào khớp')));
     if (focused) [...top.children].find((x) => x.getAttribute('aria-label') === focused)?.focus();
     drawFoot();

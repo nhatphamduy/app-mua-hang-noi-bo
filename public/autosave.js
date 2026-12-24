@@ -1,4 +1,5 @@
 import { h, api, toast } from './util.js';
+import { ensureIds } from './line-id.js';
 
 const RETRY_MS = 5000;
 
@@ -20,6 +21,7 @@ export function autosave(request, onSaved) {
       if (blocked) throw new Error('Phiếu này đã được sửa ở cửa sổ khác. Hãy tải lại trang.');
       dirty = false;
       status('Đang lưu…');
+      ensureIds(lines);
       try {
         const out = await api('PUT', `/api/requests/${request.id}`, { version, header, lines });
         version = out.version;

@@ -36,6 +36,7 @@ export function sendBox(request, done) {
   };
   const draw = () => box.replaceChildren(...(request.sentAt ? [
     h('span', { class: 'pill good', title: 'Các món của phiếu đang ở mục Cần mua' }, `Đã gửi mua · ${when(request.sentAt)}`),
+    h('a', { class: 'btn', href: `#/track/${request.id}`, title: 'Xem từng món đang mua tới đâu và ghi nhận hàng' }, icon('truck'), 'Theo dõi'),
     can.edit && h('button', { type: 'button', class: 'btn', title: 'Đưa phiếu về đang soạn. Chỉ rút được khi chưa món nào được đặt', onclick: change(false) }, 'Rút lại'),
   ] : [
     h('span', { class: 'pill warn', title: 'Chưa gửi nên các món chưa vào mục Cần mua' }, 'Đang soạn'),

@@ -6,7 +6,7 @@ import { nameOf } from './match.js';
 import { stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
-import { costOf, total, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
+import { costOf, total, receiptGap, receivedOf, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
 
@@ -38,6 +38,7 @@ export function buyerView(root, topActions, request) {
     const toggle = (name, label, on, fn) => h('button', { type: 'button', class: `state${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { fn(!on); changed(); draw(); } }, icon(name), label);
     const need = l.deliveryDate || header.deliveryDate;
     const cost = h('b');
+    const got = receivedOf(l, request.receipts);
     const drawCost = () => { cost.textContent = costOf(l) > 0 ? money(costOf(l)) : ''; };
     drawCost();
     return h('article', { class: `buy-row ${status}` },
@@ -49,8 +50,10 @@ export function buyerView(root, topActions, request) {
         h('div', { class: 'pills' }, [
           need && status !== 'done' && h('span', { class: `pill${need < today() ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
           stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
+          got > 0 && h('span', { class: `pill${got >= total(l) ? ' good' : ''}`, title: ['Người đề nghị ghi', request.receipts[l.uid].by, `ngày ${dmy(request.receipts[l.uid].day)}`].filter(Boolean).join(' ') }, `Đã nhận ${got} / ${total(l)}`),
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
+        receiptGap(l, got) && h('p', { class: 'gap' }, icon('alert'), receiptGap(l, got)),
         status !== 'stock' && h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
           h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),

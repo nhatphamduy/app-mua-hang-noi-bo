@@ -26,7 +26,7 @@ export function projectTotal({ name, requests, query, by, setBy, opened }) {
     return [h('tr', { class: 'sum-row', onclick: () => { if (!String(getSelection())) flip(); } },
       h('td', {}, thumb(x.image, '', x.name)),
       h('td', { class: 'sum-name' }, h('b', {}, x.name), h('small', {}, [x.brand, x.code, x.spec].filter(Boolean).join(' · '))),
-      h('td', { class: 'num', 'data-label': 'Tổng' }, h('b', {}, qty(x.total)), ` ${x.unit}`, x.stock > 0 && h('small', {}, `kho ${qty(x.stock)}`)),
+      h('td', { class: 'num', 'data-label': 'Tổng' }, h('b', {}, qty(x.total)), ` ${x.unit}`, x.stock > 0 && h('small', {}, `lấy kho ${qty(x.stock)}`)),
       h('td', { class: 'num', 'data-label': 'Đã về' }, qty(x.issued), x.short > 0 && h('small', {}, `thiếu ${qty(x.short)}`)),
       h('td', { class: 'num', 'data-label': 'Đơn giá' }, priceRange(x) || (x.unpriced ? h('span', { class: 'muted' }, 'chưa có giá') : 'lấy kho'), x.prices.length > 0 && x.unpriced > 0 && h('small', {}, `${x.unpriced} dòng chưa có giá`)),
       h('td', { class: 'num', 'data-label': 'Thành tiền' }, x.cost ? h('b', {}, money(x.cost)) : ''),

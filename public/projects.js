@@ -147,15 +147,20 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     location.hash = '#/';
   });
 
+  // Người đề nghị bấm vào thẻ: phiếu đang soạn thì mở để sửa, phiếu đã gửi thì xem hàng tới đâu. Người mua luôn vào màn hình mua hàng.
+  const openLink = (r) => `#/${role !== 'buy' && can.edit && r.sentAt ? 'track' : 'request'}/${r.id}`;
+  const actLink = (name, label, title, href) => h('a', { class: 'act', href, title, 'aria-label': title }, icon(name), label);
   const row = (r) => h('article', { class: 'req-row' },
-    h('a', { class: 'req-main', href: `#/request/${r.id}` },
+    h('a', { class: 'req-main', href: openLink(r) },
       h('div', { class: 'info' },
         h('div', { class: 'nm' }, requestName(r.id, r.header.title), h('small', {}, [r.header.title && ` · #${r.id}`, r.header.number && ` · Số ${r.header.number}`].filter(Boolean).join(''))),
-        !project.closed && h('div', { class: 'pills' }, latePill(r.dues)),
+        h('div', { class: 'pills' }, [!project.closed && latePill(r.dues), r.sentAt && r.unreceived > 0 && h('span', { class: 'pill warn', title: 'Người mua đã ghi về, người đề nghị chưa ghi nhận đủ' }, icon('truck'), `${r.unreceived} món về chưa nhận`)].filter(Boolean)),
         h('small', {}, [r.header.requester, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
       h('div', { class: 'req-state' }, h('span', { class: `pill st-${shownStatus(r)}` }, REQUEST_STATUS[shownStatus(r)]),
-        r.status !== 'empty' && progress(r.done, r.need), h('small', {}, `${r.lineCount} món`))),
+        r.status !== 'empty' && progress(r.done, r.need), h('small', {}, r.sentAt && r.need ? `Về ${r.done} · Nhận ${r.received} / ${r.need} món` : `${r.lineCount} món`))),
     h('div', { class: 'acts' }, approvalPill(r.approval),
+      can.edit && role !== 'buy' && actLink('edit', 'Sửa', 'Mở phiếu để sửa', `#/request/${r.id}`),
+      r.sentAt && actLink('truck', 'Theo dõi', 'Xem hàng tới đâu và ghi nhận hàng', `#/track/${r.id}`),
       r.lineCount > 0 && h('a', { class: 'act', href: `/api/requests/${r.id}/excel`, title: `Xuất Excel phiếu #${r.id}`, 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file'), 'Xuất Excel'),
       can.edit && [textBtn('edit', 'Đổi tên', 'Đổi tên phiếu', () => renameRequest(r)),
         textBtn('copy', 'Tạo bản sao', 'Tạo bản sao', () => copy(r)),
@@ -182,7 +187,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     head.replaceChildren(
       h('div', {}, h('a', { class: 'back', href: '#/' }, icon('back'), 'Dự án'),
         h('h1', {}, project.name || NO_PROJECT),
-        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
+        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} · nhận ${sum(requests, 'received')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
       h('div', { class: 'acts' }, ...(project.name && can.edit ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close, project.closed ? 'on' : ''), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])),
       h('div', { class: 'right' }, search,
         h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? 'Mọi phiếu và thiết bị của dự án trong một file Excel. Có đơn giá, chỉ dùng nội bộ' : 'Dự án chưa có phiếu nào để xuất',

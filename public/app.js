@@ -11,6 +11,8 @@ import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
 import { sendBox } from './send.js';
+import { trackView } from './track.js';
+import { mountTips } from './tip.js';
 import { openOwnFile, pickExcel } from './open-file.js';
 
 const view = document.getElementById('view');
@@ -28,12 +30,15 @@ for (const b of document.querySelectorAll('[data-role]')) {
     const before = role;
     role = b.dataset.role;
     drawRole();
+    // Trang Theo dõi là của người đề nghị; sang vai trò mua thì mở phiếu đó ở màn hình mua hàng.
+    if (role === 'buy' && location.hash.startsWith('#/track/')) history.replaceState(null, '', location.hash.replace('track', 'request'));
     if (await route() === false) role = before;
     localStorage.setItem('dnmh-role', role);
     drawRole();
   });
 }
 drawRole();
+mountTips();
 
 const waiting = document.getElementById('nav-waiting');
 async function rememberPeople() {
@@ -100,6 +105,10 @@ async function route() {
       await approveView(view);
     } else if (page === 'review' && Number(id)) {
       await reviewView(view, topActions, Number(id));
+    } else if (page === 'track' && Number(id)) {
+      const off = await trackView(view, topActions, Number(id));
+      if (turn !== routing) return;
+      leave = off;
     } else if (page === 'request' && Number(id) && !can.edit) {
       location.replace(`#/review/${Number(id)}`);
     } else if (page === 'to-buy') {

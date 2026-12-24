@@ -38,6 +38,16 @@ Phiếu mới ở trạng thái "Đang soạn". Soạn xong thì bấm "Gửi mu
 
 Gửi mua hàng khác với gửi duyệt: duyệt chỉ để ghi nhận, phiếu chưa duyệt vẫn gửi mua được. Phiếu tạo bản sao, phiếu mở từ file Excel và phiếu nạp cùng dự án đều bắt đầu là đang soạn. Phiếu có từ trước khi app có nút này được coi là đã gửi.
 
+## Theo dõi và Đã nhận
+
+Thẻ phiếu có hai nút: "Sửa" mở phiếu để soạn, "Theo dõi" mở trang chỉ xem: từng món đang chưa mua, đã đặt hay đã về, hẹn ngày nào. Với người đề nghị, bấm vào thẻ thì phiếu đang soạn mở ra để sửa, phiếu đã gửi mở trang Theo dõi.
+
+- Hàng tới tay thì người đề nghị tích "Đã nhận". Mặc định là nhận đủ, nhận thiếu thì sửa số. App ghi ngày nhận, và tên người nhận khi đã bật đăng nhập.
+- "Đã nhận" tách với "Về" của người mua, tích bên này không đổi bên kia. Hai bên ghi khác nhau thì cả hai màn hình đều báo.
+- Nút "Nhận hết món đã về" ghi một lần cho mọi món người mua đã ghi về. Mục "Về nhưng chưa nhận" lọc các món còn lệch.
+- Ghi nhận hàng không sửa phiếu, nên không đụng tới phiếu người mua đang mở và phiếu đã duyệt vẫn là đã duyệt.
+- Số đã nhận không có trong form Excel của công ty. File "Xuất dữ liệu" có, và nạp lại được. Bản sao của phiếu thì để trống.
+
 ## Cần mua
 
 Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng hoặc theo nhà cung cấp. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.

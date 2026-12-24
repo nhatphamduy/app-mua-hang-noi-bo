@@ -15,7 +15,8 @@ import { canonBrand } from '../public/brands.js';
 import { countRequests, monthsBefore } from '../public/history.js';
 import { combine, indexStock, matchIn, readLinks, unsure, withLink } from '../public/stock-match.js';
 import { groupItems, projectItems } from '../public/group-items.js';
-import { groupProjects, lateness, requestStatus, statusOf } from '../public/status.js';
+import { groupProjects, lateness, receiptGap, requestStatus, statusOf } from '../public/status.js';
+import { placeTip } from '../public/tip.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
 import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
 
@@ -697,6 +698,64 @@ test('gửi mua hàng: phiếu đang soạn không vào Cần mua, kiểm tra tr
   await api('DELETE', `/api/requests/${r.id}`);
 });
 
+test('đã nhận: người đề nghị ghi riêng, không đổi phiếu, đi theo từng dòng', async () => {
+  const day = new Date();
+  const today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const { data: r } = await api('POST', '/api/requests', { header: { project: 'Nhận' }, lines: [{ name: 'A', qty: 5, uid: 'x' }, { name: 'B', qty: 2 }, { name: 'C', qty: 1, note: 'Tồn kho' }] });
+  const [a, b, c] = r.lines.map((l) => l.uid);
+  assert.equal(new Set([a, b, c]).size, 3);
+  const receive = (lines, id = r.id) => api('POST', `/api/requests/${id}/receive`, { lines });
+  const row = async (id = r.id) => (await api('GET', '/api/requests')).data.find((x) => x.id === id);
+  assert.equal((await receive([{ uid: a, qty: 5 }])).status, 409, 'phiếu đang soạn chưa có hàng để nhận');
+  await send(r);
+  assert.deepEqual((await receive([{ uid: a, qty: 3 }, { uid: b, qty: 2 }])).data, { [a]: { qty: 3, day: today, by: '' }, [b]: { qty: 2, day: today, by: '' } });
+  const now = (await api('GET', `/api/requests/${r.id}`)).data;
+  assert.equal(now.version, r.version, 'ghi nhận không đổi phiếu');
+  assert.deepEqual(now.lines, r.lines);
+  assert.deepEqual([(await row()).received, (await row()).unreceived, (await row()).done, (await row()).need], [1, 0, 0, 2]);
+  for (const bad of [[{ uid: a, qty: -1 }], [{ uid: a, qty: '3' }], [{ uid: a }], []]) assert.equal((await receive(bad)).status, 400);
+  assert.equal((await receive([{ uid: b, qty: 0 }, { uid: 'khongco', qty: 1 }])).status, 409);
+  assert.equal((await api('GET', `/api/requests/${r.id}`)).data.receipts[b].qty, 2, 'sai một món thì không ghi món nào');
+  assert.equal((await send(r, false)).status, 409, 'đã nhận hàng thì không rút lại');
+
+  // Người mua đang mở bản cũ vẫn lưu được; đổi thứ tự, chép dòng, xóa dòng không làm lệch sổ.
+  const lines = [{ ...r.lines[1], issued: 2 }, { ...r.lines[0], issued: 5 }, { ...r.lines[0], name: 'A chép' }];
+  const { data: saved, status } = await api('PUT', `/api/requests/${r.id}`, { ...r, lines });
+  assert.equal(status, 200);
+  assert.deepEqual(saved.lines.slice(0, 2).map((l) => l.uid), [b, a]);
+  assert.ok(![a, b, c].includes(saved.lines[2].uid), 'dòng chép ra có mã riêng');
+  assert.deepEqual([saved.receipts[a].qty, saved.receipts[b].qty], [3, 2]);
+  assert.deepEqual([(await row()).done, (await row()).received, (await row()).unreceived], [2, 1, 1]);
+  assert.equal((await api('PUT', `/api/requests/${r.id}`, { ...saved, lines: saved.lines.slice(1) })).status, 200);
+  assert.equal((await receive([{ uid: b, qty: 1 }])).status, 409, 'dòng đã xóa');
+  assert.equal((await receive([{ uid: a, qty: 0 }])).data[a], undefined);
+
+  const { data: copy } = await api('POST', '/api/requests', saved);
+  assert.deepEqual([copy.receipts, copy.lines.some((l) => [a, b, c].includes(l.uid))], [{}, false], 'bản sao để trống');
+  for (const id of [r.id, copy.id]) await api('DELETE', `/api/requests/${id}`);
+  await api('DELETE', `/api/trash/${r.id}`);
+});
+
+test('chú thích của nút: dưới nút, sát mép thì lùi vào, hết chỗ thì lên trên', () => {
+  const [tip, view] = [{ width: 100, height: 30 }, { width: 400, height: 300 }];
+  const at = (left, top) => placeTip({ left, top, width: 20, height: 20 }, tip, view);
+  assert.deepEqual(at(200, 100), { left: 160, top: 128 });
+  assert.deepEqual(at(0, 100), { left: 8, top: 128 });
+  assert.deepEqual(at(380, 100), { left: 292, top: 128 });
+  assert.deepEqual(at(200, 275), { left: 160, top: 237 });
+});
+
+test('so số về và số nhận: hàng lấy kho không báo lệch', () => {
+  const l = (issued, note = '') => ({ name: 'A', qty: 5, issued, note, uid: 'u' });
+  assert.equal(receiptGap(l(0), 0), '');
+  assert.equal(receiptGap(l(5), 5), '');
+  assert.match(receiptGap(l(5), 0), /ghi về 5, chưa nhận/);
+  assert.match(receiptGap(l(5), 3), /ghi về 5, mới nhận 3/);
+  assert.match(receiptGap(l(0), 2), /Đã nhận 2, người mua chưa ghi về/);
+  assert.match(receiptGap(l(1), 2), /mới ghi về 1/);
+  assert.equal(receiptGap(l(0, 'Tồn kho'), 5), '');
+});
+
 test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đánh dấu đặt một lần', async () => {
   const make = async (project, lines, deliveryDate = '') => (await api('POST', '/api/requests', { header: { project, deliveryDate }, lines })).data;
   const van = { name: 'Van gom', code: 'VG-1', brand: 'SMC', unit: 'Cái', qty: 2 };
@@ -739,7 +798,7 @@ const requestsIn = async (name, on = base) => {
   const list = (await (await fetch(`${on}/api/requests`)).json()).filter((r) => r.header.project === name).sort((a, b) => a.id - b.id);
   return Promise.all(list.map(async (r) => (await fetch(`${on}/api/requests/${r.id}`)).json()));
 };
-const content = (list) => list.map(({ header: { project, ...header }, lines }) => ({ header, lines: lines.map(({ deviceId, variantId, ...l }) => l) }));
+const content = (list) => list.map(({ header: { project, ...header }, lines, receipts }) => ({ header, lines: lines.map(({ deviceId, variantId, uid, ...l }) => ({ ...l, receipt: receipts[uid] || null })) }));
 
 test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một file, đúng tiền và trạng thái', async () => {
   await api('POST', '/api/projects', { name: 'Xuất: rỗng' });
@@ -815,8 +874,14 @@ test('nạp dự án: xuất rồi nạp lại ra đúng dữ liệu, nạp hai 
   const { data: a } = await api('POST', '/api/requests', { header: { project: name, title: 'Tủ', date: '2026-12-20', number: '007', requester: 'Nhất', position: 'KS', department: 'KT', checker: 'An', approver: 'Bình', deliveryDate: '2026-12-30', type: 'Mua theo dự án', contract: 'HD-1' }, lines: [full, { name: 'Theo phiếu', qty: 1 }, { name: '=HYPERLINK("x")', code: '0012', qty: 0 }] });
   const { data: b } = await api('POST', '/api/requests', { header: { project: name }, lines: [{ name: 'Món B', qty: 2 }] });
   await api('PUT', '/api/projects', { name, closed: true });
+  // Dòng cuối chưa có số lượng nên gửi phiếu khi mới có hai dòng đầu, rồi mới thêm lại.
+  const { data: two } = await api('PUT', `/api/requests/${a.id}`, { ...a, lines: a.lines.slice(0, 2) });
+  await send(two);
+  Object.assign(a, (await api('PUT', `/api/requests/${a.id}`, { ...a, version: two.version })).data);
+  assert.equal((await api('POST', `/api/requests/${a.id}/receive`, { lines: [{ uid: a.lines[0].uid, qty: 1.25 }] })).status, 200);
   const file = await (await projectFile(name)).arrayBuffer();
   const before = content(await requestsIn(name));
+  assert.equal(before[0].lines[0].receipt.qty, 1.25);
   const devices = (await api('GET', '/api/catalog')).data.length;
 
   const plan = (await loadFile(file)).data;
@@ -969,14 +1034,18 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     const [engineer, buyer, approver] = [await login('kysu'), await login('MuaHang'), await login('duyet')];
     const list = [{ requestId: old.id, index: 0, name: 'Van', code: '', spec: '' }];
     const allowed = {
-      kysu: [engineer, { edit: 200, order: 403, admin: 403, approve: 403 }], muahang: [buyer, { edit: 200, order: 200, admin: 403, approve: 403 }],
-      duyet: [approver, { edit: 403, order: 403, admin: 403, approve: 200 }], sep: [boss, { edit: 200, order: 200, admin: 200, approve: 200 }],
+      kysu: [engineer, { edit: 200, order: 403, admin: 403, approve: 403, receive: 200 }], muahang: [buyer, { edit: 200, order: 200, admin: 403, approve: 403, receive: 403 }],
+      duyet: [approver, { edit: 403, order: 403, admin: 403, approve: 200, receive: 403 }], sep: [boss, { edit: 200, order: 200, admin: 200, approve: 200, receive: 200 }],
     };
     for (const [who, [call, want]] of Object.entries(allowed)) {
       const version = async () => (await call('GET', `/api/requests/${old.id}`)).data.version;
       assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.edit, who);
       assert.equal((await call('POST', '/api/to-buy/order', { on: true, lines: list })).status, want.order, who);
       assert.equal((await call('POST', `/api/requests/${old.id}/send`, { on: true, version: await version() })).status, want.edit, `${who} gửi mua`);
+      const { data: seen } = await call('GET', `/api/requests/${old.id}`);
+      const took = await call('POST', `/api/requests/${old.id}/receive`, { lines: [{ uid: seen.lines[0].uid, qty: 1 }] });
+      assert.equal(took.status, want.receive, `${who} nhận hàng`);
+      if (took.status === 200) assert.ok(took.data[seen.lines[0].uid].by, 'có tên người nhận');
       assert.equal((await call('GET', '/api/users')).status, want.admin, who);
       assert.equal((await call('GET', '/api/backups')).status, want.admin, who);
       assert.equal((await call('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).status, want.admin, who);
@@ -997,6 +1066,8 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     let r = await read();
     r = (await buyer('PUT', `/api/requests/${old.id}`, { ...r, lines: r.lines.map((l) => ({ ...l, note: 'Đã đặt', issued: 1, price: 5000 })) })).data;
     assert.equal(r.approval.state, 'approved');
+    await engineer('POST', `/api/requests/${old.id}/receive`, { lines: [{ uid: r.lines[0].uid, qty: 2 }] });
+    assert.equal((await read()).approval.state, 'approved', 'ghi nhận hàng không làm phiếu thành đã sửa');
     r = (await engineer('PUT', `/api/requests/${old.id}`, { ...r, lines: r.lines.map((l) => ({ ...l, qty: 9 })) })).data;
     assert.equal(r.approval.state, 'changed');
     assert.equal((await buyer('GET', '/api/to-buy')).data.find((l) => l.requestId === old.id).approval.state, 'changed');

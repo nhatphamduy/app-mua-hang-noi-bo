@@ -46,7 +46,7 @@ export function stockTag(i, onclick) {
   if (!i) return null;
   const doubt = unsure(i) || i.missing.length > 0;
   const props = { class: `pill ${doubt ? 'warn' : i.qty > 0 ? 'good' : ''}`, title: stockTitle(i), 'aria-label': stockTitle(i) };
-  return h(onclick ? 'button' : 'span', onclick ? { ...props, type: 'button', onclick } : props, icon(doubt ? 'alert' : 'box'), `Kho ${i.qty ?? '?'}${i.missing.length ? `, thiếu ${i.missing.length} kho` : ''}`);
+  return h(onclick ? 'button' : 'span', onclick ? { ...props, type: 'button', onclick } : props, icon(doubt ? 'alert' : 'box'), `Tồn ${i.qty ?? '?'}${i.missing.length ? `, thiếu ${i.missing.length} kho` : ''}`);
 }
 
 /** Chi tiết một món trong một kho. */

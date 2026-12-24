@@ -229,9 +229,9 @@ export function catalogView(root) {
       h('div', { class: 'acts' },
         past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
         h('span', { class: 'grow' }), buyLink(v.link), can.edit && frequentButton(v, draw),
-        iconBtn('merge', 'Gộp với món cùng loại', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
-        iconBtn('edit', 'Sửa, thêm mã khác', async () => { if (await deviceDialog(fresh(full))) draw(); }),
-        iconBtn('trash', 'Xóa sản phẩm', () => removeProduct(fresh(full), v), 'del')));
+        iconBtn('merge', 'Gộp với món cùng loại thành một thẻ', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+        iconBtn('edit', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
+        iconBtn('trash', 'Xóa khỏi danh mục', () => removeProduct(fresh(full), v), 'del')));
   };
 
   const removeGroup = async (d) => {
@@ -253,9 +253,9 @@ export function catalogView(root) {
         h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', '))),
       h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
       h('div', { class: 'acts' }, h('span', { class: 'grow' }),
-        iconBtn('merge', 'Gộp thêm món cùng loại', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
-        iconBtn('edit', 'Sửa, thêm mã khác', async () => { if (await deviceDialog(fresh(full))) draw(); }),
-        iconBtn('trash', 'Xóa cả nhóm', () => removeGroup(fresh(full)), 'del')));
+        iconBtn('merge', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+        iconBtn('edit', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
+        iconBtn('trash', 'Xóa cả nhóm khỏi danh mục', () => removeGroup(fresh(full)), 'del')));
   };
 
   const suggest = h('span');

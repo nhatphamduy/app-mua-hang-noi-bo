@@ -100,17 +100,18 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 // Gọi được khi chưa đăng nhập.
 const OPEN = new Set(['GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
-/** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. */
+/** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
   if (/^\/api\/(backups|users|stocks)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
   if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/'))) return 'admin';
+  if (/\/receive$/.test(pathname)) return 'request';
   return pathname === '/api/to-buy/order' ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
   if (!need || has(need)) return true;
-  return need === 'edit' ? has('request') || has('buy') || has('admin') : need === 'buy' && has('admin');
+  return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
 }
 
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir } = {}) {
@@ -227,6 +228,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => withApproval(store.getRequest(Number(id)))],
     ['PUT', /^\/api\/requests\/(\d+)$/, async (req, id) => withApproval(store.updateRequest(Number(id), await readJson(req)))],
     ['POST', /^\/api\/requests\/(\d+)\/send$/, async (req, id) => withApproval(store.sendRequest(Number(id), await readJson(req)))],
+    // Sổ "Đã nhận" của người đề nghị, tách với "Về" của người mua.
+    ['POST', /^\/api\/requests\/(\d+)\/receive$/, async (req, id) => store.receive(Number(id), (await readJson(req)).lines, { user: req.user, day: localDay() })],
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
     ['GET', /^\/api\/to-buy$/, () => withApprovals(store.toBuy(), (l) => l.requestId)],
     ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return withApprovals(store.toBuy(), (l) => l.requestId); }],

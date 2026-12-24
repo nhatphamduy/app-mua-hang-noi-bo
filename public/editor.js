@@ -93,7 +93,7 @@ export function editorView(root, topActions, request, config, start) {
     const onclick = () => pick(hit);
     if (v) return tile(d, v, { twin: d.many, tag: frequentTag(isFrequent(v)), extra: stockTag(stockOf(nameOf(d, v), v)), onclick, badge: badge(inList.get(v.id)) });
     const kept = d.variants.map((x) => stockOf(nameOf(d, x), x)).filter((x) => x?.qty > 0 && !unsure(x)).length;
-    return groupTile(d, { onclick, tag: frequentTag(findDevice(d.id).variants.some(isFrequent)), badge: badge(d.variants.reduce((n, x) => n + (inList.get(x.id) || 0), 0)), extra: kept > 0 && h('span', { class: 'pill good', title: `${kept} mã còn trong kho` }, icon('box'), `Kho ${kept} mã`) });
+    return groupTile(d, { onclick, tag: frequentTag(findDevice(d.id).variants.some(isFrequent)), badge: badge(d.variants.reduce((n, x) => n + (inList.get(x.id) || 0), 0)), extra: kept > 0 && h('span', { class: 'pill good', title: `${kept} mã còn trong kho` }, icon('box'), `Tồn ${kept} mã`) });
   };
   // Vẽ dần theo cuộn để danh mục lớn vẫn nhẹ.
   const more = () => {

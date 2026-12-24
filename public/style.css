@@ -225,6 +225,7 @@ dialog.wide{width:min(1120px,calc(100vw - 32px))}
 .pd-src small{flex:1;min-width:200px}
 .pd-none{margin:14px 0 4px;color:var(--ink2)}
 
+#tip{position:fixed;inset:auto;margin:0;border:0;max-width:min(280px,calc(100vw - 16px));padding:6px 10px;border-radius:7px;background:var(--ink);color:#fff;font-size:12.5px;font-weight:500;line-height:1.35;pointer-events:none;box-shadow:0 6px 18px #141a3a33}
 #toasts:popover-open{border:0;background:none;padding:0;margin:0;inset:auto;overflow:visible;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:grid;gap:8px;justify-items:center;z-index:10;pointer-events:none}
 .toast{background:var(--ink);color:#fff;border-radius:9px;padding:10px 16px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 24px #141a3a40;pointer-events:auto}
 .toast.bad{background:var(--red)}
@@ -503,6 +504,15 @@ dialog .dlg-body form{max-height:none}
 .state svg{width:19px;height:19px}
 .state:hover{border-color:var(--navy);color:var(--navy)}
 .state.on{background:var(--green);border-color:var(--green);color:#fff}
+.gap{display:flex;gap:6px;align-items:center;margin:5px 0 0;color:#8a4b00;font-size:13px;font-weight:500}
+.gap:empty{display:none}.gap svg{width:15px;height:15px;flex:none}
+.track-row .buy-acts small{flex-basis:100%;text-align:right;color:var(--ink3)}
+.track-row .buy-acts small:empty,.received:empty{display:none}
+.tick{display:flex;align-items:center;gap:9px;min-height:42px;font-weight:600;cursor:pointer}
+.tick input{width:22px;height:22px}.tick b{font-variant-numeric:tabular-nums;color:var(--green)}
+.tick:has(:disabled){cursor:default;color:var(--ink3)}
+.track-sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pill.line-done{background:#dcf1e5;color:#1c5d3a}.pill.line-part,.pill.line-todo{background:#fdebd0;color:#7a4607}.pill.line-ordered{background:#e3e8fb;color:#26347f}
 .received{display:flex;gap:6px;flex-basis:100%;justify-content:flex-end}
 .received .in[type=date]{width:148px;height:38px}
 .icon.tiny{width:22px;height:22px}

@@ -51,7 +51,7 @@ async function stocksSection() {
       h('span', { class: `dot${s.on && s.connected ? ' on' : s.on ? ' part' : ''}` }), h('div', { class: 'grow' }, h('b', {}, s.name), state(s)),
       s.on && h('button', { type: 'button', class: 'btn', onclick: guard(() => save('POST', `/api/stocks/${s.id}/refresh`, {})) }, icon('refresh'), 'Kiểm tra'),
       h('button', { type: 'button', class: 'btn', 'aria-pressed': String(s.on), onclick: guard(() => save('PUT', `/api/stocks/${s.id}`, { on: !s.on })) }, s.on ? 'Tắt' : 'Bật'),
-      h('button', { type: 'button', class: 'btn', onclick: edit(s) }, icon('edit'), 'Sửa'), buyLink(s.link), iconBtn('trash', `Bỏ kho ${s.name}`, remove(s), 'del'))),
+      h('button', { type: 'button', class: 'btn', onclick: edit(s) }, icon('edit'), 'Sửa'), buyLink(s.link, 'Mở Google Sheet này'), iconBtn('trash', `Bỏ kho ${s.name}`, remove(s), 'del'))),
     !stocks.length && h('p', { class: 'muted' }, 'Chưa có kho nào'))));
   draw();
   return box;

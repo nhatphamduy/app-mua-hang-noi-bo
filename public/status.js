@@ -31,11 +31,22 @@ export function lateness(dues, today) {
 /** Thành tiền của một dòng. Hàng lấy kho không tốn tiền mua. */
 export const costOf = (l) => (fromStock(l) ? 0 : Math.round((Number(l.price) || 0) * total(l)));
 
+/** Số người đề nghị đã ghi là nhận được, từ sổ "Đã nhận" của phiếu. Tách với l.issued là số người mua ghi về. */
+export const receivedOf = (l, receipts) => receipts?.[l.uid]?.qty || 0;
+/** Người mua ghi về nhiều hơn số đã nhận: còn phải tìm hoặc nhận. */
+export const isUnreceived = (l, got) => (Number(l.issued) || 0) > got;
+/** Câu báo khi hai bên ghi khác nhau, trống là không lệch. Hàng lấy kho không do người mua ghi về nên không so. */
+export function receiptGap(l, got) {
+  const arrived = Number(l.issued) || 0;
+  if (got < arrived) return got ? `Người mua ghi về ${arrived}, mới nhận ${got}` : `Người mua ghi về ${arrived}, chưa nhận`;
+  return got > arrived && !fromStock(l) ? `Đã nhận ${got}, người mua ${arrived ? `mới ghi về ${arrived}` : 'chưa ghi về'}` : '';
+}
+
 /**
  * Phiếu: need là số món phải mua (không tính món lấy kho), done là số món đã về đủ, dues là hạn giao của các món còn chờ,
- * cost là tổng tiền, unpriced là số món phải mua chưa có giá.
+ * cost là tổng tiền, unpriced là số món phải mua chưa có giá. received là số món phải mua đã nhận đủ, unreceived là số món về mà chưa nhận.
  */
-export function requestStatus(lines, header = {}) {
+export function requestStatus(lines, header = {}, receipts = {}) {
   const named = lines.filter((l) => l.name);
   const s = named.map(statusOf);
   const count = (x) => s.filter((v) => v === x).length;
@@ -44,6 +55,8 @@ export function requestStatus(lines, header = {}) {
   const status = !s.length ? 'empty' : done === need ? 'done' : done || count('part') || count('ordered') ? 'doing' : 'todo';
   return {
     need, done, status,
+    received: named.filter((l) => !fromStock(l) && receivedOf(l, receipts) >= total(l) && receivedOf(l, receipts) > 0).length,
+    unreceived: named.filter((l) => isUnreceived(l, receivedOf(l, receipts))).length,
     dues: named.filter(isPending).map((l) => dueOf(l, header)).filter(Boolean).sort(),
     cost: named.reduce((n, l) => n + costOf(l), 0), unpriced: named.filter((l) => !fromStock(l) && !(l.price > 0)).length,
   };
