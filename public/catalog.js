@@ -1,4 +1,5 @@
 import { h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
+import { readLinks, withLink } from './stock-match.js';
 import { stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
 import { can } from './session.js';
 import { historyOf, historyDialog, isFrequent, frequentTag, frequentButton, FREQUENT_REQUESTS, FREQUENT_MONTHS } from './history.js';
@@ -115,9 +116,9 @@ export function deviceDialog(device, preset = {}) {
           model.variants.length > 1 && label('Tên riêng', bind(v, 'label', { placeholder: model.name })),
           label('EMC code', bind(v, 'emcCode')),
           label('Mã vạch', bind(v, 'barcode')),
-          stock.connected && label('Hàng trong kho', h('select', { class: 'in', onchange: (e) => { v.stockId = e.target.value; } },
+          stock.stocks.map((s) => label(stock.stocks.length > 1 ? `Hàng trong ${s.name}` : 'Hàng trong kho', h('select', { class: 'in', onchange: (e) => { v.stockId = withLink(v.stockId, s.id, e.target.value); } },
             h('option', { value: '' }, 'Tự khớp theo mã'),
-            stock.items.map((x) => h('option', { value: x.id, selected: v.stockId === x.id }, [x.name, x.code].filter(Boolean).join(' · ')))), 'wide')))),
+            s.items.map((x) => h('option', { value: x.id, selected: readLinks(v.stockId)[s.id] === x.id }, [x.name, x.code].filter(Boolean).join(' · ')))), 'wide'))))),
       model.variants.length > 1 ? iconBtn('trash', 'Xóa mã này', () => { model.variants.splice(i, 1); drawRows(); }, 'del') : h('span'))));
     drawRows();
     const err = h('span', { class: 'err', role: 'alert' });

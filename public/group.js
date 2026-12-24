@@ -131,7 +131,7 @@ function labelsFor(devices, name, keep) {
       const old = nameOf(d, v);
       if (fold(old).trim() === fold(name).trim() || codeKey(old) === codeKey(v.code)) continue;
       const kept = stockOf(old, v);
-      if (keep || !v.code || (kept && stockOf(name, { ...v, label: '' }) !== kept)) labels[v.id] = old;
+      if (keep || !v.code || (kept && stockOf(name, { ...v, label: '' })?.key !== kept.key)) labels[v.id] = old;
     }
   }
   return labels;

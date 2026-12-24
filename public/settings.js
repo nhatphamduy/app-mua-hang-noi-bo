@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, confirmBox, dmy } from './util.js';
+import { h, icon, iconBtn, api, buyLink, toast, confirmBox, dmy, openDialog } from './util.js';
 import { requestName } from './status.js';
 import { me, can, ROLES, askForm, setupLogin, changePassword } from './session.js';
 
@@ -10,6 +10,52 @@ const guard = (fn) => async (e) => {
   try { await fn(); } catch (x) { toast(x.message, { bad: true }); } finally { if (button) button.disabled = false; }
 };
 const section = (title, note, action, body) => h('section', { class: 'set' }, h('div', { class: 'set-head' }, h('div', {}, h('h2', {}, title), note), action), body);
+
+/** Các kho Google Sheet: tên, link, bật tắt, kiểm tra. App chỉ đọc Sheet. */
+async function stocksSection() {
+  let { stocks } = await api('GET', '/api/stock');
+  const box = h('div', { id: 'kho' });
+  const save = async (method, url, body) => { ({ stocks } = await api(method, url, body)); draw(); };
+  const edit = (s) => () => {
+    const name = h('input', { class: 'in', value: s?.name || `Kho ${stocks.length + 1}`, required: true, maxlength: 60, 'aria-label': 'Tên kho' });
+    const link = h('input', { class: 'in', type: 'url', value: s?.link || '', required: true, placeholder: 'https://docs.google.com/spreadsheets/d/…', 'aria-label': 'Link Google Sheet' });
+    const note = h('p', { role: 'status', class: 'muted' }, 'App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.');
+    const err = h('span', { class: 'err', role: 'alert' });
+    const check = h('button', { type: 'button', class: 'btn', onclick: guard(async () => {
+      const r = await api('POST', '/api/stocks/check', { link: link.value });
+      note.textContent = r.connected ? `Đọc được ${r.count} món.` : r.error;
+      note.className = r.connected ? 'ok-text' : 'warn-text';
+    }) }, 'Kiểm tra link');
+    const dlg = openDialog(s ? `Sửa ${s.name}` : 'Thêm kho', 'mid', h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      go.disabled = true;
+      try {
+        await save(s ? 'PUT' : 'POST', s ? `/api/stocks/${s.id}` : '/api/stocks', { name: name.value, link: link.value });
+        dlg.close();
+        toast('Đã lưu kho');
+      } catch (x) { err.textContent = x.message; go.disabled = false; }
+    } }, h('label', { class: 'field' }, h('span', {}, 'Tên kho'), name), h('label', { class: 'field', style: 'margin-top:12px' }, h('span', {}, 'Mở đúng trang tính rồi chép link'), link), note, h('div', { class: 'ask-foot' }, err, check)));
+    const go = h('button', { class: 'btn primary' }, 'Lưu');
+    dlg.querySelector('.ask-foot').append(go);
+    name.focus();
+  };
+  const remove = (s) => guard(async () => {
+    if (!await confirmBox('Bỏ kho này?', `App không đọc "${s.name}" nữa. Google Sheet không bị đổi, món đã vào danh mục vẫn còn. Muốn ngừng một thời gian thì bấm Tắt.`, 'Bỏ kho')) return;
+    await save('DELETE', `/api/stocks/${s.id}`);
+    toast('Đã bỏ kho');
+  });
+  const state = (s) => (!s.on ? h('small', {}, 'Đang tắt') : s.connected ? h('small', {}, `Đọc lúc ${when(s.at)} · ${s.count} món`) : h('small', { class: 'bad-text' }, s.error));
+  const draw = () => box.replaceChildren(section('Kho Google Sheet', h('p', {}, 'App đọc số tồn ở mọi kho đang bật rồi cộng lại. App chỉ đọc, không ghi vào Sheet.'),
+    h('button', { type: 'button', class: 'btn primary', onclick: edit(null) }, icon('plus'), 'Thêm kho'),
+    h('div', { class: 'set-list' }, stocks.map((s) => h('div', { class: `set-row stock-row${s.on ? '' : ' off'}` },
+      h('span', { class: `dot${s.on && s.connected ? ' on' : s.on ? ' part' : ''}` }), h('div', { class: 'grow' }, h('b', {}, s.name), state(s)),
+      s.on && h('button', { type: 'button', class: 'btn', onclick: guard(() => save('POST', `/api/stocks/${s.id}/refresh`, {})) }, icon('refresh'), 'Kiểm tra'),
+      h('button', { type: 'button', class: 'btn', 'aria-pressed': String(s.on), onclick: guard(() => save('PUT', `/api/stocks/${s.id}`, { on: !s.on })) }, s.on ? 'Tắt' : 'Bật'),
+      h('button', { type: 'button', class: 'btn', onclick: edit(s) }, icon('edit'), 'Sửa'), buyLink(s.link), iconBtn('trash', `Bỏ kho ${s.name}`, remove(s), 'del'))),
+    !stocks.length && h('p', { class: 'muted' }, 'Chưa có kho nào'))));
+  draw();
+  return box;
+}
 
 /** Phần sao lưu: các bản đang có, sao lưu ngay, khôi phục. */
 async function backupSection() {
@@ -93,7 +139,9 @@ async function accountSection(redraw) {
   return head('Duyệt chỉ để ghi nhận: phiếu chưa duyệt vẫn đặt mua được.', h('div', { class: 'acts' }, mine, h('button', { type: 'button', class: 'btn primary', onclick: edit(null) }, icon('plus'), 'Thêm')), box);
 }
 
-export async function settingsView(root) {
-  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && backupSection(), can.edit && trashSection()]);
+/** focus: 'kho' thì cuộn tới phần kho. */
+export async function settingsView(root, focus) {
+  const sections = await Promise.all([accountSection(() => settingsView(root)), can.admin && stocksSection(), can.admin && backupSection(), can.edit && trashSection()]);
   root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')), sections.filter(Boolean)));
+  if (focus) document.getElementById(focus)?.scrollIntoView();
 }

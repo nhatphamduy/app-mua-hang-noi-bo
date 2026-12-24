@@ -16,7 +16,8 @@ import { webImage, ImageError } from './lib/web-image.js';
 import { groupItems } from './public/group-items.js';
 import { matchLine } from './public/match.js';
 import { projectKey } from './public/status.js';
-import { createStock, csvUrl } from './lib/stock.js';
+import { createStocks, csvUrl } from './lib/stock.js';
+import { createStockList } from './lib/stock-list.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -101,9 +102,9 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const OPEN = new Set(['GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
-  if (['PUT /api/stock', 'PUT /api/ai'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/'))) return 'admin';
+  if (`${method} ${pathname}` === 'PUT /api/ai' || (method === 'DELETE' && pathname.startsWith('/api/trash/'))) return 'admin';
   return pathname === '/api/to-buy/order' ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
@@ -114,8 +115,14 @@ function may({ roles }, need) {
 
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
-  const stockLink = () => store.getMeta('stockLink') ?? DEFAULT_STOCK_LINK;
-  const stock = createStock({ getLink: stockLink, onItems: store.addStockItems, fetchImpl });
+  const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
+  const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
+  /** Link chỉ trả về cho người được sửa kho. */
+  const stockFor = async (req, force) => {
+    const { stocks, ...data } = await stock.get(force);
+    const full = !auth.enabled() || may(req.user, 'admin');
+    return { ...data, stocks: stocks.map(({ link, ...s }) => ({ ...s, ...(full && { link }) })) };
+  };
 
   const { auth, approval } = store;
   // Trạng thái duyệt chỉ có khi đã bật đăng nhập, vì khi đó mới biết ai là người duyệt.
@@ -159,13 +166,16 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       return approval.of(request);
     }],
     ['GET', /^\/api\/config$/, () => ({ requestTypes: REQUEST_TYPES, recentDays: RECENT_DAYS })],
-    ['GET', /^\/api\/stock$/, async (req) => ({ link: stockLink(), ...await stock.get(req.url.endsWith('?refresh')) })],
-    ['PUT', /^\/api\/stock$/, async (req) => {
-      const link = String((await readJson(req)).link || '').trim();
-      if (link && !csvUrl(link)) throw new HttpError(400, 'Đây không phải link Google Sheet.');
-      store.setMeta('stockLink', link);
-      return { link, ...await stock.get(true) };
+    ['GET', /^\/api\/stock$/, (req) => stockFor(req, req.url.endsWith('?refresh'))],
+    ['POST', /^\/api\/stocks$/, async (req) => stockFor(req, stockList.add(await readJson(req)))],
+    ['POST', /^\/api\/stocks\/check$/, async (req) => {
+      const { link } = await readJson(req);
+      if (!csvUrl(link)) throw new HttpError(400, 'Đây không phải link Google Sheet.');
+      return stock.check(link);
     }],
+    ['PUT', /^\/api\/stocks\/(kho\d+)$/, async (req, id) => { stockList.update(id, await readJson(req)); return stockFor(req, id); }],
+    ['POST', /^\/api\/stocks\/(kho\d+)\/refresh$/, async (req, id) => { await readJson(req); return stockFor(req, id); }],
+    ['DELETE', /^\/api\/stocks\/(kho\d+)$/, (req, id) => { stockList.remove(id); return stockFor(req, false); }],
     ['GET', /^\/api\/pending-images$/, () => store.pendingImages()],
     ['PUT', /^\/api\/variants\/(\d+)\/image$/, async (req, id) => { store.finishImage(Number(id), (await readJson(req)).image); return {}; }],
     ['PUT', /^\/api\/variants\/(\d+)\/pin$/, async (req, id) => { store.pinVariant(Number(id), (await readJson(req)).pin); return {}; }],

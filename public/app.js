@@ -104,7 +104,7 @@ async function route() {
     } else if (page === 'to-buy') {
       await toBuyView(view);
     } else if (page === 'settings') {
-      await settingsView(view);
+      await settingsView(view, id);
     } else if (page === 'request' && Number(id)) {
       const [request] = await Promise.all([api('GET', `/api/requests/${id}`), rememberPeople(), loadStock().then(loadCatalog), loadHistory(config.recentDays)]);
       if (turn !== routing) return;

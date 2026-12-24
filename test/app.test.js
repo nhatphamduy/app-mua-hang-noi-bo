@@ -13,6 +13,7 @@ import { csvUrl, readStock } from '../lib/stock.js';
 import { suggestGroups } from '../public/group.js';
 import { canonBrand } from '../public/brands.js';
 import { countRequests, monthsBefore } from '../public/history.js';
+import { combine, indexStock, matchIn, readLinks, unsure, withLink } from '../public/stock-match.js';
 import { groupItems, projectItems } from '../public/group-items.js';
 import { groupProjects, lateness, requestStatus, statusOf } from '../public/status.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
@@ -35,7 +36,7 @@ before(async () => {
   reply = csvReply;
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  await api('PUT', '/api/stock', { link: 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz/edit?gid=1' });
+  await api('PUT', '/api/stocks/kho1', { link: 'https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz/edit?gid=1' });
 });
 after(() => { server.closeAllConnections(); server.close(); });
 
@@ -118,14 +119,103 @@ test('mất kết nối kho thì báo rõ và không trả số cũ', async () =
     const { status, data } = await api('GET', '/api/stock?refresh');
     assert.equal(status, 200);
     assert.equal(data.connected, false);
-    assert.equal(data.items, undefined);
+    assert.deepEqual([data.items, data.stocks[0].connected], [[], false]);
+    assert.ok(data.stocks[0].error);
   }
   reply = csvReply;
 });
 
 test('chỉ nhận link Google Sheet', async () => {
   assert.equal(csvUrl('http://127.0.0.1/'), null);
-  assert.equal((await api('PUT', '/api/stock', { link: 'https://example.com' })).status, 400);
+  assert.equal((await api('PUT', '/api/stocks/kho1', { link: 'https://example.com' })).status, 400);
+  assert.equal((await api('POST', '/api/stocks/check', { link: 'http://localhost/' })).status, 400);
+});
+
+test('nhiều kho: link cũ thành kho đầu, một kho lỗi không ảnh hưởng kho khác, không thêm trùng', async () => {
+  const sheet = (id, gid = 0) => `https://docs.google.com/spreadsheets/d/${id.padEnd(24, 'x')}/edit#gid=${gid}`;
+  const csv = (rows) => () => new Response(['TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE', ...rows].join('\n'), { headers: { 'content-type': 'text/csv' } });
+  const pages = { aaa: csv(['Van,NK-1,SMC,Cái,9,4,', 'Dây,NK-2,,m,3,3,']), bbb: csv(['Van khí,nk-1,SMC,Cái,9,6,', 'Đèn,NK-3,,Cái,1,1,']) };
+  const seen = [];
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-'));
+  const start = async () => { const s = createApp({ dataDir, fetchImpl: async (u) => { seen.push(String(u)); return pages[/\/d\/(\w{3})/.exec(u)?.[1]]?.() ?? new Response('', { status: 404 }); } }); await new Promise((r) => s.listen(0, '127.0.0.1', r)); return [s, `http://127.0.0.1:${s.address().port}`]; };
+  let [s, on] = await start();
+  const call = async (method, url, body) => { const res = await fetch(on + url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: res.status, data: await res.json() }; };
+  // Bản app cũ chỉ lưu một link trong meta.
+  await new Promise((r) => { s.close(r); s.closeAllConnections(); });
+  const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  db.prepare("INSERT INTO meta VALUES ('stockLink', ?)").run(sheet('aaa'));
+  db.close();
+  [s, on] = await start();
+  let { data } = await call('GET', '/api/stock');
+  assert.deepEqual(data.stocks.map((x) => [x.id, x.name, x.link, x.on, x.connected, x.count]), [['kho1', 'Kho 1', sheet('aaa'), true, true, 2]]);
+
+  assert.deepEqual((({ connected, count }) => [connected, count])((await call('POST', '/api/stocks/check', { link: sheet('bbb') })).data), [true, 2]);
+  assert.equal((await call('GET', '/api/catalog')).data.some((d) => d.name === 'Đèn' && d.variants[0].code === 'NK-3'), false, 'kiểm tra link không đưa gì vào danh mục');
+  ({ data } = await call('POST', '/api/stocks', { name: ' Kho  Hà Nội ', link: sheet('bbb') }));
+  assert.deepEqual(data.stocks.map((x) => [x.id, x.name, x.connected]), [['kho1', 'Kho 1', true], ['kho2', 'Kho Hà Nội', true]]);
+  assert.deepEqual(data.items.map((i) => [i.stock, i.code, i.qty]), [['kho1', 'NK-1', 4], ['kho1', 'NK-2', 3], ['kho2', 'nk-1', 6], ['kho2', 'NK-3', 1]]);
+  const catalog = (await call('GET', '/api/catalog')).data;
+  assert.equal(catalog.flatMap((d) => d.variants).filter((v) => /^nk-1$/i.test(v.code)).length, 1, 'cùng mã ở hai kho chỉ vào danh mục một lần');
+  assert.ok(catalog.some((d) => d.variants[0].code === 'NK-3'));
+
+  for (const [body, status] of [[{ name: 'X', link: `${sheet('bbb', 0)}` }, 409], [{ name: 'kho hà nội', link: sheet('ccc') }, 409], [{ name: '', link: sheet('ccc') }, 400], [{ name: 'Y', link: 'https://evil.example/' }, 400]]) assert.equal((await call('POST', '/api/stocks', body)).status, status);
+  assert.equal((await call('PUT', '/api/stocks/kho2', { link: sheet('aaa') })).status, 409);
+  ({ data } = await call('POST', '/api/stocks', { name: 'Hỏng', link: sheet('ccc') }));
+  assert.deepEqual([data.connected, data.stocks.map((x) => x.connected), data.items.length], [true, [true, true, false], 4]);
+  assert.match(data.stocks[2].error, /Không tìm thấy/);
+
+  seen.length = 0;
+  ({ data } = await call('PUT', '/api/stocks/kho2', { on: false }));
+  assert.deepEqual([data.stocks[1].on, data.items.map((i) => i.stock)], [false, ['kho1', 'kho1']]);
+  await call('GET', '/api/stock?refresh');
+  assert.equal(seen.some((u) => u.includes('/bbb')), false, 'kho tắt thì không đọc');
+  await call('DELETE', '/api/stocks/kho3');
+  ({ data } = await call('POST', '/api/stocks', { name: 'Mới', link: sheet('ddd') }));
+  assert.equal(data.stocks.at(-1).id, 'kho4', 'số hiệu kho đã bỏ không dùng lại');
+  assert.equal((await call('GET', '/api/catalog')).data.length, catalog.length, 'tắt, bỏ kho không xóa món');
+
+  // Khôi phục bản sao lưu từ khi chưa có danh sách kho: danh sách hiện tại còn nguyên.
+  await call('POST', '/api/backups', {});
+  const { items: [{ name }], dir } = (await call('GET', '/api/backups')).data;
+  const old = new DatabaseSync(path.join(dir, name));
+  old.exec("DELETE FROM meta WHERE key='stocks'");
+  old.close();
+  assert.equal((await call('POST', '/api/backups/restore', { name })).status, 200);
+  assert.deepEqual((await call('GET', '/api/stock')).data.stocks.map((x) => x.id), ['kho1', 'kho2', 'kho4']);
+
+  // Có đăng nhập: người không phải quản trị không thấy link và không sửa được.
+  const setup = await fetch(`${on}/api/auth/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'QT', username: 'qt', password: 'mat-khau-1' }) });
+  const admin = setup.headers.get('set-cookie').split(';')[0];
+  const as = (cookie, method, url, body) => fetch(on + url, { method, headers: { 'content-type': 'application/json', cookie }, body: body && JSON.stringify(body) });
+  await as(admin, 'POST', '/api/users', { name: 'KS', username: 'ks', password: 'mat-khau-2', roles: ['request', 'buy'] });
+  const user = (await as('', 'POST', '/api/auth/login', { username: 'ks', password: 'mat-khau-2' })).headers.get('set-cookie').split(';')[0];
+  assert.equal(JSON.stringify(await (await as(user, 'GET', '/api/stock')).json()).includes('docs.google'), false);
+  assert.equal(JSON.stringify(await (await as(admin, 'GET', '/api/stock')).json()).includes('docs.google'), true);
+  for (const [m, u, b] of [['POST', '/api/stocks', { name: 'Z', link: sheet('eee') }], ['PUT', '/api/stocks/kho1', { on: false }], ['DELETE', '/api/stocks/kho1'], ['POST', '/api/stocks/check', { link: sheet('eee') }], ['POST', '/api/stocks/kho1/refresh', {}]]) assert.equal((await as(user, m, u, b)).status, 403, `${m} ${u}`);
+  await new Promise((r) => { s.close(r); s.closeAllConnections(); });
+});
+
+test('ghép món với từng kho và cộng số tồn', () => {
+  const item = (stock, id, code, name, qty, o = {}) => ({ stock, id, code, name, qty, unit: 'Cái', note: '', boxes: [], fromReceived: false, ...o });
+  const a = indexStock({ id: 'kho1', name: 'A' }, [item('kho1', 'V1|van', 'V1', 'Van', 4), item('kho1', '|den', '', 'Đèn', 1), item('kho1', 'M1|do', 'M1', 'Đỏ', 1), item('kho1', 'M1|xanh', 'M1', 'Xanh', 2)]);
+  const b = indexStock({ id: 'kho2', name: 'B' }, [item('kho2', 'V1|van khi', 'V1', 'Van khí', 6), item('kho2', '|den', '', 'Đèn', 5), item('kho2', 'V-1B|van', 'V-1B', 'Van', 9)]);
+  const qty = (name, v, missing) => { const x = combine([a, b].map((s) => matchIn(s, name, v)).filter(Boolean), missing); return x && [x.qty, x.parts.map((p) => p.qty)]; };
+  assert.deepEqual(qty('Van', { code: 'v 1' }), [10, [4, 6]]);
+  assert.deepEqual(qty('Xanh', { code: 'M1' }), [2, [2]]);
+  assert.equal(qty('Khác', { code: 'KHAC' }), null);
+  // Mối ghép ghi từ thời một kho: kho1 theo đúng dòng đó, kho khác có đúng dòng đó thì dùng, không thì tự khớp.
+  assert.deepEqual(qty('Tên mới', { code: '', stockId: '|den' }), [6, [1, 5]]);
+  assert.deepEqual(qty('Van', { code: 'V1', stockId: 'mat|roi' }), [6, [6]]);
+  const linked = withLink('V1|van', 'kho2', 'V-1B|van');
+  assert.deepEqual(readLinks(linked), { kho1: 'V1|van', kho2: 'V-1B|van' });
+  assert.deepEqual(qty('Van', { code: 'V1', stockId: linked }), [13, [4, 9]]);
+  assert.equal(withLink(linked, 'kho2', ''), 'V1|van');
+  assert.equal(withLink(linked, 'kho1', ''), 'kho2=V-1B|van');
+  assert.deepEqual(combine([item('kho1', 'x', 'x', 'x', 4)], ['B']).missing, ['B']);
+  const mixed = combine([item('kho1', 'x', 'x', 'x', 4, { unit: 'Cuộn' }), item('kho2', 'x', 'x', 'x', 4, { unit: 'm' })]);
+  assert.deepEqual([mixed.qty, mixed.mixed, unsure(mixed)], [null, true, true]);
+  const partly = combine([item('kho1', 'x', 'x', 'x', 4), item('kho2', 'x', 'x', 'x', null)]);
+  assert.deepEqual([partly.qty, unsure(partly)], [4, true]);
 });
 
 test('link và ảnh tra sẵn được điền một lần, link lạ bị bỏ', async () => {

@@ -404,7 +404,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--navy);flex:none}
 .stock-status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2)}
 .picker .stock-status{padding:5px 10px 5px 16px;border-top:1px solid var(--line)}
 .dot{width:9px;height:9px;border-radius:50%;background:#b9bfd0;flex:none}
-.dot.on{background:#2f9e61}
+.dot.on{background:#2f9e61}.dot.part{background:#e09a1f}
+.stock-status .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.stock-name{color:var(--navy);font-weight:600}.stock-sum b{font-size:18px}
+.stock-row{flex-wrap:wrap}.bad-text{color:#8a4b00}.ok-text{color:var(--green-d);font-weight:500;margin-top:10px}
 .stock-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .stock-card:last-child{border:0}
 .stock-card p{color:var(--ink2);margin-top:3px}

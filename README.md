@@ -95,7 +95,15 @@ Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục đượ
 
 ## Tồn kho từ Google Sheet
 
-App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem. Đổi sang trang tính khác bằng nút hình mắt xích cạnh giờ đọc kho.
+App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem. 
+
+Thêm, sửa, tắt hay bỏ kho ở Cài đặt > Kho Google Sheet (nút mắt xích cạnh giờ đọc kho mở mục này), dùng được nhiều Sheet cùng lúc. Khi đã bật đăng nhập thì chỉ quản trị sửa được.
+
+- App cộng số tồn của mọi kho đang bật; bấm số tồn để xem từng kho. Các kho ghi khác đơn vị tính thì app không cộng.
+- Kho nào không đọc được thì các kho khác vẫn chạy, số tồn ghi rõ là thiếu mấy kho.
+- Một trang tính chỉ thêm được một lần, để không cộng đôi. Tắt hoặc bỏ một kho không xóa món trong danh mục.
+
+Cách app đọc mỗi kho:
 
 - Số tồn là cột "SỐ LƯỢNG SAU KHI XUẤT"; ô trống thì lấy "SỐ LƯỢNG NHẬP".
 - Món mới trong Sheet tự vào danh mục. Món đã xóa khỏi danh mục không được thêm lại.

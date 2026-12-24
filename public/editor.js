@@ -1,4 +1,5 @@
 import { h, icon, iconBtn, api, toast, dmy, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
+import { withLink } from './stock-match.js';
 import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentTag } from './history.js';
@@ -299,7 +300,7 @@ export function editorView(root, topActions, request, config, start) {
       const usable = item.qty > 0 && need > 0 && !unsure(item) && !/kho/i.test(l.note);
       return [stockTag(item, () => stockDialog(item)),
         usable && item.qty >= need && act('Lấy kho', 'Kho đủ: ghi chú "Tồn kho" và tô vàng', () => { l.note = [l.note, 'Tồn kho'].filter(Boolean).join('. '); l.marked = true; changed(); draw(); }),
-        usable && item.qty < need && Number(l.sets) === 1 && act(`Chỉ mua ${need - item.qty}`, `Lấy ${item.qty} từ kho, mua phần còn thiếu`, () => { l.qty = need - item.qty; l.note = [l.note, `Lấy thêm ${item.qty} từ kho`].filter(Boolean).join('. '); changed(); draw(); })];
+        usable && item.qty < need && !item.missing.length && Number(l.sets) === 1 && act(`Chỉ mua ${need - item.qty}`, `Lấy ${item.qty} từ kho, mua phần còn thiếu`, () => { l.qty = need - item.qty; l.note = [l.note, `Lấy thêm ${item.qty} từ kho`].filter(Boolean).join('. '); changed(); draw(); })];
     }
     const near = similarStock(nameOf(device, variant), variant);
     if (!near.length) return [];
@@ -307,7 +308,7 @@ export function editorView(root, topActions, request, config, start) {
       const dlg = openDialog('Có phải cùng món?', 'mid', h('p', { class: 'compare' }, 'Đang chọn: ', h('b', { class: 'code' }, variant.code)), near.map((x) => stockCard(x, h('button', { type: 'button', class: 'btn primary', onclick: async () => {
         try {
           const full = catalog.devices.find((d) => d.id === device.id);
-          await saveDevice(full.id, { ...full, variants: full.variants.map((v) => (v.id === variant.id ? { ...v, stockId: x.id } : v)) });
+          await saveDevice(full.id, { ...full, variants: full.variants.map((v) => (v.id === variant.id ? { ...v, stockId: withLink(v.stockId, x.stock, x.id) } : v)) });
           dlg.close();
           draw();
         } catch (e) { toast(e.message, { bad: true }); }
