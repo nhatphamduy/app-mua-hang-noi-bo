@@ -60,7 +60,7 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
       h('div', { class: 'info' }, itemName(x), priceField(x, 0, drawSum)),
       h('div', { class: 'order-lines' }, x.lines.map((l) => {
         const more = h('small', { class: 'gap' });
-        const check = () => { more.textContent = l.qty < (l.arrived || 0) ? `Đã về ${l.arrived}, không đặt ít hơn được` : l.qty > l.left ? `Nhiều hơn số cần (${l.left})` : ''; };
+        const check = () => { more.textContent = l.arrived > 0 && l.qty < l.arrived ? `Đã về ${l.arrived}, không đặt ít hơn được` : !(l.qty > 0) ? 'Số lượng phải lớn hơn 0' : l.qty > l.left ? `Nhiều hơn số cần (${l.left})` : ''; };
         const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: l.qty, 'data-col': 'qty', 'aria-label': `Số lượng đặt ${x.name} cho phiếu #${l.requestId}`, oninput: () => { l.qty = Number(input.value) || 0; check(); drawSum(); } });
         check();
         return h('div', {}, h('span', { class: 'grow' }, `#${l.requestId} ${l.project || 'Chưa ghi dự án'}`), input, h('small', {}, x.unit),
