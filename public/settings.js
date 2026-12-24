@@ -98,28 +98,45 @@ async function backupSection() {
   return box;
 }
 
-/** Danh sách thiết bị dùng chung cả công ty qua một thư mục Google Drive. */
+/** Danh sách thiết bị dùng chung cả công ty, qua Google Drive bản web (Apps Script) hoặc một thư mục trên máy. */
 async function syncSection() {
   let data = await api('GET', '/api/sync');
   const box = h('div');
-  const input = h('input', { type: 'text', class: 'input', 'aria-label': 'Đường dẫn thư mục chung', placeholder: 'G:\\My Drive\\Danh sach thiet bi', value: data.folder });
+  const input = h('input', { type: 'text', class: 'input grow', 'aria-label': 'Link kết nối', placeholder: 'Dán link kết nối (kết thúc bằng /exec…)', value: data.folder });
+  const folder = h('input', { type: 'text', class: 'input grow', 'aria-label': 'Link thư mục Drive', placeholder: 'https://drive.google.com/drive/folders/…' });
   const act = (method, body, done) => guard(async () => {
-    data = await api(method, '/api/sync', body);
+    const next = await api(method, '/api/sync', body);
+    if (next.running) return toast('Đang đồng bộ, lần đầu mất vài phút');
+    data = next;
     input.value = data.folder;
     await loadCatalog();
     draw();
     if (data.error) throw new Error(data.error);
     toast(done);
   });
+  const script = guard(async () => {
+    const { code } = await api('POST', '/api/sync/script', { folder: folder.value });
+    const area = h('textarea', { class: 'input code', rows: 10, readonly: true, 'aria-label': 'Mã Apps Script' });
+    area.value = code;
+    openDialog('Làm một lần trên Google', 'script', h('ol', { class: 'news-list' },
+      h('li', {}, 'Mở ', h('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'script.google.com'), ' bằng tài khoản có thư mục.'),
+      h('li', {}, 'Xóa mã có sẵn, dán mã dưới đây, bấm Lưu.'),
+      h('li', {}, 'Chọn hàm capQuyen, bấm Run (Chạy) và cấp quyền. Google báo chưa xác minh ứng dụng thì bấm Advanced (Nâng cao) rồi đi tiếp: đây là mã của chính bạn.'),
+      h('li', {}, 'Deploy (Triển khai) > New deployment > chọn loại Web app. Execute as: Me. Who has access: Anyone.'),
+      h('li', {}, 'Chép Web app URL (kết thúc bằng /exec), dán vào ô link kết nối trong app rồi bấm Lưu.')),
+    area, h('button', { type: 'button', class: 'btn primary', onclick: () => { area.select(); navigator.clipboard.writeText(code).then(() => toast('Đã chép mã'), () => toast('Hãy bấm Ctrl+C để chép', { bad: true })); } }, 'Chép mã'));
+  });
   const draw = () => box.replaceChildren(section('Danh sách chung',
-    h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua một thư mục Google Drive trên máy. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,
+    h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua Google Drive. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,
     h('div', { class: 'set-list' },
-      h('div', { class: 'set-row' }, h('div', { class: 'grow' }, input),
+      h('div', { class: 'set-row' }, input,
         h('button', { type: 'button', class: 'btn primary', onclick: (e) => act('PUT', { folder: input.value }, input.value.trim() ? 'Đã kết nối' : 'Đã ngắt')(e) }, 'Lưu'),
         data.folder && h('button', { type: 'button', class: 'btn', onclick: act('POST', {}, 'Đã đồng bộ') }, 'Đồng bộ ngay')),
       data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
       data.folder && data.at && h('p', { class: 'muted' }, `Đồng bộ lúc ${when(data.at)}. Nhận ${data.received} mã, gửi ${data.sent} mã.`),
-      !data.folder && h('p', { class: 'muted' }, 'Chưa kết nối. Để trống rồi Lưu là ngắt kết nối.'))));
+      data.web && h('p', { class: 'muted' }, 'Máy khác chỉ cần dán đúng link ở ô trên. Ai có link này đều sửa được danh sách, nên đừng gửi ra ngoài công ty.'),
+      !data.folder && h('p', { class: 'muted' }, 'Chưa kết nối. Người tạo cầu nối làm một lần ở dưới, máy khác chỉ dán link.'),
+      !data.folder && h('div', { class: 'set-row' }, folder, h('button', { type: 'button', class: 'btn', onclick: script }, 'Lấy mã Apps Script')))));
   draw();
   return box;
 }

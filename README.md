@@ -164,9 +164,13 @@ Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục đượ
 
 Mỗi người cài app trên máy của mình; dự án, phiếu và đơn hàng nằm riêng ở máy đó. Chỉ danh sách thiết bị (tên, loại, hãng, mã, quy cách, ảnh, link, thông số, bộ phận) được dùng chung.
 
-1. Cài [Google Drive cho máy tính](https://www.google.com/drive/download/) và đăng nhập tài khoản chung của công ty.
-2. Trong Drive tạo một thư mục, ví dụ `Danh sach thiet bi`. Máy đã có dữ liệu đầy đủ nhất kết nối trước.
-3. Máy khác chờ Drive tải xong thư mục rồi mới kết nối: mở Cài đặt > Danh sách chung, dán đường dẫn thư mục, bấm Lưu.
+Người giữ thư mục làm một lần:
+
+1. Tạo một thư mục trên [Google Drive](https://drive.google.com), để quyền truy cập chung là "Bị hạn chế".
+2. Trong app, mở Cài đặt > Danh sách chung, dán link thư mục, bấm "Lấy mã Apps Script" và làm theo các bước hiện ra.
+3. Dán URL ứng dụng web vào ô "Link kết nối", bấm Lưu. Nối máy có dữ liệu đầy đủ nhất trước.
+
+Máy khác chỉ cần dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
 
 - App đồng bộ mỗi phút và khi mở. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
 - Xóa món chỉ mất trên máy người xóa.

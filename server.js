@@ -107,13 +107,14 @@ async function sendExcel(res, wb, name) {
   });
   res.end(buffer);
 }
+const soon = (work) => Promise.race([work, new Promise((r) => { setTimeout(r, 20_000).unref(); })]).then((x) => x || { running: true });
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // Gọi được khi chưa đăng nhập.
 const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply)(\/|$)/.test(pathname) && !(method === 'GET' && pathname === '/api/sync')) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
@@ -126,7 +127,7 @@ function may({ roles }, need) {
 }
 
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT }) } = {}) {
-  const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
+  const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir, fetchImpl });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
   /** Link chỉ trả về cho người được sửa kho. */
@@ -357,8 +358,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/backups\/restore$/, async (req) => { store.backup.restore((await readJson(req)).name); return store.backup.list(); }],
     // Danh sách thiết bị dùng chung qua một thư mục đã đồng bộ lên mạng (Google Drive).
     ['GET', /^\/api\/sync$/, () => store.sync.status()],
-    ['PUT', /^\/api\/sync$/, async (req) => store.sync.configure((await readJson(req)).folder)],
-    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); return store.sync.run(); }],
+    // Lượt đầu nối qua web có thể lâu vì gửi nhiều ảnh, nên chờ tối đa vài giây rồi để chạy tiếp ở nền.
+    ['PUT', /^\/api\/sync$/, async (req) => { store.sync.configure((await readJson(req)).folder); return soon(store.sync.cycle()); }],
+    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); return soon(store.sync.cycle()); }],
+    ['POST', /^\/api\/sync\/script$/, async (req) => ({ code: store.sync.script((await readJson(req)).folder) })],
     ['GET', /^\/api\/updates$/, (req) => ({ news: store.sync.news(), app: updater.status(), canUpdate: Boolean(onRestart) && mayStop(req) })],
     ['POST', /^\/api\/updates\/seen$/, async (req) => { store.sync.seen((await readJson(req)).until); return {}; }],
     ['POST', /^\/api\/updates\/apply$/, async (req) => {
@@ -548,8 +551,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     writeTemplate(dataDir);
     if (process.env.OPEN_BROWSER) openBrowser(site);
     server.backup.daily();
-    server.sync.run();
-    setInterval(() => server.sync.run(), SYNC_EVERY_MS).unref();
+    server.sync.cycle();
+    setInterval(() => server.sync.cycle(), SYNC_EVERY_MS).unref();
     server.updater.check();
     setInterval(() => server.updater.check(), UPDATE_CHECK_MS).unref();
     setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();
