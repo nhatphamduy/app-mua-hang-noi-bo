@@ -49,6 +49,7 @@ export function askLogin() {
 
 export async function logout() {
   await api('POST', '/api/auth/logout', {});
+  sessionStorage.clear();
   location.hash = '#/';
   location.reload();
 }

@@ -5,6 +5,7 @@ import { loadHistory, suppliers } from './history.js';
 import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
 import { projectsView, projectView, projectLink } from './projects.js';
+import { mountChat, setChatFallback, showChat } from './ai.js';
 import { me, can, loadMe, askLogin, logout } from './session.js';
 import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
@@ -45,20 +46,25 @@ async function rememberPeople() {
 }
 
 let pendingFile = null;
-async function newRequest(then = '', file = null, project = '') {
+// Dự án của trang đang mở, để phiếu tạo từ chat AI vào đúng dự án.
+let project = '';
+let pendingRows = null;
+setChatFallback({ id: null, label: 'phiếu mới', add: async ({ rows }) => { pendingRows = { rows }; return newRequest('/ai', null, project); } });
+async function newRequest(then = '', file = null, inProject = '') {
   pendingFile = file;
   let last = {};
   try { last = JSON.parse(localStorage.getItem('dnmh-me')) || {}; } catch { /* lần đầu dùng */ }
-  const r = await api('POST', '/api/requests', { header: { ...last, project, date: today(), type: config.requestTypes[0] }, lines: [] });
+  const r = await api('POST', '/api/requests', { header: { ...last, project: inProject, date: today(), type: config.requestTypes[0] }, lines: [] });
   location.hash = `#/request/${r.id}${then}`;
+  return r.id;
 }
 
 /** File do app xuất thì mở thẳng thành phiếu, file khác thì sang bước nhập có kiểm tra. */
-async function openFile(project = '') {
+async function openFile(inProject = '') {
   const file = await pickExcel();
   const id = await openOwnFile(file, await api('GET', '/api/requests'));
   if (id) location.hash = `#/request/${id}`;
-  else await newRequest('/import', file, project);
+  else await newRequest('/import', file, inProject);
 }
 
 const PAGES = new Set(['catalog', 'to-buy', 'approve', 'settings']);
@@ -104,13 +110,16 @@ async function route() {
       if (turn !== routing) return;
       fillDatalist('dl-supplier', suppliers());
       if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
-      leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? 'ai' : action === 'import' && (pendingFile || true));
+      leave = role === 'buy' && !action ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? pendingRows : action === 'import' && (pendingFile || true));
+      project = request.header.project;
       pendingFile = null;
+      pendingRows = null;
       topActions.prepend(approvalBox(request));
       // Tên dự án có thể vừa được sửa trong phiếu, nên lấy lúc bấm.
       topActions.prepend(h('a', { class: 'btn', href: projectLink(request.header.project), onclick: (e) => { e.currentTarget.href = projectLink(request.header.project); } }, icon('back'), 'Dự án'));
     } else {
-      const tools = { role, newRequest, openFile };
+      const tools = { role, newRequest, openFile, showChat };
+      project = page === 'project' ? decodeURIComponent(id || '') : '';
       await rememberPeople();
       if (turn !== routing) return;
       if (page === 'project') await projectView(view, decodeURIComponent(id || ''), tools);
@@ -128,6 +137,7 @@ function applyRights() {
   document.querySelector('.role').hidden = !(can.buy && can.request);
   document.querySelector('[data-nav=approve]').hidden = !can.approve;
   drawRole();
+  mountChat();
   document.getElementById('account').replaceChildren(...(me.user ? [h('span', { class: 'who', title: me.user.username }, icon('user'), me.user.name), h('button', { type: 'button', class: 'link', onclick: () => logout().catch((e) => toast(e.message, { bad: true })) }, 'Đăng xuất')] : []));
 }
 addEventListener('dnmh-login', () => askLogin().then(() => { applyRights(); if (!leave) route(); }));

@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { buildBuyList, buildWorkbook, fileName } from './lib/excel.js';
-import { suggestList } from './lib/ai.js';
+import { chat } from './lib/ai.js';
 import { readTable } from './lib/import.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
@@ -191,7 +191,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       store.setMeta('aiKey', key);
       return { ready: true };
     }],
-    ['POST', /^\/api\/ai\/list$/, async (req) => suggestList({ key: store.getMeta('aiKey'), text: (await readJson(req)).text, devices: store.catalog(), fetchImpl })],
+    ['POST', /^\/api\/ai\/chat$/, async (req) => chat({ key: store.getMeta('aiKey'), messages: (await readJson(req)).messages, devices: store.catalog(), fetchImpl })],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],
     ['POST', /^\/api\/kits$/, async (req) => { store.createKit(await readJson(req)); return store.kits(); }],

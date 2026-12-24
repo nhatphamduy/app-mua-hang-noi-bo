@@ -50,11 +50,13 @@ Quên mật khẩu thì quản trị đặt lại trong mục Cài đặt. Quả
 
 File do app xuất được mở thẳng thành phiếu. Nếu phiếu đó đã có trong app thì app hỏi lấy bản nào. File khác (.xlsx, .csv) đi qua bước xem lại: chỉ mã trùng khớp chắc chắn mới tự ghép, còn lại bạn chọn.
 
-## AI lên danh sách
+## Chat AI
 
-Dùng Gemini API của Google, gói miễn phí. Mỗi máy cần một khóa lấy ở https://aistudio.google.com/apikey rồi dán vào app; khóa nằm trong `data/app.db`, nên đừng gửi thư mục `data` cho người khác. Khóa của tài khoản chưa bật thanh toán thì không phát sinh phí; hết lượt thì chờ.
+Nút "Chat AI" trên thanh đầu trang ẩn hoặc hiện cửa sổ chat; nút X trong cửa sổ và phím Esc cũng ẩn được. App nhớ đang ẩn hay hiện. Mô tả thứ cần mua để AI lên danh sách, rồi nhắn tiếp để thêm, bớt, đổi món. "Xem lại, thêm vào phiếu" mở bảng xem lại như khi nhập Excel; không mở phiếu nào thì app tạo phiếu mới, đúng dự án đang xem. Sửa danh sách rồi thêm lần nữa vào cùng phiếu thì app chỉ lấy phần chênh. Cuộc chat còn khi chuyển trang, mất khi đóng thẻ trình duyệt hoặc bấm "Chat mới".
 
-App gửi cho Google lời mô tả và tên, hãng, mã, quy cách trong danh mục; không gửi tồn kho, phiếu, dự án. Ở gói miễn phí Google có thể đọc và dùng nội dung này. Tên model khai báo ở `lib/ai.js`.
+Dùng Gemini API của Google, gói miễn phí. Mỗi máy chạy app cần một khóa lấy ở https://aistudio.google.com/apikey rồi dán vào cửa sổ chat; khi đã bật đăng nhập thì chỉ quản trị dán hoặc đổi khóa được. Khóa nằm trong `data/app.db`, nên đừng gửi thư mục `data` cho người khác. Khóa của tài khoản chưa bật thanh toán thì không phát sinh phí; hết lượt thì chờ.
+
+App gửi cho Google nội dung chat và tên, hãng, mã, quy cách trong danh mục; không gửi tồn kho, giá, phiếu, dự án, nên AI không trả lời được các câu về những thứ đó. Ở gói miễn phí Google có thể đọc và dùng nội dung này. Tên model khai báo ở `lib/ai.js`.
 
 ## Quét mã
 

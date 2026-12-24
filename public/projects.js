@@ -37,7 +37,7 @@ function askProject(title, action, value, submit) {
 }
 
 /** Trang đầu: mỗi dự án một thẻ. */
-export async function projectsView(root, { role, newRequest, openFile }) {
+export async function projectsView(root, { role, openFile, showChat }) {
   const projects = await load();
   let query = '';
   let closed = false;
@@ -70,14 +70,14 @@ export async function projectsView(root, { role, newRequest, openFile }) {
   root.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'page-head' }, h('h1', {}, 'Dự án'),
       h('div', { class: 'right' }, searchBox('Tìm dự án, phiếu, thiết bị', (v) => { query = v; draw(); }),
-        role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => newRequest('/ai')),
+        role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => showChat()),
         can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile()))),
     chips, cards));
   draw();
 }
 
 /** Trang một dự án: danh sách phiếu mua hàng của dự án đó. */
-export async function projectView(root, name, { role, newRequest, openFile }) {
+export async function projectView(root, name, { role, newRequest, openFile, showChat }) {
   let project;
   let status = 'all';
   let query = '';
@@ -159,7 +159,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
         h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
       h('div', { class: 'acts' }, ...(project.name && can.edit ? [iconBtn('edit', 'Đổi tên dự án', rename), iconBtn('check', project.closed ? 'Mở lại dự án' : 'Đánh dấu dự án đã xong', close, project.closed ? 'on' : ''), iconBtn('trash', 'Xóa dự án', removeProject, 'del')] : [])),
       h('div', { class: 'right' }, search,
-        role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => newRequest('/ai', null, project.name)),
+        role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => showChat()),
         can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile(project.name)),
         role !== 'buy' && can.edit && h('button', { type: 'button', class: 'btn primary', onclick: guard(() => newRequest('', null, project.name)) }, icon('plus'), 'Phiếu mới')));
     drawList();

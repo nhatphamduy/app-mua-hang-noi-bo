@@ -9,7 +9,7 @@ import { priceField, costText } from './price.js';
 import { combobox } from './combo.js';
 import { groupDialog } from './group.js';
 import { importDialog } from './import.js';
-import { aiDialog } from './ai.js';
+import { setChatTarget, showChat } from './ai.js';
 import { kitsDialog } from './kits.js';
 import { scanDialog } from './scan.js';
 import { productDialog, opensProduct } from './product.js';
@@ -18,7 +18,7 @@ const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
 const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: d.unit, deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
 const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null };
-/** start: việc mở ngay khi vào phiếu: 'ai', file Excel cần nhập, hoặc không có gì. */
+/** start: việc làm ngay khi vào phiếu: { rows } là món từ chat AI cần thêm, file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
   const { saved, changed, flush, watch, drop } = autosave(request, () => {
@@ -198,7 +198,6 @@ export function editorView(root, topActions, request, config, start) {
     toast(`Đã nhập ${rows.length} món${merged ? `, ${merged} món trùng đã cộng dồn` : ''}`);
   };
   const openImport = (file) => importDialog(file instanceof File ? file : null, addRows);
-  const openAi = () => aiDialog(addRows).catch((e) => toast(e.message, { bad: true }));
 
   const text = (obj, key, props = {}, after) => h(props.rows ? 'textarea' : 'input', { class: 'in', value: obj[key] || '', oninput: (e) => { obj[key] = e.target.value; changed(); after?.(); }, ...props });
   const typeSelect = (obj, blank, after) => h('select', { class: 'in', onchange: (e) => { obj.type = e.target.value; changed(); after?.(); } },
@@ -402,14 +401,15 @@ export function editorView(root, topActions, request, config, start) {
       results, kho.box),
     h('section', { class: 'sheet' }, infoBox,
       h('div', { class: 'lines-head' }, lineCount, h('div', { class: 'right' },
-        tool('spark', 'AI', openAi),
+        tool('spark', 'AI', () => showChat()),
         tool('sheet', 'Nhập Excel', openImport),
         tool('kit', 'Bộ mẫu', () => kitsDialog(lines, addKit).catch((e) => toast(e.message, { bad: true }))),
         tool('pen', 'Tự nhập', () => addBlank()))),
       linesBox)));
   draw();
   (header.project ? search : infoBox.querySelector('.project')).focus();
-  if (start === 'ai') openAi(); else if (start) openImport(start);
+  if (start?.rows) addRows(start); else if (start) openImport(start);
+  setChatTarget({ id: request.id, label: `phiếu #${request.id}`, add: (x) => { addRows(x); return request.id; } });
 
   // Đọc lại kho định kỳ. Không vẽ lại bảng khi người dùng đang gõ trong đó.
   const poll = setInterval(async () => {
@@ -427,6 +427,7 @@ export function editorView(root, topActions, request, config, start) {
   addEventListener('keydown', slash);
   return async (force) => {
     if (force) drop(); else await flush();
+    setChatTarget(null);
     clearInterval(poll);
     unwatch();
     removeEventListener('keydown', slash);

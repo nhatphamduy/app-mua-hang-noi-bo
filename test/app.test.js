@@ -251,20 +251,20 @@ test('đọc ngược file app xuất không mất thông tin, kể cả phần 
 
 test('AI: chỉ gửi danh mục, bỏ id lạ và mã tự nghĩ ra, đổi model khi hết lượt', async () => {
   const sent = [];
-  const answer = { items: [
+  const answer = { reply: 'Đã lập danh sách.', items: [
     { id: 1, name: 'x', brand: '', code: '', spec: '', unit: '', qty: 2, why: 'cần' },
     { id: 999999, name: 'Van khí', brand: 'SMC', code: 'BIA-1', spec: '24V', unit: 'cái', qty: -1, why: '' },
     { id: 0, name: 'Rơ le', brand: 'Omron', code: 'MY2N', spec: '', unit: '', qty: 1, why: '' },
   ], ask: ['Điện áp?'] };
   try {
-    assert.equal((await api('POST', '/api/ai/list', { text: 'a' })).status, 400);
+    assert.equal((await api('POST', '/api/ai/chat', { messages: [{ role: 'user', text: 'a' }] })).status, 400);
     assert.deepEqual((await api('PUT', '/api/ai', { key: 'khoa-thu-nghiem' })).data, { ready: true });
     reply = (url, init) => {
       sent.push({ url, ...init, body: JSON.parse(init.body) });
       if (sent.length === 1) return new Response('{}', { status: 429 });
       return Response.json({ status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(answer) }] }] });
     };
-    const { data } = await api('POST', '/api/ai/list', { text: 'cần rơ le omron my2n' });
+    const { data } = await api('POST', '/api/ai/chat', { messages: [{ role: 'user', text: 'cần rơ le omron my2n' }] });
     assert.deepEqual(data.items.map((x) => [x.variantId, x.brand, x.code, x.qty]), [[1, '', '', 2], [null, '', '', 0], [null, 'Omron', 'MY2N', 1]]);
     assert.deepEqual(data.ask, ['Điện áp?']);
     assert.notEqual(sent[0].body.model, sent[1].body.model);
@@ -272,7 +272,7 @@ test('AI: chỉ gửi danh mục, bỏ id lạ và mã tự nghĩ ra, đổi mod
     assert.equal(/Người A|Dự án nhập|Dự án: A/.test(sent[1].body.input), false);
     assert.equal(JSON.stringify((await api('GET', '/api/ai')).data).includes('khoa'), false);
     reply = () => new Response('{"error":{"message":"API key not valid"}}', { status: 400 });
-    assert.match((await api('POST', '/api/ai/list', { text: 'a' })).data.error, /Khóa AI/);
+    assert.match((await api('POST', '/api/ai/chat', { messages: [{ role: 'user', text: 'a' }] })).data.error, /Khóa AI/);
   } finally { reply = csvReply; }
 });
 
@@ -679,4 +679,29 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     assert.ok(tries.some((t) => t.status === 429));
     assert.equal((await guest('POST', '/api/auth/login', { username: 'duyet', password: 'mat-khau-9' })).status, 429);
   } finally { app.closeAllConnections(); app.close(); }
+});
+
+test('chat AI: nhớ các lượt trước, chỉ kèm danh sách mới nhất, câu hỏi thường không xóa danh sách', async () => {
+  await api('PUT', '/api/ai', { key: 'khoa-thu-nghiem' });
+  let input;
+  const answers = (answer) => { reply = (url, init) => { input = JSON.parse(init.body).input; return Response.json({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(answer) }] }] }); }; };
+  const chat = (messages) => api('POST', '/api/ai/chat', { messages });
+  try {
+    answers({ reply: 'Đã thêm 2 van.', items: [{ id: 0, name: 'Van', brand: 'SMC', code: 'SY-3120', spec: '', unit: 'cái', qty: 2, why: '' }], ask: [] });
+    const talk = [{ role: 'user', text: 'cần van SMC sy-3120' }, { role: 'ai', text: 'Đây.', items: [{ name: 'Danh sách rất cũ', qty: 1 }] }, { role: 'user', text: 'đổi' }, { role: 'ai', text: 'Đã đổi.', items: [{ name: 'Van', code: 'SY-3120', qty: 1 }] }, { role: 'user', text: 'tăng van lên 2' }];
+    const { data } = await chat(talk);
+    // Mã nêu ở lượt đầu vẫn được giữ ở lượt sau.
+    assert.deepEqual([data.reply, data.items.map((x) => [x.name, x.brand, x.code, x.qty])], ['Đã thêm 2 van.', [['Van', 'SMC', 'SY-3120', 2]]]);
+    assert.match(input, /NGƯỜI DÙNG: cần van SMC sy-3120[^]*TRỢ LÝ: Đã đổi\.\nDANH SÁCH HIỆN TẠI: \[.*SY-3120.*\][^]*NGƯỜI DÙNG: tăng van lên 2$/);
+    assert.equal(input.includes('Danh sách rất cũ'), false);
+    answers({ reply: 'Tôi không thấy tồn kho.', items: [], ask: [] });
+    assert.deepEqual((await chat([{ role: 'user', text: 'kho còn không' }])).data, { reply: 'Tôi không thấy tồn kho.', items: [], ask: [] });
+    answers({ reply: '', items: [], ask: [] });
+    assert.equal((await chat([{ role: 'user', text: 'a' }])).status, 502);
+    answers({ reply: 'ok', items: [], ask: [] });
+    await chat([...Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? 'ai' : 'user', text: `lượt ${i}.` })), { role: 'user', text: 'cuối' }]);
+    assert.equal(input.includes('lượt 11.'), true);
+    assert.equal(input.includes('lượt 10.'), false);
+    for (const bad of [undefined, [], [{ role: 'user', text: ' ' }], [{ role: 'user', text: 'a' }, { role: 'ai', text: 'b' }], [{ role: 'system', text: 'a' }], [{ role: 'user', text: 'x'.repeat(6001) }], [null]]) assert.equal((await chat(bad)).status, 400);
+  } finally { reply = csvReply; }
 });
