@@ -1,5 +1,6 @@
 import { h, icon, iconBtn, api, toast, fold, openDialog } from './util.js';
-import { codeKey, matchLine, nameOf } from './match.js';
+import { checkPick, codeKey, matchLine, nameOf, sameItem } from './match.js';
+import { total } from './status.js';
 import { catalog, findVariant, loadCatalog } from './catalog.js';
 import { reviewList } from './import.js';
 import { me, can } from './session.js';
@@ -11,7 +12,7 @@ const EXAMPLES = ['Tủ điện 1 PLC, 2 trục servo 750W, 8 cảm biến, ngu�
 const DATA_EXAMPLES = ['Dự án nào đang trễ hàng?', 'Lần gần nhất mua aptomat giá bao nhiêu?'];
 
 /**
- * Nơi nhận món khi bấm thêm: { id, label, add(rows) }. Phiếu đang mở tự đăng ký; không có phiếu nào thì app tạo phiếu mới.
+ * Nơi nhận món khi bấm thêm: { id, label, add(rows), lines() }. lines: các dòng phiếu đang có. Phiếu đang mở tự đăng ký; không có phiếu nào thì app tạo phiếu mới.
  * add trả về số phiếu đã thêm vào. fallback còn có header(): thông tin chung cho phiếu mới; open(số, rows): mở phiếu rồi thêm món; project(): dự án đang xem.
  */
 let target = null;
@@ -107,12 +108,14 @@ async function ask(again = false) {
   draw();
   try {
     const answer = await api('POST', '/api/ai/chat', {
-      messages: state.messages.map(({ role, text: t, items, ask: questions, log: id }) => ({ role, text: t, items, ask: questions, log: id })), open: { project: fallback?.project() || '', request: target?.id || 0 },
+      // Danh sách đã thêm vào một phiếu khác thì coi như xong, không mang sang phiếu đang mở.
+      messages: state.messages.map(({ role, text: t, items, ask: questions, log: id, addedTo }) => ({ role, text: t, items: addedTo && addedTo !== target?.id ? [] : items, ask: questions, log: id })), open: { project: fallback?.project() || '', request: target?.id || 0 },
     });
     if (mine !== turn) return;
-    if (answer.items.some((x) => x.variantId && !findVariant(x.variantId).variant)) await loadCatalog().catch(() => {});
+    const every = [...answer.items, ...answer.plan.flatMap((p) => p.items || [])];
+    if (every.some((x) => x.variantId && !findVariant(x.variantId).variant)) await loadCatalog().catch(() => {});
     if (mine !== turn) return;
-    state.messages.push({ role: 'ai', text: answer.reply, items: answer.items.map(named), ask: answer.ask, plan: answer.plan, log: answer.log, read: answer.read });
+    state.messages.push({ role: 'ai', text: answer.reply, items: answer.items.map(named), ask: answer.ask, plan: answer.plan.map((p) => (p.items ? { ...p, items: p.items.map(named) } : p)), log: answer.log, read: answer.read });
   } catch (e) {
     if (mine !== turn) return;
     failed = e.message;
@@ -128,17 +131,28 @@ function named(x) {
 }
 
 const keyOf = (x) => (x.variantId ? `#${x.variantId}` : codeKey(x.code) || fold(x.name).trim());
-/** Mở bảng xem lại rồi mới thêm. Món đã thêm vào chính phiếu này ở lượt trước thì chỉ lấy phần chênh, để không cộng hai lần. */
-async function review(message, to = target || fallback, add = to.add) {
+/**
+ * Mở bảng xem lại rồi mới thêm. items: danh sách đang soạn; món đã thêm vào chính phiếu này ở lượt trước thì chỉ lấy phần chênh, để không cộng hai lần.
+ * exact: các món của một lệnh "thêm vào phiếu", số lượng là số thêm vào; món người dùng không nhắc tới thì để ngỏ, không tự lấy.
+ */
+async function review(message, to = target || fallback, add = to.add, exact = false) {
   if (!catalog.devices.length) await loadCatalog();
+  const now = to.id ? (to.id === target?.id && target.lines ? target.lines() : (await api('GET', `/api/requests/${to.id}`)).lines) : [];
   const rows = message.items.map((x) => {
     const { device, variant } = findVariant(x.variantId);
-    const before = state.added.filter((a) => a.requestId === to.id && a.key === keyOf(x)).reduce((n, a) => n + a.qty, 0);
+    const before = exact ? 0 : state.added.filter((a) => a.requestId === to.id && a.key === keyOf(x)).reduce((n, a) => n + a.qty, 0);
     const left = Math.round((x.qty - before) * 1e6) / 1e6;
     const line = { name: x.name, brand: x.brand, code: x.code, spec: x.spec, unit: x.unit, qty: before && left > 0 ? left : x.qty, sets: 1 };
     const known = before ? { skip: left <= 0, why: left > 0 ? `Phiếu đã có ${before}, thêm phần còn thiếu` : left < 0 ? `Phiếu đã có ${before}, muốn bớt thì sửa trong phiếu` : `Đã thêm ${before} ở lượt trước` } : { why: x.why };
-    if (variant) return { line, ...known, state: 'ok', label: 'AI chọn', options: [], pick: { d: device, v: variant } };
-    const m = matchLine(line, catalog.devices);
+    const inside = now.filter((l) => sameItem(l, { ...line, variantId: x.variantId })).reduce((n, l) => n + total(l), 0);
+    const notes = [x.old ? 'Món này bạn nhắc ở câu trước, không phải câu vừa rồi' : x.want ? `Bạn nhắn: "${x.want}"` : 'Bạn không nhắc tới món này, AI tự đề xuất', known.why, !before && inside > 0 && `Phiếu đang có ${inside}, thêm vào thành ${Math.round((inside + line.qty) * 1e6) / 1e6}`];
+    Object.assign(known, { edit: true, skip: known.skip || (exact && (!x.want || x.old)), why: notes.filter(Boolean).join('. ') });
+    if (variant) {
+      const chosen = { d: device, v: variant };
+      const m = x.want ? checkPick(x, catalog.devices) : { state: 'ask', options: [chosen], pick: chosen };
+      return { line, ...known, ...m, label: m.state === 'ok' ? 'Khớp' : 'AI chọn' };
+    }
+    const m = x.want && !x.code ? checkPick(x, catalog.devices) : matchLine(line, catalog.devices);
     // Kể cả khi trùng mã, món AI tự viết ra vẫn để người dùng xác nhận.
     return { line, ...known, state: m.options.length ? 'ask' : 'new', options: m.options, pick: m.options.length ? undefined : null };
   });
@@ -157,6 +171,7 @@ async function review(message, to = target || fallback, add = to.add) {
       draw();
     } catch (e) { toast(e.message, { bad: true }); }
   }).set(rows, 'Danh sách đang trống');
+  if (exact && rows.some((x) => x.skip)) toast('Món không có trong câu vừa rồi đang bỏ tích, cần thì bạn tích vào');
 }
 
 function keyForm() {
@@ -182,13 +197,12 @@ const PLAN_TEXT = {
   add: (p, n) => `Thêm ${n || ''} món vào ${p.label}`.replace('  ', ' '),
   device: (p) => `${p.exists ? 'Danh mục đã có' : 'Thêm vào danh mục'}: ${[p.name, p.brand, p.code, p.spec, p.department].filter(Boolean).join(' · ')}`,
 };
-const planItems = () => state.messages.findLast((m) => m.items?.length);
 
 /** Người dùng đồng ý: có món thì xem lại trước, rồi server làm theo đúng bản nháp đã lưu, cuối cùng màn hình phiếu thêm các món. */
 async function agree(m) {
   const main = m.plan.find(needsList);
-  const list = main && planItems();
-  if (main?.type === 'add' && !list) throw new Error('Chưa có món nào để thêm. Hãy nhắn cho AI tên món và số lượng.');
+  // Chỉ lấy món nằm trong chính bản nháp này, không lấy danh sách của các lượt trước.
+  const list = main?.items?.length ? { items: main.items } : null;
   const run = async (rows) => {
     const { done, requestId } = await api('POST', '/api/ai/agree', { log: m.log, count: rows.length, header: fallback.header() });
     m.done = done;
@@ -201,11 +215,12 @@ async function agree(m) {
     return requestId;
   };
   if (!list) { await run([]); return; }
-  await review(list, main.type === 'add' ? { id: main.request, label: `phiếu #${main.request}` } : { id: null, label: 'phiếu mới' }, ({ rows }) => run(rows));
+  await review(list, main.type === 'add' ? { id: main.request, label: main.label } : { id: null, label: 'phiếu mới' }, ({ rows }) => run(rows), main.type === 'add');
 }
 
 function planCard(m) {
-  const n = planItems()?.items.length || 0;
+  const items = m.plan.find(needsList)?.items || [];
+  const n = items.length;
   if (m.done) {
     return h('div', { class: 'plan done' }, h('b', {}, 'Đã ghi vào app'), h('ul', {}, m.done.map((d) => h('li', {}, icon('check'),
       d.request ? h('a', { href: `#/request/${d.request}` }, d.text) : d.project ? h('a', { href: `#/project/${encodeURIComponent(d.project)}` }, d.text) : d.text))));
@@ -214,7 +229,8 @@ function planCard(m) {
   const names = { project: 'box', request: 'sheet', add: 'plus', device: 'kit' };
   const go = async (e) => { e.currentTarget.disabled = true; try { await agree(m); } catch (x) { toast(x.message, { bad: true }); } draw(); };
   return h('div', { class: `plan${live ? '' : ' old'}` }, h('b', {}, live ? 'Bản nháp, chưa ghi vào app' : m.dropped ? 'Bản nháp đã bỏ' : 'Bản nháp cũ, chưa ghi vào app'),
-    h('ul', {}, m.plan.map((p) => h('li', {}, icon(names[p.type]), PLAN_TEXT[p.type](p, live ? n : 0)))),
+    h('ul', {}, m.plan.map((p) => h('li', {}, icon(names[p.type]), PLAN_TEXT[p.type](p, n)))),
+    n > 0 && h('ul', { class: 'plan-items' }, items.map((x) => h('li', {}, h('b', { class: x.qty > 0 ? '' : 'bad' }, x.qty || '?'), h('span', {}, x.name, h('small', {}, [x.brand, x.code].filter(Boolean).join(' · '), !x.variantId && ' · chưa có trong danh mục', (!x.want || x.old) && ' · không có trong câu vừa rồi'))))),
     live && h('div', { class: 'plan-foot' }, h('button', { type: 'button', class: 'btn primary', onclick: go }, icon('check'), m.plan.some(needsList) && n ? 'Xem lại rồi đồng ý' : 'Đồng ý, ghi vào app'),
       h('button', { type: 'button', class: 'btn', onclick: () => { m.dropped = true; save(); draw(); } }, 'Bỏ')));
 }

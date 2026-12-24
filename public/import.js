@@ -48,7 +48,7 @@ export function importDialog(start, onDone) {
 
 /**
  * Bảng xem lại trước khi thêm vào phiếu, dùng cho file nhập vào và cho AI.
- * Mỗi dòng: { line, skip, state, options, pick, why, label }.
+ * Mỗi dòng: { line, skip, state, options, pick, why, label, edit }. edit: sửa được số lượng ngay ở đây.
  * pick: món đã chọn; null = giữ như nguồn; undefined = chưa quyết định, phải chọn mới thêm được.
  */
 export function reviewList(dlg, body, top, onAdd) {
@@ -66,7 +66,8 @@ export function reviewList(dlg, body, top, onAdd) {
     h('input', { type: 'checkbox', checked: !x.skip, 'aria-label': `Lấy dòng ${x.line.name}`, onchange: (e) => { x.skip = !e.target.checked; draw(); } }),
     thumb(x.pick?.v.image, '', x.line.name),
     h('div', { class: 'grow' }, h('b', {}, x.line.name), h('small', {}, [x.line.brand, x.line.code, !x.line.code && x.line.spec].filter(Boolean).join(' · ')), x.why && h('small', {}, x.why)),
-    h('strong', { class: x.line.qty > 0 ? '' : 'bad' }, x.line.qty || '?', x.line.sets > 1 && ` × ${x.line.sets}`),
+    x.edit ? h('input', { class: `in imp-qty${x.line.qty > 0 ? '' : ' bad'}`, type: 'number', min: 0, step: 'any', value: x.line.qty || '', placeholder: '?', 'aria-label': `Số lượng ${x.line.name}`, onchange: (e) => { x.line.qty = Math.max(0, Number(e.target.value) || 0); draw(); } })
+      : h('strong', { class: x.line.qty > 0 ? '' : 'bad' }, x.line.qty || '?', x.line.sets > 1 && ` × ${x.line.sets}`),
     status(x),
     !x.skip && x.state === 'ask' && h('div', { class: 'tiles choose' },
       x.options.map((o) => tile(o.d, o.v, { twin: true, cls: x.pick === o ? 'on' : '', extra: stockTag(stockOf(nameOf(o.d, o.v), o.v)), onclick: () => { x.pick = o; draw(); } })),
@@ -76,11 +77,12 @@ export function reviewList(dlg, body, top, onAdd) {
     const scroll = body.parentElement.scrollTop;
     const used = items.filter((x) => !x.skip);
     const left = used.filter((x) => x.pick === undefined);
+    const blank = used.filter((x) => x.edit && !(x.line.qty > 0)).length;
     list.replaceChildren(...(items.length ? [...items].sort((a, b) => (b.state === 'ask') - (a.state === 'ask')).map(row) : [h('div', { class: 'empty' }, h('p', {}, emptyText))]));
     foot.replaceChildren(...[
       left.length > 0 && h('button', { type: 'button', class: 'btn', onclick: () => { left.forEach((x) => { x.pick = null; }); draw(); } }, 'Giữ nguyên hết'),
-      h('button', { type: 'button', class: 'btn primary', disabled: !used.length || left.length > 0, onclick: () => { dlg.close(); onAdd(used.map((x) => ({ line: x.line, hit: x.pick }))); } },
-        left.length ? `Còn ${left.length} món cần chọn` : `Thêm ${used.length} món`)].filter(Boolean));
+      h('button', { type: 'button', class: 'btn primary', disabled: !used.length || left.length > 0 || blank > 0, onclick: () => { dlg.close(); onAdd(used.map((x) => ({ line: x.line, hit: x.pick }))); } },
+        left.length ? `Còn ${left.length} món cần chọn` : blank ? `Còn ${blank} món chưa có số lượng` : `Thêm ${used.length} món`)].filter(Boolean));
     body.parentElement.scrollTop = scroll;
   }
   body.replaceChildren(top, list, foot);

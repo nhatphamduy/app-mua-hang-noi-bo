@@ -216,3 +216,27 @@ export function sameItem(a, b) {
   if (a.variantId && a.variantId === b.variantId) return true;
   return Boolean(a.code) && codeKey(a.code) === codeKey(b.code) && (!a.brand || !b.brand || sameBrand(a.brand, b.brand));
 }
+
+// Chữ không giúp nhận ra món: động từ, đơn vị, từ nối.
+const NOISE = new Set('them vao cho cua voi va phieu mua can lay dat giup minh toi ban nua nhe loai hang ma so luong cai chiec con bo met cuon hop mon thanh soi cay tam goi tui pcs'.split(' '));
+const wordsOf = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/**
+ * Món AI chọn cho một cụm chữ của người dùng (want) có chắc không.
+ * ok: cụm chữ có đúng mã đó, hoặc trong danh mục chỉ món đó khớp đủ các chữ. ask: còn món khác cũng khớp, hoặc món AI chọn không khớp, người dùng phải chọn.
+ */
+export function checkPick({ want, variantId, qty }, devices) {
+  const all = pairs(devices);
+  const chosen = all.find((x) => x.v.id === variantId);
+  const codeOf = (x) => loose(x.v.code);
+  const text = loose(want);
+  if (chosen && codeOf(chosen).length >= 4 && text.includes(codeOf(chosen))) return { state: 'ok', options: [chosen], pick: chosen };
+  const words = wordsOf(want).filter((w) => !NOISE.has(w));
+  // Bỏ một số trùng với số lượng, "2 aptomat 2P" thì vẫn giữ 2P.
+  const at = words.indexOf(String(qty));
+  if (at >= 0) words.splice(at, 1);
+  const hits = !words.length ? [] : all.filter(({ d, v }) => { const own = fold([nameOf(d, v), d.name, v.brand, v.code, v.spec].join(' ')); const list = new Set(wordsOf(own)); return words.every((w) => (w.length < 3 ? list.has(w) : own.includes(w))); });
+  if (hits.length === 1 && (!chosen || hits[0] === chosen)) return { state: chosen ? 'ok' : 'ask', options: hits, pick: chosen };
+  const fits = !chosen || !hits.length || hits.includes(chosen);
+  const options = [...new Set(fits ? [chosen, ...hits] : [...hits.slice(0, 7), chosen])].filter(Boolean).slice(0, 8);
+  return { state: options.length ? 'ask' : 'new', options, pick: options.length ? undefined : null };
+}

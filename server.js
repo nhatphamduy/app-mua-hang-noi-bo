@@ -164,6 +164,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       const r = store.allRequests().find((x) => x.id === id);
       return r ? [requestName(id, r.header.title), r.header.title && `#${id}`, r.header.project, r.sentAt && 'đã gửi mua hàng'].filter(Boolean).join(' · ') : '';
     },
+    /** Các phiếu có tên nằm trong một câu của người dùng. Tên quá ngắn thì dễ trùng chữ thường nên bỏ qua. */
+    titled(text) {
+      const flat = (s) => ` ${projectKey(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+      const said = flat(text);
+      const hits = store.allRequests().map((r) => ({ id: r.id, title: flat(r.header.title) })).filter(({ title }) => title.trim().length >= 4 && said.includes(title));
+      // Có cả "Tủ điện" và "Tủ điện chính" thì lấy tên dài hơn.
+      return hits.filter((x) => !hits.some((y) => y.title.length > x.title.length && y.title.includes(x.title))).map((x) => x.id);
+    },
     department: (name) => (depKey(name) ? store.departments.list().find((d) => !d.hidden && depKey(d.name) === depKey(name))?.name || '' : ''),
   };
   async function aiChat(req) {

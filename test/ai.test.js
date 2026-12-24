@@ -6,6 +6,8 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createApp } from '../server.js';
 import { checkData } from '../lib/data-check.js';
+import { checkItems } from '../lib/ai.js';
+import { checkPick } from '../public/match.js';
 
 const KEY = 'khoa-rat-bi-mat-123';
 const SHEET = 'https://docs.google.com/spreadsheets/d/linkSheetBiMat1234567890/edit?gid=1';
@@ -157,7 +159,9 @@ test('AI soạn: chỉ ghi khi đồng ý, phiếu ở trạng thái đang soạ
 
     const { data: none } = await ask(call, 'thêm vào phiếu 777', { plan: [{ type: 'add', request: 777 }] });
     assert.deepEqual([none.plan, /Không có phiếu #777/.test(none.ask[0])], [[], true]);
-    const { data: add } = await ask(call, 'thêm vào phiếu', { plan: [{ type: 'add', request: id }] });
+    const { data: empty } = await ask(call, `thêm vào phiếu ${id}`, { plan: [{ type: 'add', request: id }] });
+    assert.deepEqual([empty.plan, /thêm món nào vào phiếu/.test(empty.ask[0])], [[], true], 'không có món thì hỏi, không lấy danh sách cũ');
+    const { data: add } = await ask(call, `thêm 1 van vào phiếu ${id}`, { plan: [{ type: 'add', request: id, items: [{ id: 0, want: '1 van', name: 'Van', qty: 1 }] }] });
     assert.match(add.plan[0].label, /Tủ điện chính.*đã gửi mua hàng/);
   } finally { close(); }
 });
@@ -246,4 +250,65 @@ test('nâng cấp từ bản chưa có nhật ký AI: chép lại đúng một b
     } finally { next.close(); }
     await new Promise((r) => { setTimeout(r, 50); });
   }
+});
+
+test('AI thêm vào phiếu: chỉ món của câu vừa rồi, không kéo theo danh sách cũ', async () => {
+  const { ai, ask, call, close } = await open();
+  try {
+    await sample(call);
+    const { data: r } = await call('POST', '/api/requests', { header: { project: 'B', title: 'Cụm băng tải' }, lines: [] });
+    const item = (name, qty, want = `${qty} ${name}`) => ({ id: 0, want, name, brand: '', code: '', spec: '', unit: 'cái', qty, why: '' });
+    // Cuộc chat đã có danh sách 3 món cho tủ điện, giờ bảo thêm đúng một món vào phiếu khác.
+    const before = [{ role: 'user', text: 'cần 5 aptomat, 3 rơ le, 1 nguồn' }, { role: 'ai', text: 'Đây.', items: [{ name: 'aptomat', qty: 5 }, { name: 'rơ le', qty: 3 }, { name: 'nguồn', qty: 1 }] }];
+    const all = [item('aptomat', 5), item('rơ le', 3), item('nguồn', 1), item('con lăn', 2)];
+    const show = (d) => d.plan.map((p) => [p.request, p.items.map((x) => [x.name, x.qty, Boolean(x.old)])]);
+
+    const right = await ask(call, `thêm 2 con lăn vào phiếu ${r.id}`, { plan: [{ type: 'add', request: r.id, items: [item('con lăn', 2)] }] }, { before });
+    assert.deepEqual(show(right.data), [[r.id, [['con lăn', 2, false]]]]);
+    assert.deepEqual(right.data.items, []);
+    // AI chép lại cả danh sách vào lệnh thêm: món cũ bị đánh dấu để không tự thêm.
+    const copied = await ask(call, `thêm 2 con lăn vào phiếu ${r.id}`, { plan: [{ type: 'add', request: r.id, items: all }] }, { before });
+    assert.deepEqual(show(copied.data)[0][1], [['aptomat', 5, true], ['rơ le', 3, true], ['nguồn', 1, true], ['con lăn', 2, false]]);
+    // AI để món ở danh sách chung, có hoặc không có việc "add": không bao giờ lấy cả danh sách.
+    const outside = await ask(call, `thêm 2 con lăn vào phiếu ${r.id}`, { items: all, plan: [{ type: 'add', request: r.id }] }, { before });
+    assert.deepEqual([outside.data.plan, outside.data.items, /thêm món nào/.test(outside.data.ask[0])], [[], [], true]);
+    const noPlan = await ask(call, `thêm 2 con lăn vào phiếu ${r.id}`, { items: all }, { before });
+    assert.deepEqual(show(noPlan.data), [[r.id, [['con lăn', 2, false]]]]);
+    // Trả lời câu hỏi lại ("2 cái") thì món nhắc ở câu trước vẫn được giữ.
+    const later = await ask(call, '2 cái', { plan: [{ type: 'add', request: 0, items: [item('con lăn', 2, 'con lăn')] }] }, { before: [{ role: 'user', text: 'thêm con lăn' }, { role: 'ai', text: 'Mấy cái?' }], open: { request: r.id } });
+    assert.deepEqual(show(later.data), [[r.id, [['con lăn', 2, false]]]]);
+
+    // Phiếu nào: số hoặc tên người dùng nói, rồi tới phiếu đang mở; AI nói khác thì không theo; không rõ thì hỏi.
+    const which = async (text, picked, opened) => { const { data } = await ask(call, text, { plan: [{ type: 'add', request: picked, items: [item('con lăn', 2)] }] }, { open: { request: opened } }); return data.plan[0]?.request ?? data.ask[0]; };
+    assert.equal(await which(`thêm 2 con lăn vào phiếu số ${r.id}`, 1, 1), r.id);
+    assert.equal(await which('thêm 2 con lăn vào phiếu Cụm băng tải', 1, 1), r.id);
+    assert.equal(await which('thêm 2 con lăn vào phiếu này', 1, r.id), r.id);
+    assert.equal(await which('thêm vào phiếu 2 con lăn', 1, r.id), r.id, 'số lượng không phải số phiếu');
+    assert.match(await which('thêm 2 con lăn vào phiếu', r.id, 0), /vào phiếu nào/);
+    assert.match(await which('thêm 2 con lăn vào phiếu 999', r.id, r.id), /Không có phiếu #999/);
+    assert.match(ai.inputs[0], new RegExp(`ĐANG MỞ PHIẾU SỐ ${r.id}`));
+    assert.equal(/Cụm băng tải|DỰ ÁN ĐANG MỞ/.test(ai.inputs[0]), false, 'công tắc tắt thì chỉ gửi số phiếu');
+  } finally { close(); }
+});
+
+test('AI chọn món: id lệch với mã hoặc tên thì không tin, món không chắc thì phải hỏi người dùng', () => {
+  const v = (id, code, spec, more = {}) => ({ id, label: '', brand: 'Schneider', code, spec, ...more });
+  const devices = [
+    { id: 1, name: 'Aptomat', category: 'Aptomat', variants: [v(1, 'A9F74210', '2P 10A'), v(2, 'A9F74220', '2P 20A'), v(3, 'A9F74320', '3P 20A')] },
+    { id: 2, name: 'Rơ le trung gian', category: 'Rơ le', variants: [v(4, 'MY2N-GS', '24VDC', { brand: 'Omron' })] },
+  ];
+  const pick = (x) => checkItems([{ name: '', code: '', qty: 1, ...x }], devices, 'cần aptomat 2P 20A và rơ le omron').map((i) => [i.variantId, i.want])[0];
+  assert.deepEqual(pick({ id: 2, code: 'A9F74220', name: 'Aptomat', want: 'Aptomat 2p 20a' }), [2, 'Aptomat 2p 20a']);
+  assert.deepEqual(pick({ id: 4, code: 'a9f 74220', name: 'Aptomat' }), [2, ''], 'id sai, mã đúng: theo mã');
+  assert.deepEqual(pick({ id: 4, code: 'KHONG-CO', name: 'Aptomat' }), [null, '']);
+  assert.deepEqual(pick({ id: 4, name: 'Aptomat 2P 20A' }), [null, ''], 'tên lệch hẳn với id');
+  assert.deepEqual(pick({ id: 2, name: 'Aptomat', want: 'cụm chữ người dùng không viết' }), [2, '']);
+
+  const judge = (want, variantId, qty = 1) => { const m = checkPick({ want, variantId, qty }, devices); return [m.state, m.pick?.v.id, m.options.map((o) => o.v.id)]; };
+  assert.deepEqual(judge('2 aptomat 2P 20A', 2, 2), ['ok', 2, [2]]);
+  assert.deepEqual(judge('A9F74210 5 cái', 1, 5), ['ok', 1, [1]]);
+  assert.deepEqual(judge('aptomat 20A', 2), ['ask', undefined, [2, 3]], 'còn món khác cũng khớp');
+  assert.deepEqual(judge('aptomat 2P 20A', 3), ['ask', undefined, [2, 3]], 'AI chọn món lệch thông số');
+  assert.deepEqual(judge('át 1 pha', 1), ['ask', undefined, [1]]);
+  assert.deepEqual(judge('biến tần 3kW', null), ['new', undefined, []]);
 });

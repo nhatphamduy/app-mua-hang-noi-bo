@@ -120,7 +120,7 @@ Khóa AI, tài khoản, mật khẩu, phiên đăng nhập và link Sheet không
 
 ### AI soạn dự án, phiếu, thiết bị
 
-Nhắn "tạo dự án…", "tạo phiếu…", "thêm vào phiếu 12…", "thêm vào danh mục…" thì AI đưa một bản nháp. App chỉ ghi khi bạn bấm đồng ý, bằng quyền của chính bạn; có món thì bạn xem lại bảng món trước. Phiếu AI soạn ở trạng thái "Đang soạn", bạn tự bấm "Gửi mua hàng". AI không xóa, sửa, gửi mua hàng, đặt hàng, ghi hàng về, duyệt hay đổi giá được.
+Nhắn "tạo dự án…", "tạo phiếu…", "thêm vào phiếu 12…", "thêm vào danh mục…" thì AI đưa một bản nháp. App chỉ ghi khi bạn bấm đồng ý, bằng quyền của chính bạn; có món thì bạn xem lại bảng món trước. Lệnh thêm vào phiếu chỉ lấy món trong câu vừa nhắn, không kéo theo danh sách của các câu trước: món bạn không nhắc tới, hoặc AI chép lại từ câu trước, bị bỏ tích sẵn. App tự kiểm tra món AI chọn: mã khớp hoặc trong danh mục chỉ có một món khớp thì ghi "Khớp", còn lại bạn phải chọn. Phiếu nhận món là số hoặc tên phiếu bạn nói, không nói thì là phiếu đang mở, không rõ thì AI hỏi lại. Phiếu AI soạn ở trạng thái "Đang soạn", bạn tự bấm "Gửi mua hàng". AI không xóa, sửa, gửi mua hàng, đặt hàng, ghi hàng về, duyệt hay đổi giá được.
 
 Cài đặt > AI đọc dữ liệu > Nhật ký AI ghi ai hỏi, lúc nào, loại dữ liệu nào đã gửi đi, AI soạn gì và ai đồng ý. Nhật ký không ghi nội dung chat, giữ 5000 dòng mới nhất, không bị đổi khi khôi phục bản sao lưu; khi đã bật đăng nhập thì chỉ quản trị xem được.
 

@@ -630,6 +630,11 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .plan ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
 .plan li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:7px;align-items:start;overflow-wrap:anywhere}
 .plan li svg{width:16px;height:16px;margin-top:3px;color:var(--navy)}
+/* Các món của bản nháp, hiện đủ trước khi người dùng đồng ý. */
+.plan .plan-items{border-top:1px solid var(--line);padding-top:6px;max-height:220px;overflow:auto}
+.plan .plan-items li{grid-template-columns:34px minmax(0,1fr)}
+.plan-items small{display:block}.plan-items b{font-variant-numeric:tabular-nums}.plan-items .bad{color:var(--red)}
+.imp-qty{width:76px;text-align:center;font-weight:600}.imp-qty.bad{border-color:var(--red)}
 .plan.done{border-color:var(--green)}
 .plan.done li svg{color:var(--green)}
 .plan.old{color:var(--ink2);background:none}

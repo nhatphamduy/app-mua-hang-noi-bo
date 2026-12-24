@@ -426,7 +426,7 @@ export function editorView(root, topActions, request, config, start) {
   draw();
   (header.project ? search : infoBox.querySelector('.project')).focus();
   if (start?.rows) addRows(start); else if (start) openImport(start);
-  setChatTarget({ id: request.id, label: `phiếu #${request.id}`, add: (x) => { addRows(x); return request.id; } });
+  setChatTarget({ id: request.id, label: `phiếu #${request.id}`, lines: () => lines, add: (x) => { addRows(x); return request.id; } });
 
   // Đọc lại kho định kỳ. Không vẽ lại bảng khi người dùng đang gõ trong đó.
   const poll = setInterval(async () => {
