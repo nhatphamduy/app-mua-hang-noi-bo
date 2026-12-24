@@ -24,6 +24,9 @@ test('bộ cài có app, thư viện, link; không có data', (t) => {
   assert.equal(readFileSync(path.join(app, 'ket-noi.txt'), 'utf8').trim(), LINK);
   assert.ok(existsSync(path.join(app, '.git')) && existsSync(path.join(app, 'node_modules', 'exceljs')));
   assert.ok(!existsSync(path.join(app, 'data')));
+  const bat = readFileSync(path.join(root, 'bo-cai', 'cai-dat.bat'), 'utf8');
+  assert.ok(bat.includes(`set "LINK=${LINK}"\r\n`) && bat.includes('set "REPO=https://example.com/app.git"'));
+  assert.ok(bat.includes('%LOCALAPPDATA%\\app-mua-hang') && !/__|[^\r]\n/.test(bat));
 });
 
 test('máy mới tự nối theo ket-noi.txt một lần, ngắt rồi thì thôi', (t) => {

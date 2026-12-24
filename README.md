@@ -172,6 +172,8 @@ Người giữ thư mục làm một lần:
 
 Để máy mới khỏi phải dán link: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat`. File này chứa khóa, chỉ gửi trong công ty.
 
+Lệnh này cũng tạo `bo-cai/cai-dat.bat`: máy khác chỉ cần tải đúng file này và bấm đúp, nó tự cài Node.js, Git (bằng winget), tải bản mới nhất, nối danh sách chung, tạo lối tắt ngoài màn hình và mở app. File này cũng chứa khóa.
+
 Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
 
 - App chỉ đồng bộ lúc mở: khi khởi động và mỗi lần mở lại trang. Muốn gửi hay nhận ngay thì bấm "Đồng bộ ngay" trong Cài đặt. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
