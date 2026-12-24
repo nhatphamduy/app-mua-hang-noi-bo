@@ -1,5 +1,6 @@
 import http from 'node:http';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -7,6 +8,7 @@ import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
+import { createUpdater } from './lib/update.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
 import { createLookup } from './lib/ai-data.js';
@@ -40,6 +42,7 @@ const MAX_BODY = 8 * 1024 * 1024;
 const MAX_PROJECT = 40 * 1024 * 1024;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 const SYNC_EVERY_MS = 60 * 1000;
+const UPDATE_CHECK_MS = 60 * 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
 /**
@@ -110,8 +113,8 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync)(\/|$)/.test(pathname) && !(method === 'GET' && pathname === '/api/sync')) return 'admin';
-  if (method === 'GET' || pathname === '/api/auth/password' || /\/approval$/.test(pathname)) return '';
+  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply)(\/|$)/.test(pathname) && !(method === 'GET' && pathname === '/api/sync')) return 'admin';
+  if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
   return pathname === '/api/to-buy/order' || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
@@ -122,7 +125,7 @@ function may({ roles }, need) {
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop } = {}) {
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT }) } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
@@ -356,6 +359,16 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['GET', /^\/api\/sync$/, () => store.sync.status()],
     ['PUT', /^\/api\/sync$/, async (req) => store.sync.configure((await readJson(req)).folder)],
     ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); return store.sync.run(); }],
+    ['GET', /^\/api\/updates$/, (req) => ({ news: store.sync.news(), app: updater.status(), canUpdate: Boolean(onRestart) && mayStop(req) })],
+    ['POST', /^\/api\/updates\/seen$/, async (req) => { store.sync.seen((await readJson(req)).until); return {}; }],
+    ['POST', /^\/api\/updates\/apply$/, async (req) => {
+      await readJson(req);
+      if (!onRestart || !mayStop(req)) throw new HttpError(403, 'Chỉ cập nhật được trên chính máy đang chạy app.');
+      store.backup.beforeUpgrade();
+      const updated = await updater.apply().catch((e) => { throw new HttpError(e.status || 500, e.message); });
+      if (updated) onRestart();
+      return { updated };
+    }],
     // Khóa AI chỉ nằm trên máy này, không bao giờ trả về trình duyệt.
     ['GET', /^\/api\/ai$/, () => ({ ready: Boolean(store.getMeta('aiKey')), data: aiReads() })],
     ['PUT', /^\/api\/ai\/data$/, async (req) => {
@@ -485,6 +498,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   server.on('close', () => store.close());
   server.backup = store.backup;
   server.sync = store.sync;
+  server.updater = updater;
   return server;
 }
 
@@ -502,16 +516,20 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const server = createApp({
     dataDir,
     onStop: () => stop(),
+    onRestart: () => stop(() => {
+      const { APP_LOG, OPEN_BROWSER, ...env } = process.env;
+      spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'launch.js'], { cwd: ROOT, detached: true, windowsHide: true, stdio: 'ignore', env }).unref();
+    }),
     backupDir: process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : undefined,
     allowedHosts: (process.env.ALLOWED_HOSTS || '').toLowerCase().split(/[\s,]+/).filter(Boolean),
   });
   // Đóng cửa sổ thì ghi nốt và đóng file dữ liệu tử tế trước khi thoát.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { server.close(() => process.exit(0)); server.closeAllConnections(); });
   // Tắt từ nút trong Cài đặt: trả lời xong, chờ các yêu cầu đang lưu dở rồi mới đóng dữ liệu.
-  function stop() {
-    console.log('Tắt app theo yêu cầu trong Cài đặt.');
+  function stop(then) {
+    console.log(then ? 'Khởi động lại sau khi cập nhật.' : 'Tắt app theo yêu cầu trong Cài đặt.');
     setTimeout(() => {
-      server.close(() => process.exit(0));
+      server.close(() => { then?.(); process.exit(0); });
       server.closeIdleConnections();
       setTimeout(() => server.closeAllConnections(), 3000).unref();
     }, 200);
@@ -532,6 +550,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     server.backup.daily();
     server.sync.run();
     setInterval(() => server.sync.run(), SYNC_EVERY_MS).unref();
+    server.updater.check();
+    setInterval(() => server.updater.check(), UPDATE_CHECK_MS).unref();
     setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();
   });
 }

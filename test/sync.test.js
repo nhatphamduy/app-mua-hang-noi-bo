@@ -105,3 +105,18 @@ test('thêm mã vào thẻ, gộp thẻ lan sang máy khác; bản trùng từ k
   assert.deepEqual(codes(b), codes(a));
   assert.deepEqual(codes(c), codes(a));
 });
+
+test('báo món người khác thêm hoặc sửa, không báo lần nối đầu', async (t) => {
+  const { shared, machine } = setup(t);
+  const a = machine('a'); const b = machine('b');
+  add(a, 'Món đầu', 'N-1');
+  a.sync.configure(shared); b.sync.configure(shared);
+  assert.equal(b.sync.news().length, 0);
+  await pause();
+  add(a, 'Món sau', 'N-2'); edit(a, 'N-1', { name: 'Món đầu sửa' });
+  a.sync.run(); b.sync.run();
+  assert.deepEqual(b.sync.news().map((x) => [x.kind, x.code]).sort(), [['changed', 'N-1'], ['new', 'N-2']]);
+  assert.equal(a.sync.news().length, 0);
+  b.sync.seen(b.sync.news()[0].at);
+  assert.equal(b.sync.news().length, 0);
+});

@@ -719,3 +719,7 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
   .role{display:flex;margin:0}.role[hidden]+.side-btn{margin:0}#account{border:0;margin:0;padding:0 6px}
   .stage{min-height:0}#top-actions{padding:8px 14px}
 }
+
+.banner { display: flex; align-items: center; gap: 12px; margin: 12px 24px 0; padding: 10px 16px; border: 1px solid #c9d1ee; border-radius: 10px; background: #eceffa; }
+.banner span { flex: 1; }
+.news-list { margin: 0; padding-left: 18px; line-height: 1.8; }

@@ -173,6 +173,12 @@ Mỗi người cài app trên máy của mình; dự án, phiếu và đơn hàn
 - Số tồn kho không đi qua thư mục chung, mỗi máy đọc từ Google Sheet.
 - Đừng sửa tay các file trong thư mục chung.
 
+## Báo cập nhật
+
+- Khi người khác thêm hoặc sửa thiết bị, app tự nhận về rồi hiện dòng báo ở đầu trang; bấm "Xem" để biết món nào.
+- Khi có bản app mới trên GitHub, dòng báo có nút "Cập nhật" (chỉ trên chính máy chạy app). App sao lưu dữ liệu, tải bản mới rồi tự mở lại.
+- Nút này chỉ chạy khi máy có [Git](https://git-scm.com/downloads) và app được cài bằng `git clone https://github.com/nhatphamduy/app-mua-hang-noi-bo`, không phải tải file zip.
+
 ## Tồn kho từ Google Sheet
 
 App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.

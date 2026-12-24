@@ -16,6 +16,7 @@ import { loadDepartments } from './departments.js';
 import { ordersView, orderView } from './orders.js';
 import { mountTips } from './tip.js';
 import { openOwnFile, pickExcel } from './open-file.js';
+import { watchUpdates } from './updates.js';
 
 const view = document.getElementById('view');
 const topActions = document.getElementById('top-actions');
@@ -188,3 +189,8 @@ if (added) {
   if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) catalogView(view);
   toast(`Đã tải ${added} ảnh mẫu`);
 }
+
+watchUpdates(async () => {
+  await loadCatalog().catch(() => {});
+  if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) catalogView(view);
+});
