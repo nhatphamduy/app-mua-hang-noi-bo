@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { makeSetup } from '../lib/setup.js';
+import { createApp } from '../server.js';
+
+const LINK = 'https://script.google.com/macros/s/AKfy_test/exec?key=khoa-thu-khoa-thu-12';
+
+test('bộ cài có app, thư viện, link; không có data', (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'setup-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd: root, stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(path.join(root, 'server.js'), '//');
+  writeFileSync(path.join(root, '.gitignore'), 'data/\nnode_modules/\nbo-cai/\n');
+  git('add', '-A'); git('commit', '-qm', 'x'); git('remote', 'add', 'origin', 'https://example.com/app.git');
+  for (const d of ['data', 'node_modules/exceljs']) mkdirSync(path.join(root, d), { recursive: true });
+  writeFileSync(path.join(root, 'data', 'app.db'), 'bi mat');
+  assert.throws(() => makeSetup({ root, link: '' }), /chưa nối/);
+  const app = makeSetup({ root, link: LINK, zip: false });
+  assert.equal(readFileSync(path.join(app, 'ket-noi.txt'), 'utf8').trim(), LINK);
+  assert.ok(existsSync(path.join(app, '.git')) && existsSync(path.join(app, 'node_modules', 'exceljs')));
+  assert.ok(!existsSync(path.join(app, 'data')));
+});
+
+test('máy mới tự nối theo ket-noi.txt một lần, ngắt rồi thì thôi', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ketnoi-'));
+  const server = createApp({ dataDir: path.join(dir, 'data'), fetchImpl: async () => { throw new Error('không mạng'); } });
+  t.after(() => { server.emit('close'); rmSync(dir, { recursive: true, force: true }); });
+  const file = path.join(dir, 'ket-noi.txt');
+  writeFileSync(file, `${LINK}\n`);
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, LINK);
+  server.sync.configure('');
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, '');
+});

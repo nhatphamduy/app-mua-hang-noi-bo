@@ -170,7 +170,9 @@ Người giữ thư mục làm một lần:
 2. Trong app, mở Cài đặt > Danh sách chung, dán link thư mục, bấm "Lấy mã Apps Script" và làm theo các bước hiện ra.
 3. Dán URL ứng dụng web vào ô "Link kết nối", bấm Lưu. Nối máy có dữ liệu đầy đủ nhất trước.
 
-Máy khác chỉ cần dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
+Để máy mới khỏi phải dán link: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat`. File này chứa khóa, chỉ gửi trong công ty.
+
+Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
 
 - App đồng bộ mỗi phút và khi mở. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
 - Xóa món chỉ mất trên máy người xóa.

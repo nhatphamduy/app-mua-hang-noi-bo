@@ -1,7 +1,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { createUpdater } from './lib/update.js';
+import { makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
 import { createLookup } from './lib/ai-data.js';
@@ -501,6 +502,11 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   server.on('close', () => store.close());
   server.backup = store.backup;
   server.sync = store.sync;
+  /** Bộ cài kèm sẵn link kết nối trong ket-noi.txt: máy mới nối một lần, ngắt rồi thì không tự nối lại. */
+  server.defaultLink = (file) => {
+    if (store.getMeta('syncDefaultUsed') || store.sync.status().folder || !existsSync(file)) return;
+    try { store.sync.configure(readFileSync(file, 'utf8').trim()); store.setMeta('syncDefaultUsed', '1'); } catch (e) { console.error('Link kết nối kèm theo app:', e.message); }
+  };
   server.updater = updater;
   return server;
 }
@@ -510,6 +516,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const store = openStore({ dataDir: process.env.DATA_DIR || path.join(ROOT, 'data'), seedDir: path.join(ROOT, 'seed') });
     try { console.log(`Mật khẩu tạm của "${process.argv[3]}": ${await store.auth.reset(process.argv[3])}\nĐăng nhập rồi đổi ngay trong mục Cài đặt.`); } catch (e) { console.error(e.message); process.exitCode = 1; }
     store.close();
+    process.exit();
+  }
+  if (process.argv[2] === 'make-setup') {
+    const dataDir = applyConfig(ROOT);
+    const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed') });
+    const status = store.sync.status();
+    store.close();
+    try {
+      console.log(`Đã tạo bộ cài: ${await makeSetup({ root: ROOT, link: status.web ? status.folder : '' })}`);
+    } catch (e) { console.error(e.message); process.exitCode = 1; }
     process.exit();
   }
   const dataDir = applyConfig(ROOT);
@@ -551,6 +567,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     writeTemplate(dataDir);
     if (process.env.OPEN_BROWSER) openBrowser(site);
     server.backup.daily();
+    server.defaultLink(path.join(ROOT, 'ket-noi.txt'));
     server.sync.cycle();
     setInterval(() => server.sync.cycle(), SYNC_EVERY_MS).unref();
     server.updater.check();
