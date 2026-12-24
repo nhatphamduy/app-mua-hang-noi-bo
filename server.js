@@ -310,14 +310,22 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       // Bỏ một mã khỏi thiết bị cũng là xóa.
       const kept = new Set((Array.isArray(input.variants) ? input.variants : []).map((v) => v?.id));
       const device = store.catalog().find((d) => d.id === Number(id));
-      if (device?.variants.some((v) => !kept.has(v.id))) requireDelete(req);
+      const gone = device?.variants.filter((v) => !kept.has(v.id)).map((v) => v.id) || [];
+      if (!gone.length) return store.saveDevice(Number(id), input);
+      requireDelete(req);
+      store.sync.markDeleted(gone);
       return store.saveDevice(Number(id), input);
     }],
     ['GET', /^\/api\/brands$/, () => store.brandAliases()],
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
     ['POST', /^\/api\/devices\/merge$/, async (req) => store.mergeDevices(await readJson(req))],
     ['POST', /^\/api\/variants\/(\d+)\/split$/, (req, id) => store.splitVariant(Number(id))],
-    ['DELETE', /^\/api\/devices\/(\d+)$/, (req, id) => { requireDelete(req); store.deleteDevice(Number(id)); return {}; }],
+    ['DELETE', /^\/api\/devices\/(\d+)$/, (req, id) => {
+      requireDelete(req);
+      store.sync.markDeleted(store.catalog().find((d) => d.id === Number(id))?.variants.map((v) => v.id) || []);
+      store.deleteDevice(Number(id));
+      return {};
+    }],
     ['PUT', /^\/api\/delete-password$/, async (req) => {
       const { password, current } = await readJson(req);
       if (!isLocal(req)) throw new HttpError(403, 'Chỉ đặt được trên chính máy đang chạy app.');

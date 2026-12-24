@@ -48,7 +48,7 @@ test('hai máy: thêm, sửa, ảnh, máy mới nhận bản đã sửa, không 
   assert.equal(b.sync.run().sent, 0);
 });
 
-test('hai máy tự thêm cùng một mã thì không thành hai món; xóa chỉ ở máy xóa; dự án không ra thư mục chung', async (t) => {
+test('hai máy tự thêm cùng một mã thì không thành hai món; xóa không đánh dấu thì chỉ ở máy xóa; dự án không ra thư mục chung', async (t) => {
   const { shared, machine } = setup(t);
   const a = machine('a');
   const b = machine('b');
@@ -119,4 +119,32 @@ test('báo món người khác thêm hoặc sửa, không báo lần nối đầ
   assert.equal(a.sync.news().length, 0);
   b.sync.seen(b.sync.news()[0].at);
   assert.equal(b.sync.news().length, 0);
+});
+
+test('xóa có quyền lan sang mọi máy, kể cả máy nối sau; thêm lại thì được', async (t) => {
+  const { shared, machine } = setup(t);
+  const a = machine('a'); const b = machine('b');
+  add(a, 'Món sẽ xóa', 'X-9');
+  a.sync.configure(shared); b.sync.configure(shared);
+  const seedCode = a.catalog().find((d) => d.variants.length === 1 && d.variants[0].code && d.variants[0].code !== 'X-9').variants[0].code;
+  await pause();
+  for (const code of ['X-9', seedCode]) {
+    const d = byCode(a, code);
+    a.sync.markDeleted(d.variants.map((v) => v.id));
+    a.deleteDevice(d.id);
+  }
+  a.sync.run(); b.sync.run();
+  assert.equal(byCode(b, 'X-9'), undefined);
+  assert.equal(byCode(b, seedCode), undefined);
+  assert.deepEqual(b.sync.news().map((x) => x.kind), ['deleted', 'deleted']);
+  const c = machine('c');
+  c.sync.configure(shared);
+  assert.equal(byCode(c, 'X-9'), undefined);
+  assert.equal(byCode(c, seedCode), undefined);
+  assert.deepEqual(codes(c), codes(a));
+  await pause();
+  add(b, 'Thêm lại', 'X-9');
+  b.sync.run(); a.sync.run(); c.sync.run();
+  assert.equal(byCode(a, 'X-9').name, 'Thêm lại');
+  assert.equal(byCode(c, 'X-9').name, 'Thêm lại');
 });

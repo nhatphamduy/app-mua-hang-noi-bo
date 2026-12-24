@@ -10,7 +10,7 @@ export function watchUpdates(onCatalogChanged) {
 
   const list = (news) => {
     const dlg = openDialog('Thiết bị vừa cập nhật', 'news', h('ul', { class: 'news-list' }, news.map((x) => h('li', {},
-      h('b', {}, x.kind === 'new' ? 'Mới' : 'Đã sửa'), ' ', [x.name, x.brand, x.code].filter(Boolean).join(' · ')))));
+      h('b', {}, x.kind === 'new' ? 'Mới' : x.kind === 'deleted' ? 'Đã xóa' : 'Đã sửa'), ' ', [x.name, x.brand, x.code].filter(Boolean).join(' · ')))));
     dlg.addEventListener('close', async () => {
       await api('POST', '/api/updates/seen', { until: news[0].at }).catch(() => {});
       poll();
@@ -39,13 +39,14 @@ export function watchUpdates(onCatalogChanged) {
 
   function draw({ news, app, canUpdate }) {
     const added = news.filter((x) => x.kind === 'new').length;
-    const changed = news.length - added;
+    const gone = news.filter((x) => x.kind === 'deleted').length;
+    const changed = news.length - added - gone;
     const key = `${news[0]?.at || ''}|${news.length}|${app.available}|${canUpdate}`;
     if (key === shown) return;
     shown = key;
     box.replaceChildren(...[
       news.length && h('div', { class: 'banner' }, icon('kit'),
-        h('span', {}, `Danh sách thiết bị: ${[added && `${added} món mới`, changed && `${changed} món vừa sửa`].filter(Boolean).join(', ')}`),
+        h('span', {}, `Danh sách thiết bị: ${[added && `${added} món mới`, changed && `${changed} món vừa sửa`, gone && `${gone} món đã xóa`].filter(Boolean).join(', ')}`),
         h('button', { type: 'button', class: 'btn', onclick: () => list(news) }, 'Xem')),
       app.available && h('div', { class: 'banner' }, icon('alert'),
         h('span', { title: app.notes.join('\n') }, canUpdate ? 'Có bản app mới' : 'Có bản app mới, cập nhật trên máy đang chạy app'),
