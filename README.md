@@ -12,7 +12,15 @@ Cần Node.js 22.13 trở lên.
 
 Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào là theo tên dự án ghi trong phiếu, nên đổi tên dự án thì mọi phiếu của nó đổi theo. Trạng thái phiếu (Chưa mua, Đang mua, Đã đủ) tự tính từ dấu "Đặt", "Về" của người mua hàng. Chỉ xóa được dự án không còn phiếu.
 
-Nút "Xuất dữ liệu" ở trang dự án tải về một file Excel có mọi dữ liệu của dự án: trang "Tổng hợp" liệt kê các phiếu, trang "Thiết bị" liệt kê mọi món kèm số phiếu, số lượng, trạng thái, ngày giao, đơn giá, nhà cung cấp. File có giá nên chỉ dùng nội bộ. Đây không phải form đề nghị mua hàng; muốn gửi phiếu thì dùng "Xuất Excel" ở từng phiếu.
+Nút "Xuất dữ liệu" ở trang dự án tải về một file Excel có mọi dữ liệu của dự án: trang "Tổng hợp" liệt kê các phiếu, trang "Thiết bị" liệt kê mọi món kèm số phiếu, số lượng, trạng thái, ngày giao, đơn giá, nhà cung cấp. File có giá nên chỉ dùng nội bộ. Các cột bên phải và ảnh giữ đủ dữ liệu để nạp lại. Đây không phải form đề nghị mua hàng; muốn gửi phiếu thì dùng "Xuất Excel" ở từng phiếu.
+
+Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho xem trước tên dự án, số phiếu, số món rồi mới ghi:
+
+- Dự án hoặc phiếu đã có trong app thì chọn "Chỉ thêm phiếu chưa có" hoặc "Tạo thành dự án mới" với tên khác. Phiếu đang có không bị ghi đè. Phiếu đã chuyển sang dự án khác vẫn tính là đã có.
+- Phiếu nạp vào nhận số mới. Trạng thái duyệt không lấy từ file, phải duyệt lại trong app.
+- Có thể sửa file trong Excel trước khi nạp, nhưng giữ nguyên hàng tiêu đề. Trạng thái, tổng và thành tiền do app tự tính. Ngày giao, kiểu, hợp đồng ở trang "Thiết bị" là công thức thì theo phiếu; gõ đè là đặt riêng cho món đó.
+- Có dòng sai thì app chỉ ra từng dòng và không ghi gì. Món chưa có trong danh mục vẫn vào phiếu, danh mục không bị đổi.
+- File tối đa 40 MB, gồm tối đa 25 MB ảnh; vượt mức này thì các món sau không kèm ảnh.
 
 ## Vai trò
 

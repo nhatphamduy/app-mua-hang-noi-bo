@@ -567,6 +567,12 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .chat-foot{display:flex;gap:8px;align-items:flex-end;padding:12px;border-top:1px solid var(--line)}
 .chat-foot textarea.in{min-height:44px;max-height:30vh}
 .chat-foot .btn{width:44px;height:44px;padding:0;flex:none}
+.load-modes{display:grid;gap:8px;margin:10px 0}
+.load-modes label{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.load-modes label:has(input[type=radio]:checked){border-color:var(--navy);background:var(--navy-l)}
+.load-modes span{display:grid;gap:4px}.load-modes small{color:var(--ink2)}
+.load-list{max-height:34vh;overflow:auto;margin:10px 0}.load-list .off{opacity:.6}
+.load-errors{margin:10px 0 4px;padding-left:20px;display:grid;gap:6px;max-height:50vh;overflow:auto}
 .chat-start{display:grid;gap:8px;color:var(--ink2)}
 .chat-start .btn{white-space:normal;height:auto;padding:9px 12px;text-align:left;justify-content:flex-start}
 .chat-note{color:var(--ink2)}

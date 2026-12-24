@@ -1,4 +1,5 @@
 import { h, icon, textBtn, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog } from './util.js';
+import { loadProject } from './load-project.js';
 import { latePill } from './tobuy.js';
 import { costText } from './price.js';
 import { can } from './session.js';
@@ -40,7 +41,8 @@ function askName(title, action, value, submit, props = {}) {
 }
 
 /** Trang đầu: mỗi dự án một thẻ. */
-export async function projectsView(root, { role, openFile, showChat }) {
+export async function projectsView(root, tools) {
+  const { role, openFile, showChat } = tools;
   const projects = await load();
   let query = '';
   let closed = false;
@@ -74,7 +76,8 @@ export async function projectsView(root, { role, openFile, showChat }) {
     h('div', { class: 'page-head' }, h('h1', {}, 'Dự án'),
       h('div', { class: 'right' }, searchBox('Tìm dự án, phiếu, thiết bị', (v) => { query = v; draw(); }),
         role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => showChat()),
-        can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile()))),
+        can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile()),
+        can.edit && h('button', { type: 'button', class: 'btn', title: 'Nạp lại một dự án từ file "Xuất dữ liệu"', onclick: guard(async () => { const name = await loadProject(); if (name === null) return; if (name) location.hash = projectLink(name); else await projectsView(root, tools); }) }, icon('upload'), 'Nạp dự án'))),
     chips, cards));
   draw();
 }

@@ -20,6 +20,7 @@ const PATHS = {
   edit: 'M4 20h4L19 9l-4-4L4 16v4ZM13 7l4 4',
   down: 'm6 9 6 6 6-6',
   file: 'M12 4v11m0 0-4-4m4 4 4-4M4 19h16',
+  upload: 'M12 15V4m0 0L8 8m4-4 4 4M4 19h16',
   more: 'M4 6h16M4 12h16M4 18h10',
   close: 'M6 6l12 12M18 6 6 18',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',

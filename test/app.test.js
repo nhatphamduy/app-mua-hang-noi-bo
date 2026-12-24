@@ -584,10 +584,19 @@ test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đ
   for (const r of [a, b, c]) await api('DELETE', `/api/requests/${r.id}`);
 });
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const projectFile = async (name, on = base) => fetch(`${on}/api/projects/excel?name=${encodeURIComponent(name)}`);
+const openBook = async (data) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(data); return wb; };
+const loadFile = async (body, query = '', on = base) => { const res = await fetch(`${on}/api/projects/import${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body }); return { status: res.status, data: await res.json() }; };
+const requestsIn = async (name, on = base) => {
+  const list = (await (await fetch(`${on}/api/requests`)).json()).filter((r) => r.header.project === name).sort((a, b) => a.id - b.id);
+  return Promise.all(list.map(async (r) => (await fetch(`${on}/api/requests/${r.id}`)).json()));
+};
+const content = (list) => list.map(({ header: { project, ...header }, lines }) => ({ header, lines: lines.map(({ deviceId, variantId, ...l }) => l) }));
+
 test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một file, đúng tiền và trạng thái', async () => {
-  const url = (name) => `${base}/api/projects/excel?name=${encodeURIComponent(name)}`;
   await api('POST', '/api/projects', { name: 'Xuất: rỗng' });
-  assert.equal((await fetch(url('Xuất: rỗng'))).status, 404);
+  assert.equal((await projectFile('Xuất: rỗng')).status, 404);
   const { data: a } = await api('POST', '/api/requests', { header: { project: 'Xuất: thử/1', title: 'Tủ điện', requester: 'Nhất', date: '2026-12-20', deliveryDate: '2026-12-30' }, lines: [
     { name: 'Van', code: 'XD-1', unit: 'Cái', qty: 2, sets: 3, price: 1500000, supplier: 'NCC A', note: 'Đã đặt. Gấp', link: 'https://www.shop.vn/van' },
     { name: 'Kho', qty: 5, price: 100, note: 'Tồn kho' }, { name: 'Chưa giá', qty: 4, issued: 1, deliveryDate: '2027-01-05' }, { name: '=1+1', qty: 1, issued: 1, price: 10 }] });
@@ -595,25 +604,127 @@ test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một fi
   const { data: gone } = await api('POST', '/api/requests', { header: { project: 'Xuất: thử/1' }, lines: [{ name: 'Đã xóa', qty: 1 }] });
   await api('DELETE', `/api/requests/${gone.id}`);
   const { data: other } = await api('POST', '/api/requests', { header: { project: 'Xuất khác' }, lines: [{ name: 'Của dự án khác', qty: 1 }] });
-  const res = await fetch(url('Xuất: thử/1'));
+  const res = await projectFile('Xuất: thử/1');
   assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Dữ liệu Xuất- thử-1 \d{4}-\d\d-\d\d\.xlsx/);
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await res.arrayBuffer());
-  assert.deepEqual(wb.worksheets.map((ws) => ws.name), ['Tổng hợp', 'Thiết bị']);
-  const values = (ws, r) => Array.from(wb.getWorksheet(ws).getRow(r).values).slice(1).map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v?.result ?? v?.hyperlink ?? v ?? ''));
-  assert.match(values('Tổng hợp', 2)[0], /2 phiếu · về 1 \/ 3 món · Tổng tiền: 9\.000\.010 đ \(1 món chưa có giá\)/);
-  assert.match(values('Tổng hợp', 3)[0], /nội bộ/);
-  assert.deepEqual(values('Tổng hợp', 6), [1, `#${a.id}`, 'Tủ điện', 'Nhất', '', '2026-12-20', '2026-12-30', 'Đang mua', 4, 3, 1, 9000010, 1]);
-  assert.equal(values('Tổng hợp', 7)[1], `#${b.id}`);
-  assert.equal(values('Tổng hợp', 7)[7], 'Chưa có món');
-  assert.deepEqual(values('Tổng hợp', 8).slice(8), [4, 3, 1, 9000010, 1]);
-  assert.deepEqual(values('Thiết bị', 6), [1, `#${a.id}`, 'Tủ điện', 'Van', 'XD-1', '', '', 'Cái', 6, '', 'Đã đặt', '2026-12-30', '', 1500000, 9000000, 'NCC A', 'Gấp', 'https://www.shop.vn/van']);
-  assert.deepEqual(values('Thiết bị', 7).slice(8, 15), [5, '', 'Lấy kho', '2026-12-30', '', 100, '']);
-  assert.deepEqual(values('Thiết bị', 8).slice(8, 15), [4, 1, 'Về thiếu', '2027-01-05', '', '', '']);
+  const wb = await openBook(await res.arrayBuffer());
+  assert.deepEqual(wb.worksheets.filter((ws) => ws.state === 'visible').map((ws) => ws.name), ['Tổng hợp', 'Thiết bị']);
+  const row = (name, r) => {
+    const ws = wb.getWorksheet(name);
+    const show = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ?? '');
+    return Object.fromEntries(ws.getRow(5).values.slice(1).map((head, i) => { const v = ws.getRow(r).getCell(i + 1).value; return [head, show(v?.hyperlink ?? (v?.formula ? v.result : v))]; }));
+  };
+  assert.match(wb.getWorksheet('Tổng hợp').getCell('A2').value, /2 phiếu · về 1 \/ 3 món · Tổng tiền: 9\.000\.010 đ \(1 món chưa có giá\)/);
+  assert.match(wb.getWorksheet('Thiết bị').getCell('A3').value, /nội bộ/);
+  const pick = (o, keys) => keys.map((k) => o[k]);
+  const totals = ['Số món', 'Cần mua', 'Đã về đủ', 'Tổng tiền (đ)', 'Món chưa có giá'];
+  assert.deepEqual(pick(row('Tổng hợp', 6), ['Số phiếu', 'Tên phiếu', 'Người đề xuất', 'Ngày lập', 'Ngày giao', 'Trạng thái', ...totals]), [`#${a.id}`, 'Tủ điện', 'Nhất', '2026-12-20', '2026-12-30', 'Đang mua', 4, 3, 1, 9000010, 1]);
+  assert.deepEqual(pick(row('Tổng hợp', 7), ['Số phiếu', 'Trạng thái']), [`#${b.id}`, 'Chưa có món']);
+  assert.deepEqual(pick(row('Tổng hợp', 8), totals), [4, 3, 1, 9000010, 1]);
+  const keys = ['Tên thiết bị, hàng hóa', 'Tổng số lượng', 'Đã về', 'Trạng thái', 'Ngày giao', 'Đơn giá (đ)', 'Thành tiền (đ)', 'Nhà cung cấp', 'Link mua hàng'];
+  assert.deepEqual(pick(row('Thiết bị', 6), keys), ['Van', 6, '', 'Đã đặt', '2026-12-30', 1500000, 9000000, 'NCC A', 'https://www.shop.vn/van']);
+  assert.deepEqual(pick(row('Thiết bị', 7), keys), ['Kho', 5, '', 'Lấy kho', '2026-12-30', 100, '', '', '']);
+  assert.deepEqual(pick(row('Thiết bị', 8), keys), ['Chưa giá', 4, 1, 'Về thiếu', '2027-01-05', '', '', '', '']);
   assert.equal(wb.getWorksheet('Thiết bị').getCell('D9').value, '=1+1');
-  assert.equal(wb.getWorksheet('Thiết bị').getCell('D9').formula, undefined);
   assert.equal(wb.getWorksheet('Thiết bị').rowCount, 9);
   for (const r of [a, b, other]) await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('nạp dự án: xuất rồi nạp lại ra đúng dữ liệu, nạp hai lần không nhân đôi, sang máy khác vẫn đủ ảnh', async () => {
+  const { image } = await (await fetch(`${base}/api/images`, { method: 'POST', headers: { 'content-type': 'image/png', 'x-image-size': '1x1' }, body: PNG })).json();
+  const name = 'Nạp thử';
+  const full = { name: 'Van "A" <b>', code: '1-2', emcCode: 'E1', brand: 'SMC', spec: 'Dòng 1\nDòng 2', unit: 'Cái', qty: 0.5, sets: 3, issued: 1, price: 1234.5, deliveryDate: '2026-12-30', actualDate: '2026-12-29', type: 'Phát sinh', reason: 'Hỏng', note: 'Đã đặt. Gấp', contract: 'HD-9', supplier: 'NCC', image, link: 'https://shop.vn/a?b=1&c=2', marked: true };
+  const { data: a } = await api('POST', '/api/requests', { header: { project: name, title: 'Tủ', date: '2026-12-20', number: '007', requester: 'Nhất', position: 'KS', department: 'KT', checker: 'An', approver: 'Bình', deliveryDate: '2026-12-30', type: 'Mua theo dự án', contract: 'HD-1' }, lines: [full, { name: 'Theo phiếu', qty: 1 }, { name: '=HYPERLINK("x")', code: '0012', qty: 0 }] });
+  const { data: b } = await api('POST', '/api/requests', { header: { project: name }, lines: [{ name: 'Món B', qty: 2 }] });
+  await api('PUT', '/api/projects', { name, closed: true });
+  const file = await (await projectFile(name)).arrayBuffer();
+  const before = content(await requestsIn(name));
+  const devices = (await api('GET', '/api/catalog')).data.length;
+
+  const plan = (await loadFile(file)).data;
+  assert.deepEqual([plan.name, plan.closed, plan.nameTaken, plan.errors, plan.missingImages, plan.requests.map((r) => [r.count, r.exists.id])], [name, true, true, [], 0, [[3, a.id], [1, b.id]]]);
+  assert.equal((await loadFile(file, '?mode=add')).status, 409, 'phiếu đã có thì không thêm');
+  assert.equal((await loadFile(file, `?mode=new&name=${encodeURIComponent('nạp  THỬ')}`)).status, 409, 'trùng tên');
+  assert.equal((await loadFile(file, '?mode=new&name=')).status, 400);
+  assert.equal((await loadFile(file, '?mode=xoa')).status, 400);
+  assert.deepEqual((await loadFile(file, `?mode=new&name=${encodeURIComponent('Nạp bản hai')}`)).data, { name: 'Nạp bản hai', added: 2, skipped: 0 });
+  const copy = await requestsIn('Nạp bản hai');
+  assert.deepEqual(content(copy), before);
+  assert.ok(copy.every((r) => r.id > b.id && ![a.uid, b.uid].includes(r.uid)), 'số mới, mã mới');
+  assert.equal((await api('GET', '/api/projects')).data.find((p) => p.name === 'Nạp bản hai').closed, true);
+  assert.equal((await api('GET', '/api/catalog')).data.length, devices, 'danh mục không đổi');
+
+  // Phiếu b bị xóa: nạp lại chỉ thêm phiếu đó. Phiếu a chuyển dự án vẫn tính là đã có.
+  await api('DELETE', `/api/requests/${b.id}`);
+  await api('PUT', `/api/requests/${a.id}`, { ...a, header: { ...a.header, project: 'Nơi khác' } });
+  assert.deepEqual((await loadFile(file)).data.requests.map((r) => r.exists?.project ?? null), ['Nơi khác', null]);
+  assert.deepEqual((await loadFile(file, '?mode=add')).data, { name, added: 1, skipped: 1 });
+  assert.equal((await loadFile(file, '?mode=add')).status, 409);
+
+  // Máy khác, chưa có gì.
+  const second = createApp({ dataDir: mkdtempSync(path.join(tmpdir(), 'dnmh-')), fetchImpl: async () => new Response('', { status: 404 }) });
+  await new Promise((r) => second.listen(0, '127.0.0.1', r));
+  const on = `http://127.0.0.1:${second.address().port}`;
+  assert.equal((await loadFile(file, '', on)).data.nameTaken, false);
+  assert.equal((await loadFile(file, `?mode=new&name=${encodeURIComponent(name)}`, on)).status, 200);
+  assert.deepEqual(content(await requestsIn(name, on)), before);
+  assert.deepEqual(Buffer.from(await (await fetch(`${on}/images/${image}`)).arrayBuffer()), PNG);
+  assert.equal((await loadFile(file, '?mode=add', on)).status, 409);
+  await new Promise((r) => second.close(r));
+  for (const p of [name, 'Nạp bản hai', 'Nơi khác']) for (const r of await requestsIn(p)) await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('nạp dự án: file sửa trong Excel, chỉ rõ dòng sai và không ghi gì', async () => {
+  const name = 'Nạp sửa';
+  await api('POST', '/api/requests', { header: { project: name, date: '2026-12-20', deliveryDate: '2026-12-30' }, lines: [{ name: 'A', qty: 1 }, { name: 'B', qty: 1 }, { name: 'C', qty: 1 }] });
+  const [r] = await requestsIn(name);
+  const file = await (await projectFile(name)).arrayBuffer();
+  const edit = async (fn) => { const wb = await openBook(file); const s = wb.getWorksheet('Tổng hợp'); const t = wb.getWorksheet('Thiết bị'); const at = (ws, row, head) => ws.getRow(row).getCell(ws.getRow(5).values.indexOf(head)); await fn({ s, t, at, wb }); return wb.xlsx.writeBuffer(); };
+  const count = async () => (await api('GET', '/api/requests')).data.length;
+  const n = await count();
+
+  const bad = await edit(({ s, t, at }) => {
+    at(t, 6, 'Số lượng 1 bộ').value = 'hai'; at(t, 6, 'Đơn giá (đ)').value = '1.500'; at(t, 6, 'Số bộ').value = 0;
+    at(t, 7, 'Ngày về').value = '31/02/2027'; at(t, 7, 'Link mua hàng').value = 'javascript:alert(1)'; at(t, 7, 'Mã hàng').value = new Date('2027-01-02'); at(t, 7, 'Mã hàng').numFmt = 'dd/mm/yyyy';
+    at(t, 8, 'Số phiếu').value = '#999'; at(t, 8, 'Số lượng 1 bộ').value = null;
+    t.getRow(9).getCell(2).value = `#${r.id}`; at(t, 9, 'Số lượng 1 bộ').value = -1;
+    s.getRow(7).values = [1, `#${r.id}`];
+  });
+  const { errors } = (await loadFile(bad)).data;
+  const has = (...parts) => assert.ok(errors.some((e) => parts.every((p) => e.includes(p))), `${parts}: ${errors.join('\n')}`);
+  has('"Thiết bị", dòng 6', 'Số lượng 1 bộ "hai"'); has('dòng 6', 'Đơn giá', '1.500'); has('dòng 6', 'Số bộ "0"');
+  has('dòng 7', 'Ngày về'); has('dòng 7', 'Link mua hàng'); has('dòng 7', 'Mã hàng', 'đổi thành ngày');
+  has('dòng 8', '#999'); has('dòng 8', 'thiếu số lượng'); has('dòng 9', 'thiếu tên thiết bị'); has('dòng 9', '"-1"'); has('"Tổng hợp", dòng 7', 'bị lặp');
+  const refused = await loadFile(bad, `?mode=new&name=${encodeURIComponent('Nạp hỏng')}`);
+  assert.equal(refused.status, 400);
+  assert.match(refused.data.error, /chưa ghi gì/);
+  assert.equal(await count(), n);
+
+  // Sửa đúng: thêm phiếu, thêm món, gõ ngày dạng chữ, đặt ngày riêng cho một món.
+  const good = await edit(({ s, t, at }) => {
+    at(t, 6, 'Đơn giá (đ)').value = 1500; at(t, 6, 'Trạng thái').value = 'sửa chơi'; at(t, 7, 'Ngày giao').value = '5/1/2027';
+    s.getRow(7).values = [2, 77, 'Phiếu thêm']; t.getRow(9).getCell(2).value = 77; at(t, 9, 'Tên thiết bị, hàng hóa').value = 'D'; at(t, 9, 'Số lượng 1 bộ').value = '4';
+  });
+  assert.deepEqual((await loadFile(good, '?mode=add')).data, { name, added: 1, skipped: 1 });
+  assert.equal((await loadFile(good, '?mode=add')).status, 409, 'phiếu tự thêm trong Excel cũng không nhân đôi');
+  assert.equal((await loadFile(good, `?mode=new&name=${encodeURIComponent('Nạp sửa 2')}`)).data.added, 2);
+  const [x, y] = await requestsIn('Nạp sửa 2');
+  assert.deepEqual(x.lines.map((l) => [l.name, l.price, l.deliveryDate]), [['A', 1500, ''], ['B', 0, '2027-01-05'], ['C', 0, '']]);
+  assert.deepEqual([y.header.title, y.lines.map((l) => [l.name, l.qty, l.sets])], ['Phiếu thêm', [['D', 4, 1]]]);
+
+  // Không phải file của app, bản mới hơn, thiếu cột, sai chỗ nạp.
+  const form = await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer();
+  assert.match((await loadFile(form)).data.error, /không phải file "Xuất dữ liệu"/);
+  assert.equal((await loadFile('PKrác')).status, 400);
+  assert.equal((await loadFile('a,b')).status, 400);
+  assert.match((await loadFile(await edit(({ wb }) => { wb.getWorksheet('Thông tin app').getCell('B1').value = 2; }))).data.error, /mới hơn/);
+  assert.match((await loadFile(await edit(({ t, at }) => { at(t, 5, 'Mã hàng').value = 'Mã'; }))).data.errors[0], /thiếu cột "Mã hàng"/);
+  const wrong = await fetch(`${base}/api/import`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+  assert.equal(wrong.status, 400);
+  assert.match((await wrong.json()).error, /Nạp dự án/);
+  const big = Buffer.from(file);
+  big.writeUInt32LE(0xfffffff0, big.readUInt32LE(big.lastIndexOf(Buffer.from('504b0506', 'hex')) + 16) + 24);
+  assert.match((await loadFile(big)).data.error, /quá lớn/);
+  for (const p of [name, 'Nạp sửa 2']) for (const q of await requestsIn(p)) await api('DELETE', `/api/requests/${q.id}`);
 });
 
 test('trễ hàng: chỉ tính món còn chờ, hạn riêng của món được ưu tiên', () => {

@@ -7,12 +7,15 @@ import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
-import { buildBuyList, buildProject, buildWorkbook, fileName, safeName } from './lib/excel.js';
+import { buildBuyList, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
 import { readTable } from './lib/import.js';
+import { buildProject, readProject } from './lib/project-file.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { groupItems } from './public/group-items.js';
+import { matchLine } from './public/match.js';
+import { projectKey } from './public/status.js';
 import { createStock, csvUrl } from './lib/stock.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +28,8 @@ const TYPES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
 };
 const MAX_BODY = 8 * 1024 * 1024;
+// File cả dự án có kèm ảnh nên lớn hơn.
+const MAX_PROJECT = 40 * 1024 * 1024;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
@@ -39,12 +44,12 @@ function trustedHost(value, allowed) {
 
 const SIGNATURES = { 'image/png': '89504e47', 'image/jpeg': 'ffd8ff' };
 
-async function readBody(req) {
+async function readBody(req, max = MAX_BODY) {
   const chunks = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > MAX_BODY) throw new HttpError(413, 'Dữ liệu gửi lên quá lớn (tối đa 8 MB).');
+    if (size > max) throw new HttpError(413, `Dữ liệu gửi lên quá lớn (tối đa ${max / 1024 / 1024} MB).`);
     chunks.push(c);
   }
   return Buffer.concat(chunks);
@@ -126,6 +131,11 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   // Trả lời theo phiên vừa mở, không theo cookie cũ của yêu cầu.
   const signedIn = (cookie, req) => ({ cookie, data: me({ headers: { cookie }, socket: req.socket }) });
 
+  const saveImage = (name, data) => {
+    const file = path.join(store.imageDir, name);
+    if (!existsSync(file)) { writeFileSync(`${file}.tmp`, data); renameSync(`${file}.tmp`, file); }
+  };
+
   const routes = [
     ['GET', /^\/api\/auth$/, me],
     ['POST', /^\/api\/auth\/setup$/, async (req) => {
@@ -170,6 +180,36 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/projects$/, async (req) => { store.createProject(await readJson(req)); return store.projects(); }],
     ['PUT', /^\/api\/projects$/, async (req) => { store.updateProject(await readJson(req)); return store.projects(); }],
     ['DELETE', /^\/api\/projects$/, async (req) => { store.deleteProject(await readJson(req)); return store.projects(); }],
+    // Nạp dự án từ file "Xuất dữ liệu". Không có mode thì chỉ xem trước, không ghi gì.
+    ['POST', /^\/api\/projects\/import$/, async (req) => {
+      if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Cần gửi file.');
+      const file = await readProject(await readBody(req, MAX_PROJECT));
+      const lines = file.requests.flatMap((r) => r.lines);
+      const lost = (l) => l.image && !file.images.has(l.image) && !existsSync(path.join(store.imageDir, l.image));
+      const query = URL.parse(req.url, 'http://x').searchParams;
+      const mode = query.get('mode');
+      if (!mode) {
+        const { nameTaken, requests } = store.compareProject(file);
+        return {
+          name: file.name, closed: file.closed, errors: file.errors, nameTaken, missingImages: lines.filter(lost).length,
+          requests: requests.map((r) => ({ ref: r.ref, title: r.header.title, requester: r.header.requester, count: r.lines.length, exists: r.exists })),
+        };
+      }
+      if (!['new', 'add'].includes(mode)) throw new HttpError(400, 'Hãy chọn cách nạp.');
+      if (file.errors.length) throw new HttpError(400, `File có ${file.errors.length} chỗ cần sửa nên app chưa ghi gì. ${file.errors[0]}`);
+      const devices = store.catalog();
+      const known = new Map();
+      for (const l of lines) {
+        if (lost(l)) l.image = '';
+        // Chỉ nối với danh mục khi chắc chắn; nội dung luôn lấy đúng như trong file, không thêm gì vào danh mục.
+        const key = JSON.stringify([l.name, l.code, l.brand, l.spec]);
+        if (!known.has(key)) { const m = matchLine(l, devices); known.set(key, m.state === 'ok' ? { deviceId: m.options[0].d.id, variantId: m.options[0].v.id } : {}); }
+        Object.assign(l, known.get(key));
+      }
+      const out = store.importProject(file, mode, query.get('name'));
+      for (const [name, data] of file.images) saveImage(name, data);
+      return out;
+    }],
     ['GET', /^\/api\/requests$/, () => withApprovals(store.listRequests(), (r) => r.id)],
     ['POST', /^\/api\/requests$/, async (req) => store.createRequest(await readJson(req))],
     ['GET', /^\/api\/requests\/(\d+)$/, (req, id) => withApproval(store.getRequest(Number(id)))],
@@ -208,8 +248,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       if (!body.toString('hex', 0, 4).startsWith(SIGNATURES[type])) throw new HttpError(415, 'File này không phải ảnh PNG hoặc JPG.');
       // Tên theo nội dung: cùng một ảnh gửi lên nhiều lần chỉ lưu một file.
       const name = `${createHash('sha256').update(body).digest('hex').slice(0, 32)}_${w}x${h}.${type === 'image/png' ? 'png' : 'jpg'}`;
-      const file = path.join(store.imageDir, name);
-      if (!existsSync(file)) { writeFileSync(`${file}.tmp`, body); renameSync(`${file}.tmp`, file); }
+      saveImage(name, body);
       return { image: name };
     }],
   ];
@@ -251,8 +290,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         const name = URL.parse(req.url, 'http://x').searchParams.get('name') || '';
         const requests = store.projectRequests(name);
         if (!requests.length) throw new HttpError(404, 'Dự án chưa có phiếu nào để xuất.');
-        const title = requests[0].header.project || 'Chưa ghi dự án';
-        await sendExcel(res, await buildProject(title, requests, localDay()), `Dữ liệu ${safeName(title)} ${localDay()}.xlsx`);
+        const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
+        const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests };
+        await sendExcel(res, await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `Dữ liệu ${safeName(project.name || 'Chưa ghi dự án')} ${localDay()}.xlsx`);
         return;
       }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
