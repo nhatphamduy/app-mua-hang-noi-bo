@@ -263,6 +263,7 @@ export function catalogView(root) {
       h('div', { class: 'acts' }, h('span', { class: 'grow' }),
         textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
         moreMenu([textBtn('merge', 'Gộp thêm', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+          textBtn('split', 'Tách / xóa từng mã', 'Bỏ một mã khỏi nhóm, các mã khác giữ nguyên', open),
           textBtn('trash', 'Xóa cả nhóm', 'Xóa cả nhóm khỏi danh mục', () => removeGroup(fresh(full)), 'del')], { label: '', title: 'Gộp, xóa' })));
   };
 

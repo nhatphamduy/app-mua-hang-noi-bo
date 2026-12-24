@@ -726,3 +726,5 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .news-list { margin: 0; padding-left: 18px; line-height: 1.8; }
 dialog.script { width: min(680px, 92vw); }
 dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; }
+.g-acts{display:inline-flex;gap:6px;flex-wrap:wrap;vertical-align:middle}
+.g-acts .btn{white-space:nowrap}.g-acts .btn.del{color:#c0392b}

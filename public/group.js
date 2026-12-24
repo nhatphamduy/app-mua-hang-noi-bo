@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, thumb, stepper, openDialog, confirmBox, fold } from './util.js';
+import { h, icon, api, toast, thumb, stepper, openDialog, confirmBox, fold } from './util.js';
 import { attrsOf, familyOf } from './decode.js';
 import { nameOf, nearCode, nearLoose, loose, codeKey } from './match.js';
 import { brandKey, brandName } from './brands.js';
@@ -61,9 +61,16 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
   const passes = (v, skip) => facets.every((k) => k === skip || !filters[k] || valueOf(v, k) === filters[k]);
 
   const split = async (v) => {
-    if (!await confirmBox('Tách mã này ra?', `${v.code || v.spec} sẽ thành một món riêng.`, 'Tách', { danger: false })) return;
+    if (!await confirmBox('Tách mã này khỏi nhóm?', `${v.code || v.spec} sẽ thành một món riêng.`, 'Tách', { danger: false })) return;
     try { await api('POST', `/api/variants/${v.id}/split`, {}); await loadCatalog(); dlg.close(); manage.changed(); toast('Đã tách'); } catch (e) { toast(e.message, { bad: true }); }
   };
+  const remove = async (v) => {
+    if (!await confirmBox('Xóa mã này?', `${v.code || v.spec || 'Mã này'} sẽ bị xóa khỏi danh mục. Các mã khác trong nhóm vẫn giữ.`, 'Xóa')) return;
+    try { await api('DELETE', `/api/variants/${v.id}`); await loadCatalog(); dlg.close(); manage.changed(); toast('Đã xóa mã'); } catch (e) { toast(e.message, { bad: true }); }
+  };
+  const codeActions = (v) => h('div', { class: 'g-acts' },
+    h('button', { type: 'button', class: 'btn', title: 'Đưa mã này ra thành một món riêng, không mất gì', onclick: () => split(v) }, icon('split'), 'Tách khỏi nhóm'),
+    h('button', { type: 'button', class: 'btn del', title: 'Chỉ xóa mã này', onclick: () => remove(v) }, icon('trash'), 'Xóa mã'));
   /** Ô tích và ô số lượng của một mã: sửa ô này thì ô kia theo. */
   const pickCells = (v) => {
     const name = [v.code || v.spec || 'mã này', v.code && v.spec].filter(Boolean).join(', ');
@@ -95,7 +102,7 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
         type: 'button', class: `btn${v.id === current ? '' : ' primary'}`, disabled: taken || v.id === current, title: taken && 'Mã này đã có trong phiếu',
         onclick: () => { dlg.close(); onPick(v); },
       }, v.id === current ? 'Đang chọn' : taken ? 'Đã có' : 'Chọn')
-        : [can.edit && frequentButton(v, () => { draw(); manage.changed(); }), variants.length > 1 && iconBtn('split', 'Tách mã này thành món riêng', () => split(v))]));
+        : [can.edit && frequentButton(v, () => { draw(); manage.changed(); }), variants.length > 1 && codeActions(v)]));
   };
   const draw = () => {
     const found = sorted(list.filter((v) => passes(v)));

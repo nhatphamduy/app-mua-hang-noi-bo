@@ -79,6 +79,25 @@ test('xóa thiết bị hay bỏ mã cần mật khẩu; mật khẩu đi theo t
     const codes = (list.devices || list).flatMap((d) => d.variants.map((v) => v.code));
     assert.ok(codes.includes('D-1') && codes.includes('D-2'));
   }
+  // Tách một mã khỏi nhóm: máy kia cũng thấy thành món riêng, không mất mã nào.
+  const groupsOf = async (s) => { const c = (await call(s, 'GET', '/api/catalog')).data; return (c.devices || c).filter((d) => d.variants.some((v) => /^D-/.test(v.code))).map((d) => d.variants.map((v) => v.code).sort().join(',')).sort(); };
+  const before = (await call(a, 'GET', '/api/catalog')).data;
+  const d2 = (before.devices || before).flatMap((d) => d.variants).find((v) => v.code === 'D-2');
+  assert.equal((await call(a, 'POST', `/api/variants/${d2.id}/split`, {})).status, 200);
+  a.sync.run(); b.sync.run(); a.sync.run(); b.sync.run();
+  assert.deepEqual(await groupsOf(a), ['D-1', 'D-2']);
+  assert.deepEqual(await groupsOf(b), ['D-1', 'D-2']);
+  // Xóa đúng một mã: cần mật khẩu, mã còn lại giữ nguyên ở cả hai máy.
+  assert.equal((await call(a, 'DELETE', `/api/variants/${d2.id}`)).status, 403);
+  assert.equal((await call(a, 'DELETE', `/api/variants/${d2.id}`, undefined, 'mat-khau-1')).status, 200);
+  b.sync.run(); a.sync.run(); b.sync.run();
+  assert.deepEqual(await groupsOf(a), ['D-1']);
+  assert.deepEqual(await groupsOf(b), ['D-1']);
+  const merged = (await call(b, 'POST', '/api/devices', { name: made.name, variants: [{ brand: 'X', code: 'D-3' }] })).data;
+  assert.ok(merged.id);
+  const all = (await call(b, 'GET', '/api/catalog')).data;
+  const first = (all.devices || all).find((d) => d.variants.some((v) => v.code === 'D-1'));
+  assert.equal((await call(b, 'POST', '/api/devices/merge', { ids: [first.id, merged.id], name: made.name })).status, 200);
   const now = (await call(b, 'GET', '/api/catalog')).data;
   const current = (now.devices || now).find((d) => d.id === made.id);
   assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, { ...current, variants: current.variants.filter((v) => v.code === 'D-1') }, 'mat-khau-1')).status, 200);

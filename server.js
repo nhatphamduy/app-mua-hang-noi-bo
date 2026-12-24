@@ -322,6 +322,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
     ['POST', /^\/api\/devices\/merge$/, async (req) => store.mergeDevices(await readJson(req))],
     ['POST', /^\/api\/variants\/(\d+)\/split$/, (req, id) => store.splitVariant(Number(id))],
+    ['DELETE', /^\/api\/variants\/(\d+)$/, (req, id) => {
+      requireDelete(req);
+      const confirmDeleted = store.sync.markDeleted([Number(id)]);
+      store.deleteVariant(Number(id));
+      confirmDeleted();
+      return {};
+    }],
     ['DELETE', /^\/api\/devices\/(\d+)$/, (req, id) => {
       requireDelete(req);
       const confirmDeleted = store.sync.markDeleted(store.catalog().find((d) => d.id === Number(id))?.variants.map((v) => v.id) || []);
