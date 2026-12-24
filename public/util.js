@@ -181,12 +181,13 @@ export const today = () => {
 
 export const money = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
-export function downloadExcel(id, withPrice = false) {
-  const a = h('a', { href: `/api/requests/${id}/excel${withPrice ? '?price' : ''}`, download: '' });
+export const downloadExcel = (id, withPrice = false) => download(`/api/requests/${id}/excel${withPrice ? '?price' : ''}`);
+export function download(href, message = 'Đang tải file Excel về máy') {
+  const a = h('a', { href, download: '' });
   document.body.append(a);
   a.click();
   a.remove();
-  toast('Đang tải file Excel về máy');
+  toast(message);
 }
 
 export function confirmBox(title, message, action, { cancel = 'Hủy', danger = true } = {}) {

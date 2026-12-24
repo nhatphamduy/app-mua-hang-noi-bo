@@ -1,6 +1,7 @@
 import { h, icon, iconBtn, api, toast, thumb, stepper, openDialog, confirmBox, fold } from './util.js';
 import { attrsOf, familyOf } from './decode.js';
 import { nameOf, nearCode, nearLoose, loose, codeKey } from './match.js';
+import { brandKey, brandName } from './brands.js';
 import { stockOf, stockTag, unsure } from './stock.js';
 import { historyOf } from './history.js';
 import { catalog, loadCatalog } from './catalog.js';
@@ -143,8 +144,20 @@ const alike = (a, b) => {
   return fold(a.name).trim() === fold(b.name).trim() || a.variants.some((x) => b.variants.some((y) => nearCode(x.code, y.code)));
 };
 
+const words = (x) => fold(x).replace(/\s+/g, ' ').trim();
+/**
+ * Hai món chỉ được gợi ý gộp khi chung khóa này: cùng công dụng và cùng một hãng. Cả hai chưa ghi công dụng thì so loại.
+ * Trả về '' khi thiếu thông tin để so, hoặc món đã có nhiều hãng: khi đó không gợi ý.
+ */
+function mergeKey(d) {
+  const brands = new Set(d.variants.map((v) => brandKey(brandName(v.brand))));
+  const [brand] = brands;
+  const use = words(d.purpose || '') ? `công dụng ${words(d.purpose)}` : words(d.category || '') && `loại ${words(d.category)}`;
+  return brands.size === 1 && brand && use ? `${brand}|${use}` : '';
+}
+
 const suggested = new WeakMap();
-/** Các nhóm có thể gộp: cùng họ theo tài liệu hãng, cùng tên, hoặc mã gần giống. Chỉ để gợi ý. Danh mục chưa đổi thì dùng lại kết quả cũ. */
+/** Các nhóm có thể gộp: chung mergeKey, và cùng họ theo tài liệu hãng, cùng tên, hoặc mã gần giống. Chỉ để gợi ý. Danh mục chưa đổi thì dùng lại kết quả cũ. */
 export function suggestGroups(devices) {
   if (!suggested.has(devices)) suggested.set(devices, findGroups(devices));
   return suggested.get(devices);
@@ -153,21 +166,23 @@ function findGroups(devices) {
   const groups = [];
   const seen = new Map();
   for (const d of devices) {
+    const base = mergeKey(d);
+    if (!base) continue;
     const family = familyOfDevice(d);
-    const codes = family ? [] : d.variants.map((v) => loose(v.code)).filter((c) => c.length >= 6);
+    const x = { d, family, name: words(d.name), codes: family ? [] : d.variants.map((v) => loose(v.code)).filter((c) => c.length >= 6) };
     // Hai mã gần giống luôn chung 8 ký tự đầu, nên chỉ cần so trong cùng ngăn.
-    const keys = family ? [`họ ${family}`] : [`tên ${fold(d.name).trim()}`, ...new Set(codes.map((c) => `mã ${c.slice(0, 8)}`))];
-    let at = groups.length;
-    for (const key of keys) {
-      for (const x of seen.get(key) || []) {
-        if (x.at < at && (!key.startsWith('mã ') || x.codes.some((a) => codes.some((b) => nearLoose(a, b))))) at = x.at;
-      }
+    const keys = (family ? [`họ ${family}`] : [`tên ${x.name}`, ...new Set(x.codes.map((c) => `mã ${c.slice(0, 8)}`))]).map((k) => `${base}|${k}`);
+    const fits = (y) => (family || y.family ? family === y.family : x.name === y.name || x.codes.some((a) => y.codes.some((b) => nearLoose(a, b))));
+    // Phải hợp với mọi món trong nhóm, không nối hai món khác nhau qua một món ở giữa.
+    let group = keys.flatMap((k) => seen.get(k) || []).find((g) => g.every(fits));
+    if (!group) groups.push(group = []);
+    group.push(x);
+    for (const k of keys) {
+      if (!seen.has(k)) seen.set(k, []);
+      if (!seen.get(k).includes(group)) seen.get(k).push(group);
     }
-    if (at === groups.length) groups.push([]);
-    groups[at].push(d);
-    for (const key of keys) seen.set(key, [...(seen.get(key) || []), { at, codes }]);
   }
-  return groups.filter((g) => g.length > 1).map((list) => ({ devices: list, name: familyOfDevice(list[0]) || list.map((d) => d.name).sort((a, b) => a.length - b.length)[0] }));
+  return groups.filter((g) => g.length > 1).map((g) => ({ devices: g.map((x) => x.d), name: g[0].family || g.map((x) => x.d.name).sort((a, b) => a.length - b.length)[0] }));
 }
 
 const keepBox = () => h('input', { type: 'checkbox', checked: true });

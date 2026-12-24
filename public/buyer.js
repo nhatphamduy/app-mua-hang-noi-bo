@@ -6,13 +6,13 @@ import { nameOf } from './match.js';
 import { stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
-import { costOf, total, statusOf, markOrdered, requestName, requestStatus } from './status.js';
+import { costOf, total, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
 
 export const copyText = (text, done) => navigator.clipboard.writeText(text).then(() => toast(done), () => toast('Không chép được', { bad: true }));
 
-const STATUS = [['all', 'Tất cả'], ['todo', 'Chưa mua'], ['ordered', 'Đã đặt'], ['part', 'Về thiếu'], ['done', 'Đã về'], ['stock', 'Lấy kho']];
+const STATUS = [['all', 'Tất cả'], ...Object.entries(LINE_STATUS)];
 
 /** Màn hình của người mua hàng: xem cần mua gì, mở link, đánh dấu đã đặt và đã về. */
 export function buyerView(root, topActions, request) {

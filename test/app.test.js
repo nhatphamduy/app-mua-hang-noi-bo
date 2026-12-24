@@ -428,11 +428,26 @@ test('sửa sang mã khác thì dòng không còn là món trong danh mục', ()
   assert.equal(stillLinked({ name: 'Dây', spec: 'Đen' }, 'Dây', { code: '', spec: 'Đỏ' }), false);
 });
 
-test('gợi ý gộp: cùng tên, cùng họ, mã gần giống', () => {
-  const d = (id, name, code) => ({ id, name, variants: [{ id, brand: '', code }] });
-  const groups = suggestGroups([d(1, 'A', 'XYZ-12345-01'), d(2, 'B', 'LC1D09M7'), d(3, 'C', 'XYZ 12345 02'), d(4, 'D', 'LC1D25M7'), d(5, 'E', 'Q1'), d(6, 'e', 'Q2'), d(7, 'F', 'Q1')]);
-  assert.deepEqual(groups.map((g) => g.devices.map((x) => x.id)), [[1, 3], [2, 4], [5, 6]]);
-  assert.equal(groups[1].name, 'Contactor');
+test('gợi ý gộp: cùng tên, cùng họ, mã gần giống, và phải cùng công dụng, cùng hãng', () => {
+  let id = 0;
+  const d = (name, code, { purpose = '', category = 'Điện', brand = 'H' } = {}) => ({ id: ++id, name, purpose, category, variants: [code].flat().map((c, i) => ({ id: id * 10 + i, brand: [brand].flat()[i] ?? [brand].flat()[0], code: c })) });
+  const ids = (list) => suggestGroups(list).map((g) => g.devices.map((x) => list.indexOf(x) + 1));
+  const base = [d('A', 'XYZ-12345-01'), d('B', 'LC1D09M7', { brand: 'Schneider' }), d('C', 'XYZ 12345 02'), d('D', 'LC1D25M7', { brand: 'Schneider' }), d('E', 'Q1'), d('e', 'Q2'), d('F', 'Q1')];
+  assert.deepEqual(ids(base), [[1, 3], [2, 4], [5, 6]]);
+  assert.equal(suggestGroups(base)[1].name, 'Contactor');
+  const pair = (a, b) => ids([d('Van', 'V1', a), d('Van', 'V2', b)]).length;
+  assert.equal(pair({ purpose: 'Khí nén' }, { purpose: ' khí  nén', category: 'Khác' }), 1, 'cùng công dụng');
+  assert.equal(pair({ purpose: 'Khí nén' }, { purpose: 'Nước' }), 0, 'khác công dụng');
+  assert.equal(pair({ purpose: 'Khí nén' }, {}), 0, 'một món chưa ghi công dụng');
+  assert.equal(pair({}, { category: 'Nước' }), 0, 'chưa ghi công dụng, khác loại');
+  assert.equal(pair({ category: '' }, { category: '' }), 0, 'thiếu cả công dụng lẫn loại');
+  assert.equal(pair({ brand: 'Misumi' }, { brand: 'MISUNI' }), 1, 'hai cách viết của một hãng');
+  assert.equal(pair({ brand: 'SMC' }, { brand: 'Festo' }), 0, 'khác hãng');
+  assert.equal(pair({ brand: '' }, { brand: '' }), 0, 'thiếu hãng');
+  assert.deepEqual(ids([d('Van', ['V1', 'V2'], { brand: ['SMC', 'Festo'] }), d('Van', 'V3', { brand: 'SMC' })]), [], 'món đã gộp nhiều hãng');
+  assert.deepEqual(ids([d('Van', ['V1', 'V2'], { brand: ['SMC', 'smc'] }), d('Van', 'V3', { brand: 'SMC' })]), [[1, 2]], 'món đã gộp cùng hãng');
+  // 1 giống 2 vì cùng tên, 2 giống 3 vì mã gần nhau, 1 và 3 không giống: không gộp cả ba.
+  assert.deepEqual(ids([d('Van', 'AAAA-1'), d('Van', 'XYZ-12345-01'), d('Xi lanh', 'XYZ-12345-02')]), [[1, 2]]);
 });
 
 test('hai nơi cùng sửa một thiết bị: bản cũ không xóa mất mã vừa thêm', async () => {
@@ -567,6 +582,38 @@ test('cần mua: gom cùng món ở nhiều phiếu, bỏ dự án đã xong, đ
   assert.ok(ws.getColumn(2).values.includes('Van gom'));
   assert.equal(JSON.stringify(ws.getSheetValues()).includes('Gom B'), false);
   for (const r of [a, b, c]) await api('DELETE', `/api/requests/${r.id}`);
+});
+
+test('xuất dữ liệu dự án: mọi phiếu và thiết bị trong một file, đúng tiền và trạng thái', async () => {
+  const url = (name) => `${base}/api/projects/excel?name=${encodeURIComponent(name)}`;
+  await api('POST', '/api/projects', { name: 'Xuất: rỗng' });
+  assert.equal((await fetch(url('Xuất: rỗng'))).status, 404);
+  const { data: a } = await api('POST', '/api/requests', { header: { project: 'Xuất: thử/1', title: 'Tủ điện', requester: 'Nhất', date: '2026-12-20', deliveryDate: '2026-12-30' }, lines: [
+    { name: 'Van', code: 'XD-1', unit: 'Cái', qty: 2, sets: 3, price: 1500000, supplier: 'NCC A', note: 'Đã đặt. Gấp', link: 'https://www.shop.vn/van' },
+    { name: 'Kho', qty: 5, price: 100, note: 'Tồn kho' }, { name: 'Chưa giá', qty: 4, issued: 1, deliveryDate: '2027-01-05' }, { name: '=1+1', qty: 1, issued: 1, price: 10 }] });
+  const { data: b } = await api('POST', '/api/requests', { header: { project: 'xuất:  THỬ/1' }, lines: [] });
+  const { data: gone } = await api('POST', '/api/requests', { header: { project: 'Xuất: thử/1' }, lines: [{ name: 'Đã xóa', qty: 1 }] });
+  await api('DELETE', `/api/requests/${gone.id}`);
+  const { data: other } = await api('POST', '/api/requests', { header: { project: 'Xuất khác' }, lines: [{ name: 'Của dự án khác', qty: 1 }] });
+  const res = await fetch(url('Xuất: thử/1'));
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /Dữ liệu Xuất- thử-1 \d{4}-\d\d-\d\d\.xlsx/);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await res.arrayBuffer());
+  assert.deepEqual(wb.worksheets.map((ws) => ws.name), ['Tổng hợp', 'Thiết bị']);
+  const values = (ws, r) => Array.from(wb.getWorksheet(ws).getRow(r).values).slice(1).map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v?.result ?? v?.hyperlink ?? v ?? ''));
+  assert.match(values('Tổng hợp', 2)[0], /2 phiếu · về 1 \/ 3 món · Tổng tiền: 9\.000\.010 đ \(1 món chưa có giá\)/);
+  assert.match(values('Tổng hợp', 3)[0], /nội bộ/);
+  assert.deepEqual(values('Tổng hợp', 6), [1, `#${a.id}`, 'Tủ điện', 'Nhất', '', '2026-12-20', '2026-12-30', 'Đang mua', 4, 3, 1, 9000010, 1]);
+  assert.equal(values('Tổng hợp', 7)[1], `#${b.id}`);
+  assert.equal(values('Tổng hợp', 7)[7], 'Chưa có món');
+  assert.deepEqual(values('Tổng hợp', 8).slice(8), [4, 3, 1, 9000010, 1]);
+  assert.deepEqual(values('Thiết bị', 6), [1, `#${a.id}`, 'Tủ điện', 'Van', 'XD-1', '', '', 'Cái', 6, '', 'Đã đặt', '2026-12-30', '', 1500000, 9000000, 'NCC A', 'Gấp', 'https://www.shop.vn/van']);
+  assert.deepEqual(values('Thiết bị', 7).slice(8, 15), [5, '', 'Lấy kho', '2026-12-30', '', 100, '']);
+  assert.deepEqual(values('Thiết bị', 8).slice(8, 15), [4, 1, 'Về thiếu', '2027-01-05', '', '', '']);
+  assert.equal(wb.getWorksheet('Thiết bị').getCell('D9').value, '=1+1');
+  assert.equal(wb.getWorksheet('Thiết bị').getCell('D9').formula, undefined);
+  assert.equal(wb.getWorksheet('Thiết bị').rowCount, 9);
+  for (const r of [a, b, other]) await api('DELETE', `/api/requests/${r.id}`);
 });
 
 test('trễ hàng: chỉ tính món còn chờ, hạn riêng của món được ưu tiên', () => {

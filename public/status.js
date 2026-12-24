@@ -13,6 +13,8 @@ export const fromStock = (l) => has(l, 'tồn kho');
 
 export const statusOf = (l) => (l.issued >= total(l) && l.issued > 0 ? 'done' : l.issued > 0 ? 'part' : fromStock(l) ? 'stock' : has(l, ORDERED) ? 'ordered' : 'todo');
 
+export const LINE_STATUS = { todo: 'Chưa mua', ordered: 'Đã đặt', part: 'Về thiếu', done: 'Đã về', stock: 'Lấy kho' };
+
 /** Dòng còn phải chờ hàng: chưa về đủ và không lấy từ kho. */
 export const isPending = (l) => !['done', 'stock'].includes(statusOf(l));
 /** Hạn giao của dòng: hạn riêng, không có thì theo phiếu. */

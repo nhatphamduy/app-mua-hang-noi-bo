@@ -1,4 +1,4 @@
-import { h, icon, textBtn, api, toast, thumb, dmy, today, confirmBox, fold, openDialog } from './util.js';
+import { h, icon, textBtn, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog } from './util.js';
 import { latePill } from './tobuy.js';
 import { costText } from './price.js';
 import { can } from './session.js';
@@ -80,7 +80,7 @@ export async function projectsView(root, { role, openFile, showChat }) {
 }
 
 /** Trang một dự án: danh sách phiếu mua hàng của dự án đó. */
-export async function projectView(root, name, { role, newRequest, openFile, showChat }) {
+export async function projectView(root, name, { role, newRequest, openFile }) {
   let project;
   let status = 'all';
   let query = '';
@@ -170,7 +170,8 @@ export async function projectView(root, name, { role, newRequest, openFile, show
         h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
       h('div', { class: 'acts' }, ...(project.name && can.edit ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close, project.closed ? 'on' : ''), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])),
       h('div', { class: 'right' }, search,
-        role !== 'buy' && can.edit && start('spark', 'Nhờ AI', () => showChat()),
+        h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? 'Mọi phiếu và thiết bị của dự án trong một file Excel. Có đơn giá, chỉ dùng nội bộ' : 'Dự án chưa có phiếu nào để xuất',
+          onclick: () => download(`/api/projects/excel?name=${encodeURIComponent(project.name)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất dữ liệu'),
         can.edit && start('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', () => openFile(project.name)),
         can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Phiếu mới')));
     drawList();

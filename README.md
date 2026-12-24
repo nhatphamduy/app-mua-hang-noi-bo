@@ -12,6 +12,8 @@ Cần Node.js 22.13 trở lên.
 
 Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào là theo tên dự án ghi trong phiếu, nên đổi tên dự án thì mọi phiếu của nó đổi theo. Trạng thái phiếu (Chưa mua, Đang mua, Đã đủ) tự tính từ dấu "Đặt", "Về" của người mua hàng. Chỉ xóa được dự án không còn phiếu.
 
+Nút "Xuất dữ liệu" ở trang dự án tải về một file Excel có mọi dữ liệu của dự án: trang "Tổng hợp" liệt kê các phiếu, trang "Thiết bị" liệt kê mọi món kèm số phiếu, số lượng, trạng thái, ngày giao, đơn giá, nhà cung cấp. File có giá nên chỉ dùng nội bộ. Đây không phải form đề nghị mua hàng; muốn gửi phiếu thì dùng "Xuất Excel" ở từng phiếu.
+
 ## Vai trò
 
 Nút "Người đề nghị | Người mua hàng" ở góc trên đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
@@ -101,7 +103,7 @@ Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở
 
 ## Nhiều mã cùng loại
 
-Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. Gộp nhầm thì tách từng mã ra được.
+Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. App chỉ gợi ý các món cùng công dụng và cùng hãng, và có cùng họ mã, cùng tên hoặc mã gần giống. Cả hai món chưa ghi công dụng thì app so ô "Loại"; một món có, một món chưa ghi, hoặc thiếu hãng thì không gợi ý. Muốn gộp món khác thì dùng nút gộp ở từng thiết bị. Gộp nhầm thì tách từng mã ra được.
 
 ## Sửa tên viết sai
 

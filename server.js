@@ -7,7 +7,7 @@ import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
-import { buildBuyList, buildWorkbook, fileName } from './lib/excel.js';
+import { buildBuyList, buildProject, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
 import { readTable } from './lib/import.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
@@ -245,6 +245,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         const status = query.get('status');
         const lines = store.toBuy().filter((l) => !status || l.status === status);
         await sendExcel(res, await buildBuyList(groupItems(lines, query.get('by') === 'supplier' ? 'supplier' : 'brand')), `Danh sách cần mua ${localDay()}.xlsx`);
+        return;
+      }
+      if (req.method === 'GET' && pathname === '/api/projects/excel') {
+        const name = URL.parse(req.url, 'http://x').searchParams.get('name') || '';
+        const requests = store.projectRequests(name);
+        if (!requests.length) throw new HttpError(404, 'Dự án chưa có phiếu nào để xuất.');
+        const title = requests[0].header.project || 'Chưa ghi dự án';
+        await sendExcel(res, await buildProject(title, requests, localDay()), `Dữ liệu ${safeName(title)} ${localDay()}.xlsx`);
         return;
       }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
