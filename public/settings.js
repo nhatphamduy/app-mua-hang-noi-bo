@@ -175,7 +175,7 @@ async function aiSection() {
     toast(on ? 'AI đã được đọc dữ liệu' : 'AI không đọc dữ liệu nữa');
   });
   const line = (x) => (x.kind === 'switch' ? h('small', {}, x.note) : [
-    h('small', {}, `Đã gửi: ${x.sent.map((s) => `${s.label} (${s.rows} dòng)`).join(', ')}${x.note ? `. ${x.note}` : ''}`),
+    h('small', {}, [x.sent.length ? `Đã gửi: ${x.sent.map((s) => (s.what === 'photo' ? s.label : `${s.label} (${s.rows} dòng)`)).join(', ')}` : 'Không gửi gì cho AI', x.note].filter(Boolean).join('. ')),
     x.done.length ? h('small', {}, `${x.agreedBy} đồng ý lúc ${when(x.agreedAt)}: ${x.done.map((d) => d.text).join('; ')}`) : x.plan.length > 0 && h('small', {}, `AI soạn ${x.plan.length} việc, chưa ai đồng ý`)]);
   const draw = () => box.replaceChildren(section('AI đọc dữ liệu',
     h('p', {}, on ? 'Đang bật: AI tra được dự án, phiếu, đơn đặt hàng, giá, tồn kho, lịch sử mua. Phần liên quan tới câu hỏi được gửi sang Google.' : 'Đang tắt: AI chỉ thấy danh mục thiết bị và nội dung chat. AI vẫn soạn được dự án, phiếu, thiết bị theo lời nhắn.'),
@@ -229,7 +229,9 @@ async function zaloSection() {
       z.owner && h('div', { class: 'set-row' }, h('span', { class: 'dot on' }), h('div', { class: 'grow' }, h('b', {}, 'Ghi trên phiếu'), h('small', {}, [z.owner.header.requester || 'chưa có người đề nghị', z.owner.header.department].filter(Boolean).join(' · '))), h('button', { type: 'button', class: 'btn', onclick: names }, icon('edit'), 'Sửa')),
       z.owner && h('div', { class: 'set-row' }, h('span', { class: `dot${z.morning ? ' on' : ''}` }), h('div', { class: 'grow' }, h('b', {}, 'Nhắc hàng trễ mỗi sáng'), h('small', {}, z.morning ? 'Sau 8 giờ, lúc app đang mở, bot nhắn các món trễ và sắp đến hẹn. Không có thì không nhắn.' : 'Đang tắt')),
         h('button', { type: 'button', class: 'btn', 'aria-pressed': String(z.morning), onclick: guard(() => save('PUT', '/api/zalo/morning', { on: !z.morning })) }, z.morning ? 'Tắt' : 'Bật')),
-      h('p', { class: 'muted' }, 'Tin nhắn và file Excel đi qua Zalo. Câu nhắn được gửi sang Google để AI hiểu, như khung Chat AI.'))));
+      z.owner && h('div', { class: 'set-row' }, h('span', { class: `dot${z.photos ? ' on' : ''}` }), h('div', { class: 'grow' }, h('b', {}, 'Kèm ảnh khi đưa mã để chọn'), h('small', {}, z.photos ? 'Mỗi ảnh tính là một tin, gói miễn phí của Zalo cho gửi 3.000 tin mỗi tháng.' : 'Đang tắt, bot chỉ nhắn chữ')),
+        h('button', { type: 'button', class: 'btn', 'aria-pressed': String(z.photos), onclick: guard(() => save('PUT', '/api/zalo/photos', { on: !z.photos })) }, z.photos ? 'Tắt' : 'Bật')),
+      h('p', { class: 'muted' }, 'Tin nhắn và file Excel đi qua Zalo. Câu nhắn và ảnh bạn gửi cho bot được gửi sang Google để AI hiểu, như khung Chat AI.'))));
   draw();
   watch();
   return box;

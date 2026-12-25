@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
@@ -11,10 +12,11 @@ import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { createUpdater } from './lib/update.js';
 import { makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
-import { chat } from './lib/ai.js';
+import { chat, readLabel } from './lib/ai.js';
 import { createZalo } from './lib/zalo.js';
 import { ZALO_RULES, createZaloChat } from './lib/zalo-chat.js';
 import { createAsk } from './lib/zalo-ask.js';
+import { usageOf } from './lib/zalo-usage.js';
 import { createLookup } from './lib/ai-data.js';
 import { checkData } from './lib/data-check.js';
 import { projectKey, requestName } from './public/status.js';
@@ -25,7 +27,7 @@ import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { filterBuying, groupItems } from './public/group-items.js';
 import { isDuplicate, matchLine, mergeLine } from './public/match.js';
-import { sameSlot } from './public/sets.js';
+import { membersOf, sameSlot, setKey } from './public/sets.js';
 import { depKey, filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
@@ -198,7 +200,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     department: (name) => (depKey(name) ? store.departments.list().find((d) => !d.hidden && depKey(d.name) === depKey(name))?.name || '' : ''),
   };
   /** Một lượt AI. adjust: sửa kết quả trước khi ghi nhật ký; by: nơi hỏi, ghi vào nhật ký. */
-  async function aiTurn({ user, messages, open, more = '', by = '', adjust = (x) => x }) {
+  async function aiTurn({ user, messages, open, more = '', full = false, by = '', adjust = (x) => x }) {
     const lookup = aiReads() ? createLookup({
       store, requests: () => withApprovals(store.listRequests(), (r) => r.id), getStock: () => stock.get(), today: localDay,
       allowed: (path) => !auth.enabled() || may(user, needOf('GET', path)),
@@ -207,7 +209,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     let out;
     try {
       out = adjust(await chat({
-        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, more, day: `${localDay()} (${new Date().toLocaleDateString('vi-VN', { weekday: 'long' })})`, fetchImpl, logOf: store.aiLog.get,
+        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, more, full, day: `${localDay()} (${new Date().toLocaleDateString('vi-VN', { weekday: 'long' })})`, fetchImpl, logOf: store.aiLog.get,
         open: { project: known.project(open?.project), request: known.request(Number(open?.request)) ? Number(open.request) : 0 },
       }));
     } finally {
@@ -220,7 +222,17 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   /** Thêm các dòng vào phiếu đã có, món trùng thì cộng dồn như khi thêm trong màn hình phiếu. */
   function addLines(id, added) {
     const r = store.getRequest(id);
+    const sets = new Set();
     for (const l of added) {
+      // Phiếu đã có đúng bộ này thì tăng số bộ, khác thì thêm cả bộ.
+      if (l.set) {
+        if (sets.has(l.set)) continue;
+        sets.add(l.set);
+        const mine = membersOf(added, l);
+        const twin = [...new Set(r.lines.filter((x) => x.set).map((x) => x.set))].map((s) => r.lines.filter((x) => x.set === s)).find((list) => setKey(list) === setKey(mine));
+        if (twin) for (const x of mine) mergeLine(twin.find((y) => setKey([y]) === setKey([x])), x); else r.lines.push(...mine);
+        continue;
+      }
       const twin = r.lines.find((x) => sameSlot(x, l) && ((l.variantId && x.variantId === l.variantId) || isDuplicate(x, l, true)));
       if (twin) mergeLine(twin, l); else r.lines.push(l);
     }
@@ -235,7 +247,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     if (!log?.plan.length) throw new HttpError(404, 'Không tìm thấy bản nháp này. Hãy nhờ AI soạn lại.');
     if (auth.enabled() && log.userId !== user.id) throw new HttpError(403, 'Bản nháp này của người khác.');
     if (log.done.length >= log.plan.length) throw new HttpError(409, 'Bản nháp này đã làm xong rồi.');
-    const count = lines ? lines.length : Math.max(0, Math.min(2000, Math.trunc(Number(input.count)) || 0));
+    const count = lines && !input.count ? lines.length : Math.max(0, Math.min(2000, Math.trunc(Number(input.count)) || 0));
     const { done } = log;
     let requestId = null;
     const step = {
@@ -293,9 +305,31 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   const zaloAsk = createAsk({ toBuy: store.toBuy, requests: store.allRequests, today: localDay });
   const zaloChat = createZaloChat({
     status: zaloAsk.answer, reading: aiReads,
-    turn: (x) => aiTurn({ ...x, user: zaloNow, more: ZALO_RULES, by: 'Qua Zalo' }),
-    agree({ log, header, lines }) {
-      const out = agreePlan({ user: zaloNow, input: { log, header: { ...header, date: localDay(), type: REQUEST_TYPES[0] } }, lines });
+    turn: (x) => aiTurn({ ...x, user: zaloNow, more: ZALO_RULES, full: true, by: 'Qua Zalo' }),
+    keep(plan, log = 0) { if (log) { store.aiLog.redo(log, plan); return log; } return store.aiLog.ask({ user: zaloNow, sent: [], plan, note: 'Qua Zalo, app tự đọc' }); },
+    usage: (name) => usageOf({ history: store.history(), project: name, today: localDay() }),
+    projects() {
+      const closed = new Set(store.projects().filter((p) => p.closed).map((p) => projectKey(p.name)));
+      const names = [...store.allRequests().toSorted((a, b) => b.id - a.id).map((r) => r.header.project), ...store.projects().map((p) => p.name)].filter(Boolean);
+      return [...new Map(names.filter((n) => !closed.has(projectKey(n))).map((n) => [projectKey(n), n])).values()];
+    },
+    /** Ảnh món gửi vào Zalo. Zalo chỉ nhận JPEG, PNG, WebP tới 10 MB. */
+    async imageOf(name) {
+      const type = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }[path.extname(name).toLowerCase()];
+      if (!type || !IMAGE_NAME.test(name)) return null;
+      const data = await readFile(path.join(store.imageDir, name)).catch(() => null);
+      return data && data.length < 10 * 1024 * 1024 ? { name, data, type } : null;
+    },
+    async readPhoto(link) {
+      const key = store.getMeta('aiKey');
+      if (!key) throw new HttpError(400, 'chưa có khóa AI. Mở app, bấm Chat AI để dán khóa.');
+      let image;
+      try { image = await webImage(link, { fetchImpl, ...zaloOptions.web }); } catch (e) { if (e instanceof ImageError) throw new HttpError(502, 'không tải được ảnh từ Zalo.'); throw e; }
+      store.aiLog.ask({ user: zaloNow, sent: [{ what: 'photo', label: 'Ảnh gửi qua Zalo', rows: 1 }], note: 'Qua Zalo' });
+      return readLabel({ key, image: image.body, mime: image.type, fetchImpl });
+    },
+    agree({ log, header, lines, count }) {
+      const out = agreePlan({ user: zaloNow, input: { log, count, header: { ...header, date: localDay(), type: REQUEST_TYPES[0] } }, lines });
       pushSoon();
       return out;
     },
@@ -508,6 +542,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/zalo\/pair$/, (req) => zaloSet(req, ({ header }) => zalo.pair({ userId: req.user?.id ?? null, header: cleanMine(header) }))],
     ['PUT', /^\/api\/zalo\/header$/, (req) => zaloSet(req, ({ header }) => zalo.setHeader(cleanMine(header)))],
     ['PUT', /^\/api\/zalo\/morning$/, (req) => zaloSet(req, ({ on }) => zalo.setMorning(on === true))],
+    ['PUT', /^\/api\/zalo\/photos$/, (req) => zaloSet(req, ({ on }) => zalo.setPhotos(on === true))],
     ['DELETE', /^\/api\/zalo\/pair$/, (req) => { if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.'); zalo.unpair(); return zalo.status(); }],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],

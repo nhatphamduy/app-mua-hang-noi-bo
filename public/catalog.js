@@ -1,3 +1,4 @@
+import { CALLED } from './names.js';
 import { textBtn, moreMenu, h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
 import { readLinks, withLink } from './stock-match.js';
 import { stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
@@ -52,12 +53,6 @@ export const FACETS = [
   { key: 'purpose', title: 'Công dụng', none: 'Chưa ghi công dụng', of: (d) => d.variants.map((v) => purposeOf(d, v)) },
 ];
 
-// Tên hay gọi ở xưởng, để gõ "cb 2 cực" vẫn ra Aptomat 2P. Mỗi dòng: chữ có trong tên hoặc loại, các cách gọi khác.
-const CALLED = [
-  ['aptomat', 'cb mcb mccb at cau dao tu dong'], ['chong giat', 'rccb rcbo elcb'], ['contactor', 'khoi dong tu cong tac to'],
-  ['ro le', 'relay role'], ['cam bien', 'sensor'], ['dong co', 'motor'], ['driver', 'bo dieu khien'], ['bien tan', 'inverter'],
-  ['cau dau', 'domino terminal'], ['cau chi', 'fuse'], ['nguon', 'psu bo nguon to ong'], ['cong tac', 'switch'], ['dung khan', 'e-stop estop emergency'], ['con lan', 'roller'],
-];
 const otherNames = (text) => CALLED.filter(([key]) => text.includes(key)).map(([, names]) => names).join(' ');
 /** "2P" trong quy cách cũng là "2 cực", "2 pha". Viết liền số với chữ để "2 cực" không khớp nhầm số 2 trong "32A". */
 const joined = (text) => text.replace(/\b(\d) ?(cuc|pha)\b/g, '$1$2');

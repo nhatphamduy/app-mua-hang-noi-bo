@@ -8,6 +8,7 @@ const KNOWN = {
   Mitsubishi: ['mitsubishi', 'servor'],
   Hikrobot: ['hikrobot', 'hik', 'hilrobot'], CHINT: ['chint'], 'Mean Well': ['meanwell'],
 };
+export const KNOWN_BRANDS = Object.keys(KNOWN);
 const known = Object.fromEntries(Object.entries(KNOWN).flatMap(([name, keys]) => keys.map((k) => [k, name])));
 
 /** aliases: { cách viết: tên đúng } do người dùng thêm, được ưu tiên. existing: các tên đang có, để "omron" thành "OMRON". */
