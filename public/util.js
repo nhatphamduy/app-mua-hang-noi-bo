@@ -113,7 +113,10 @@ export function icon(name) {
 export const thumb = (image, cls = '', name = '') => {
   if (!image) return h('span', { class: `thumb ${cls}${name ? ' drawn' : ''}`, title: name && 'Chưa có ảnh thật' }, icon(name ? kindOf(name) : 'image'));
   const [mark, title] = image.startsWith('dong-') ? ['Cùng dòng', 'Ảnh cùng dòng, có thể khác chi tiết'] : image.startsWith('mau-') ? ['Minh họa', 'Ảnh minh họa loại sản phẩm, không phải đúng món này'] : [];
-  return h('span', { class: `thumb ${cls}`, title }, h('img', { src: `/images/${image}`, alt: '', loading: 'lazy' }), mark && h('i', {}, mark));
+  const box = h('span', { class: `thumb ${cls}`, title }, h('img', { src: `/images/${image}`, alt: '', loading: 'lazy',
+    // File ảnh không còn trên máy: vẽ hình theo loại như món chưa có ảnh, thay cho biểu tượng ảnh hỏng.
+    onerror: () => { const drawn = thumb('', cls, name); drawn.title = 'File ảnh không còn trên máy này'; box.replaceWith(drawn); } }), mark && h('i', {}, mark));
+  return box;
 };
 export const buyLink = (link, label = 'Mở trang mua hàng') => link && h('a', { class: 'icon', href: link, target: '_blank', rel: 'noopener noreferrer', title: label, 'aria-label': label }, icon('open'));
 

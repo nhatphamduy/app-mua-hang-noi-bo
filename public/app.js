@@ -1,5 +1,6 @@
 import { h, icon, api, toast, today, openDialog } from './util.js';
 import { loadCatalog, catalogView, fillDatalist, fetchPendingImages } from './catalog.js';
+import { findLostImages, lostDialog, lostImages } from './lost-images.js';
 import { loadStock } from './stock.js';
 import { loadHistory, suppliers } from './history.js';
 import { editorView } from './editor.js';
@@ -225,6 +226,12 @@ if (added) {
   await loadCatalog().catch(() => {});
   if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) catalogView(view);
   toast(`Đã tải ${added} ảnh mẫu`);
+}
+
+if (can.edit && await findLostImages().catch(() => 0)) {
+  const redraw = () => { if (location.hash === '#/catalog') catalogView(view); };
+  if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) redraw();
+  toast(`Tìm lại được ảnh cho ${lostImages.length} món đang thiếu ảnh`, { action: 'Xem', onAction: () => lostDialog(redraw) });
 }
 
 watchUpdates(async () => {
