@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
-import { buildWorkbook, contractCell } from '../lib/excel.js';
+import { buildWorkbook, contractCell, fileName } from '../lib/excel.js';
 import { readTable } from '../lib/import.js';
 import { toLines } from '../public/match.js';
 import { mergeFile } from '../public/merge-file.js';
@@ -118,4 +118,16 @@ test('mở lại file: ghi chú của người mua là của người mua, khôn
 
 test('mã hợp đồng: ghi "PO : " như mẫu, không lặp chữ PO', () => {
   assert.deepEqual(['', '123', 'PO-9', 'PO1', 'PO: 9', 'Polymer'].map(contractCell), ['PO : ', 'PO : 123', 'PO-9', 'PO1', 'PO: 9', 'PO : Polymer']);
+});
+
+test('tên file: DNMH, ngày viết liền, tên dự án, mã PO', () => {
+  const name = (h, contracts = ['']) => fileName({ header: { project: 'DỰ ÁN MẪU', date: '2026-12-25', ...h }, lines: contracts.map((contract, i) => ({ name: `Món ${i}`, qty: 1, contract })) });
+  assert.equal(name({ contract: 'PO12345' }), 'DNMH 251226 DỰ ÁN MẪU PO12345.xlsx');
+  assert.equal(name({}), 'DNMH 251226 DỰ ÁN MẪU.xlsx');
+  assert.equal(name({ date: '2027-01-05', contract: '12345' }), 'DNMH 050127 DỰ ÁN MẪU PO12345.xlsx');
+  assert.deepEqual(['PO : 77', 'po 77', 'PO-77', 'HD-9'].map((contract) => name({ contract })), ['PO77', 'PO77', 'PO-77', 'HD-9'].map((x) => `DNMH 251226 DỰ ÁN MẪU ${x}.xlsx`));
+  assert.equal(name({ contract: 'PO1' }, ['', 'PO2', 'PO2']), 'DNMH 251226 DỰ ÁN MẪU PO1 PO2.xlsx');
+  assert.equal(name({ contract: 'PO1' }, ['', 'PO2', 'PO3', 'PO4']), 'DNMH 251226 DỰ ÁN MẪU PO1 và 3 mã khác.xlsx');
+  assert.equal(name({ project: 'Máy A/B: "thử"\n?', contract: 'PO 1/2' }), 'DNMH 251226 Máy A-B- -thử- - PO1-2.xlsx');
+  assert.equal(name({ project: '', date: '' }), 'DNMH Chưa đặt tên.xlsx');
 });

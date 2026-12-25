@@ -514,7 +514,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         // Ô "Người duyệt" còn trống thì ghi tên người đã duyệt đúng nội dung này.
         const { state, by } = auth.enabled() ? approval.of(request) : {};
         const wb = await buildWorkbook(state === 'approved' && !request.header.approver ? { ...request, header: { ...request.header, approver: by } } : request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice: URL.parse(req.url, 'http://x').searchParams.has('price') });
-        await sendExcel(res, wb, fileName(request.header));
+        await sendExcel(res, wb, fileName(request));
         return;
       }
       for (const [method, pattern, handler] of routes) {

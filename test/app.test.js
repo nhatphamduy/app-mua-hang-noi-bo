@@ -79,7 +79,7 @@ test('file Excel đúng form chung', async () => {
     ],
   });
   const res = await fetch(`${base}/api/requests/${r.id}/excel`);
-  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /\[20261223\] Dự án-1-DNMH\.xlsx/);
+  assert.match(decodeURIComponent(res.headers.get('content-disposition')), /''DNMH 231226 Dự án-1 PO1\.xlsx$/);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await res.arrayBuffer());
   const ws = wb.getWorksheet('Đề nghị mua hàng');

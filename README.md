@@ -294,6 +294,8 @@ File gửi cho người mua theo đúng form "Phiếu đề nghị mua hàng" c�
 - **Note** và **Mã hợp đồng:** ô gộp cho cả phiếu. Các món khác hợp đồng nhau thì mỗi món một ô.
 - **Lý do xuất:** cột ẩn, như file mẫu.
 
+Tên file là `DNMH 251226 TÊN DỰ ÁN PO12345.xlsx`: ngày trên phiếu viết liền ngày tháng năm, rồi tên dự án và mã PO. Phiếu chưa có mã PO thì dừng ở tên dự án. Có hai, ba mã thì ghi hết, nhiều hơn thì ghi mã đầu "và 3 mã khác".
+
 Quy cách, số bộ, ảnh và link không có chỗ trên form nằm ở cột T ẩn và trang `Sheet1` ẩn, nên mở lại file bằng app không mất gì. Ô nào sửa trong Excel thì app lấy theo Excel. File xuất theo form cũ vẫn mở được. Máy còn bản app cũ thì không nhận ra form này là phiếu của app, nên cả hai máy cần bấm "Cập nhật".
 
 Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục phần đầu phiếu và chữ ký ở `lib/excel.js`.
