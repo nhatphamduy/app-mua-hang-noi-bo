@@ -336,6 +336,7 @@ button.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 .sum-group td{background:var(--navy-l)}.sum-group td>span{float:right;font-weight:600}
 .pill.st-draft{background:#ffe9bf;color:#7a4300}
 .draft-note{color:#8a4b00;margin:0 0 10px}
+.hand-note{margin:0 0 10px}
 .tile.keep{align-items:center;justify-content:center;text-align:center;gap:6px;color:var(--ink2);min-height:110px}
 .tile.keep svg{width:26px;height:26px}
 .results{overflow:auto;flex:1;padding:12px 14px 20px;grid-template-columns:1fr 1fr}

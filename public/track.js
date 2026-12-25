@@ -1,6 +1,7 @@
 // "Theo dõi": người đề nghị xem từng món đang mua tới đâu và tự tích khi hàng tới tay. Trang này không sửa phiếu.
 import { h, icon, api, toast, dmy, today, thumb, stepper, downloadExcel } from './util.js';
-import { can } from './session.js';
+import { byFile, can } from './session.js';
+import { openOwnFile, pickExcel } from './open-file.js';
 import { opensProduct } from './product.js';
 import { isLateLine, orderPills } from './orders.js';
 import { backToProject } from './projects.js';
@@ -9,7 +10,7 @@ import { batchText, dueOf, isPending, isUnreceived, receiptGap, receivedOf, requ
 const SAVE_MS = 500;
 const day = (iso) => dmy(iso).slice(0, 5);
 
-export async function trackView(root, topActions, id) {
+export async function trackView(root, topActions, id, { refresh }) {
   const request = await api('GET', `/api/requests/${id}`);
   const { header } = request;
   const lines = request.lines.filter((l) => l.name);
@@ -122,7 +123,19 @@ export async function trackView(root, topActions, id) {
     list.replaceChildren(...(shown.length ? shown.map(row) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, 'Không có món nào'))]));
   }
 
+  // Máy khác thì tiến độ về theo file người mua gửi lại: mở ngay tại đây, không phải đi tìm nút nhập file.
+  const update = async () => {
+    try {
+      const [file] = await pickExcel();
+      if (!file) return;
+      await flush();
+      const opened = await openOwnFile(file, await api('GET', '/api/requests'));
+      if (!opened) throw new Error('Đây không phải file phiếu xuất từ app.');
+      if (opened === id) await refresh(); else location.hash = `#/track/${opened}`;
+    } catch (e) { toast(e.message, { bad: true }); }
+  };
   topActions.replaceChildren(problem,
+    ...(can.edit && request.sentAt && byFile() ? [h('button', { type: 'button', class: 'btn', title: 'Mở file Excel người mua gửi lại để biết hàng tới đâu', onclick: update }, icon('upload'), 'Cập nhật từ Excel')] : []),
     ...(can.edit ? [h('a', { class: 'btn', href: `#/request/${id}` }, icon('edit'), 'Sửa')] : []),
     h('button', { type: 'button', class: 'btn excel', onclick: () => downloadExcel(id) }, icon('file'), 'Xuất Excel'));
   root.replaceChildren(h('div', { class: 'page buyer' },
@@ -130,6 +143,7 @@ export async function trackView(root, topActions, id) {
       h('p', { class: 'sum' }, h('span', {}, header.project || 'Chưa ghi dự án'), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), `Cần ${dmy(header.deliveryDate)}`))),
     h('div', { class: 'right' }, all)),
     !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đang soạn, chưa gửi mua hàng. Bấm Sửa để xem lại và gửi.'),
+    Boolean(request.sentAt) && byFile() && h('p', { class: 'muted hand-note' }, 'Người mua dùng máy khác: gửi họ file "Xuất Excel". Khi họ gửi file về, bấm "Cập nhật từ Excel" để biết hàng tới đâu.'),
     bars, chips, list));
   draw();
   return async (force) => { clearTimeout(timer); if (force) waiting.clear(); else await flush(); };

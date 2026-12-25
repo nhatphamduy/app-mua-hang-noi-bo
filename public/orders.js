@@ -1,11 +1,11 @@
 // Đơn đặt hàng theo nhà cung cấp. App chỉ tạo file Excel, không gửi gì ra ngoài.
 import { arriveDialog } from './arrive.js';
 import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download } from './util.js';
-import { groupItems } from './group-items.js';
+import { fromOf, groupItems } from './group-items.js';
 import { alertDay, batchText, dueOf } from './status.js';
 import { priceField, costText } from './price.js';
 import { lastPrice } from './history.js';
-import { askForm, can } from './session.js';
+import { askForm, byFile, can } from './session.js';
 
 const TAX = 'Chưa gồm thuế';
 const FOUND = 20;
@@ -63,7 +63,7 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
         const check = () => { more.textContent = l.arrived > 0 && l.qty < l.arrived ? `Đã về ${l.arrived}, không đặt ít hơn được` : !(l.qty > 0) ? 'Số lượng phải lớn hơn 0' : l.qty > l.left ? `Nhiều hơn số cần (${l.left})` : ''; };
         const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: l.qty, 'data-col': 'qty', 'aria-label': `Số lượng đặt ${x.name} cho phiếu #${l.requestId}`, oninput: () => { l.qty = Number(input.value) || 0; check(); drawSum(); } });
         check();
-        return h('div', {}, h('span', { class: 'grow' }, `#${l.requestId} ${l.project || 'Chưa ghi dự án'}`), input, h('small', {}, x.unit),
+        return h('div', {}, h('span', { class: 'grow' }, fromOf(l)), input, h('small', {}, x.unit),
           l.arrived > 0 ? h('small', { title: 'Đã có hàng về nên không bỏ khỏi đơn được' }, `đã về ${l.arrived}`) : iconBtn('close', 'Bỏ khỏi đơn này', () => drop(x, l)), more);
       })));
 
@@ -72,11 +72,11 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
     const found = h('div', { class: 'order-found' });
     const drawFound = () => {
       const words = fold(query).split(/\s+/).filter(Boolean);
-      const all = toItems(pending).filter((x) => { const text = fold([x.name, x.code, x.brand, x.spec, ...x.lines.flatMap((l) => [l.project, l.supplier, `#${l.requestId}`])].join(' ')); return words.every((w) => text.includes(w)); });
+      const all = toItems(pending).filter((x) => { const text = fold([x.name, x.code, x.brand, x.spec, ...x.lines.flatMap((l) => [l.project, l.requester, l.supplier, `#${l.requestId}`])].join(' ')); return words.every((w) => text.includes(w)); });
       // Món đang ghi đúng nhà cung cấp của đơn thì đứng trước.
       const mine = (x) => x.lines.some((l) => l.supplier && fold(l.supplier).trim() === fold(inputs.supplier.value).trim());
       all.sort((a, b) => mine(b) - mine(a));
-      found.replaceChildren(...all.slice(0, FOUND).map((x) => h('div', { class: 'order-add' }, h('div', { class: 'info' }, itemName(x), h('small', {}, x.lines.map((l) => `#${l.requestId} ${l.project || 'Chưa ghi dự án'}: ${l.left}`).join(', '))),
+      found.replaceChildren(...all.slice(0, FOUND).map((x) => h('div', { class: 'order-add' }, h('div', { class: 'info' }, itemName(x), h('small', {}, x.lines.map((l) => `${fromOf(l)}: ${l.left}`).join(', '))),
         h('span', {}, `${x.left} ${x.unit}`), h('button', { type: 'button', class: 'btn', 'aria-label': `Thêm ${x.name} ${x.code} vào đơn`, onclick: () => {
           for (const l of x.lines) pending.splice(pending.findIndex((p) => p.requestId === l.requestId && p.uid === l.uid), 1);
           items.push(x);
@@ -99,7 +99,7 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
       if (adding?.open) drawFound();
       drawSum();
     };
-    const dlg = openDialog(title, 'wide', enterMovesDown(h('form', { class: 'order-form', onsubmit: async (e) => {
+    const dlg = openDialog(title, 'wide', enterMovesDown(h('form', { class: 'order-form', oninput: () => { if (items.length) err.textContent = ''; }, onsubmit: async (e) => {
       e.preventDefault();
       go.disabled = true;
       err.textContent = '';
@@ -167,7 +167,7 @@ export async function ordersView(root) {
     const of = (s) => orders.filter((o) => (s === 'waiting' ? o.status === 'waiting' : shown(o) === s));
     chips.replaceChildren(...Object.entries(STATUS).map(([s, [label]]) => h('button', { type: 'button', class: `chip${filter === s ? ' on' : ''}`, 'aria-pressed': String(filter === s), onclick: () => { filter = s; draw(); } }, label, ' ', h('b', {}, of(s).length))));
     const words = fold(query).split(/\s+/).filter(Boolean);
-    const found = (words.length ? orders : of(filter)).filter((o) => { const all = fold([o.number, o.supplier, o.note, ...o.lines.flatMap((x) => [x.name, x.code, x.project, `#${x.requestId}`])].join(' ')); return words.every((x) => all.includes(x)); });
+    const found = (words.length ? orders : of(filter)).filter((o) => { const all = fold([o.number, o.supplier, o.note, ...o.lines.flatMap((x) => [x.name, x.code, x.project, x.requester, `#${x.requestId}`])].join(' ')); return words.every((x) => all.includes(x)); });
     list.replaceChildren(...(found.length ? found.map(row) : [h('div', { class: 'empty' }, icon('sheet'), h('p', {}, orders.length ? 'Không có đơn nào' : 'Chưa có đơn nào. Vào Cần mua, chọn các món của một nhà cung cấp rồi bấm Tạo đơn.'))]));
   };
   root.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'page-head' }, h('h1', {}, 'Đơn đặt hàng'),
@@ -196,7 +196,7 @@ export async function orderView(root, topActions, id) {
   };
   const row = (x, i) => h('tr', { class: x.changes.length ? 'warn' : '' }, h('td', {}, i + 1),
     h('td', {}, h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.changes.map((c) => h('p', { class: 'gap' }, icon('alert'), c))),
-    h('td', {}, x.gone ? `#${x.requestId}` : h('a', { href: `#/request/${x.requestId}` }, `#${x.requestId}`), ` ${x.project || ''}`),
+    h('td', {}, x.gone ? `#${x.requestId}` : h('a', { href: `#/request/${x.requestId}` }, `#${x.requestId}`), ` ${[x.project, x.requester].filter(Boolean).join(' · ')}`),
     h('td', { class: 'val' }, `${x.qty} ${x.unit}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`,
       // Dòng còn nằm ở đơn khác thì các đợt là của cả dòng, nên nói rõ.
       order.status !== 'cancelled' && batchText(x) && h('small', { class: 'batches' }, `${x.issued === x.arrived ? '' : 'Cả dòng: '}${batchText(x)}`)),
@@ -220,7 +220,8 @@ export async function orderView(root, topActions, id) {
       h('p', { class: 'order-sum' }, order.cost > 0 ? h('b', {}, money(order.cost)) : 'Chưa có đơn giá', order.cost > 0 && ` · ${TAX.toLowerCase()}${order.unpriced ? `, ${order.unpriced} dòng chưa có giá` : ''}`),
       order.edits?.length > 0 && h('details', { class: 'order-edits' }, h('summary', {}, `Đã sửa ${order.edits.length} lần, gần nhất ${new Date(order.edits.at(-1).at).toLocaleDateString('vi-VN')}`),
         h('ul', {}, order.edits.toReversed().map((x) => h('li', {}, h('b', {}, [new Date(x.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }), x.by].filter(Boolean).join(' · ')), h('ul', {}, x.changes.map((c) => h('li', {}, c))))))),
-      h('p', { class: 'muted' }, 'Bấm "Hàng về" để ghi cả đơn một lần. Số đã về nằm trong phiếu, nên đánh dấu "Về" ở phiếu cũng được.')].filter(Boolean));
+      h('p', { class: 'muted' }, 'Bấm "Hàng về" để ghi cả đơn một lần. Số đã về nằm trong phiếu, nên đánh dấu "Về" ở phiếu cũng được.'),
+      byFile() && h('p', { class: 'muted' }, 'Người đề nghị dùng máy khác thì mở phiếu, bấm "Xuất Excel" gửi lại họ để họ biết hàng tới đâu.')].filter(Boolean));
   }
   draw();
   root.replaceChildren(page);

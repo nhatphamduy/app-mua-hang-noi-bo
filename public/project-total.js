@@ -36,7 +36,8 @@ export function projectTotal({ name, requests, department, values, query, by, se
   const headless = by === 'all';
   return [
     h('div', { class: 'sum-head' },
-      h('div', {}, h('small', {}, department ? `Chi phí của riêng bộ phận ${filterLabel(department, values)}, không phải cả dự án` : 'Chi phí mua hàng của dự án'), h('b', { class: 'sum-cost' }, money(cost)), h('small', {}, `${every.length} món gộp từ ${requests.length} phiếu${unpriced ? ` · ${unpriced} món chưa có giá, chưa tính vào tổng` : ''}`)),
+      h('div', {}, h('small', {}, department ? `Chi phí của riêng bộ phận ${filterLabel(department, values)}, không phải cả dự án` : 'Chi phí mua hàng của dự án'), h('b', { class: 'sum-cost' }, cost > 0 || !unpriced ? money(cost) : 'Chưa có đơn giá'), h('small', {}, `${every.length} món gộp từ ${requests.length} phiếu${unpriced ? ` · ${unpriced} món chưa có giá, chưa tính vào tổng` : ''}`),
+        !(cost > 0) && unpriced > 0 && h('small', {}, 'Giá do người mua ghi. Họ gửi file "Excel kèm giá" của phiếu về thì mở file đó ở đây là có tiền.')),
       h('div', { class: 'right' },
         h('select', { class: 'in', style: 'width:auto', 'aria-label': 'Chia nhóm', onchange: (e) => setBy(e.target.value) }, [['all', 'Không chia nhóm'], ['brand', 'Theo hãng'], ['supplier', 'Theo nhà cung cấp']].map(([value, label]) => h('option', { value, selected: value === by }, label))),
         h('button', { type: 'button', class: 'btn excel', title: 'File Excel báo cáo chi phí: tổng hợp, theo món, chi tiết. Có đơn giá, chỉ dùng nội bộ', onclick: () => download(`/api/projects/excel?merged&name=${encodeURIComponent(name)}&department=${encodeURIComponent(department)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất báo cáo Excel'))),

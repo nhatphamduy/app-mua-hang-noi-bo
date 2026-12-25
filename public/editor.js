@@ -8,6 +8,7 @@ import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentT
 import { autosave } from './autosave.js';
 import { liftCommon, firstProblem, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
 import { showProblem } from './send.js';
+import { byFile } from './session.js';
 import { costOf, requestName, requestStatus, total } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
@@ -26,8 +27,14 @@ const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', e
 /** start: việc làm ngay khi vào phiếu: { rows } là món từ chat AI cần thêm, file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
+  let reminded = false;
   const { saved, changed, flush, watch, drop } = autosave(request, () => {
     localStorage.setItem('dnmh-me', JSON.stringify(Object.fromEntries(MINE.map((k) => [k, header[k]]))));
+    // Phiếu đã gửi mà sửa thì người mua ở máy khác không tự biết. Mỗi lần mở phiếu nhắc một lần.
+    if (request.sentAt && !reminded && byFile() && localStorage.getItem('dnmh-role') !== 'buy') {
+      reminded = true;
+      toast('Phiếu này đã gửi mua. Sửa xong nhớ gửi lại file Excel cho người mua.', { action: 'Xuất Excel', onAction: () => exportExcel() });
+    }
   });
 
   const exportExcel = async () => {
@@ -370,7 +377,7 @@ export function editorView(root, topActions, request, config, start) {
     if (lines.length) {
       tbody.replaceChildren(...lines.flatMap(lineRow));
       linesBox.replaceChildren(h('table', {}, tbody));
-    } else linesBox.replaceChildren(h('ol', { class: 'steps' }, step('box', 'Bấm chọn món', 1), step('plus', 'Chỉnh số lượng', 2), step('file', 'Xuất Excel', 3)));
+    } else linesBox.replaceChildren(h('ol', { class: 'steps' }, step('box', 'Bấm chọn món', 1), step('plus', 'Chỉnh số lượng', 2), step('cart', 'Gửi mua hàng', 3)));
     if (flash >= 0) {
       const row = tbody.querySelectorAll('tr.line')[flash];
       row?.classList.add('flash');

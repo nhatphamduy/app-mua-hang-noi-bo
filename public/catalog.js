@@ -50,19 +50,31 @@ export const FACETS = [
   { key: 'purpose', title: 'Công dụng', none: 'Chưa ghi công dụng', of: (d) => [d.purpose] },
 ];
 
+// Tên hay gọi ở xưởng, để gõ "cb 2 cực" vẫn ra Aptomat 2P. Mỗi dòng: chữ có trong tên hoặc loại, các cách gọi khác.
+const CALLED = [
+  ['aptomat', 'cb mcb mccb at cau dao tu dong'], ['chong giat', 'rccb rcbo elcb'], ['contactor', 'khoi dong tu cong tac to'],
+  ['ro le', 'relay role'], ['cam bien', 'sensor'], ['dong co', 'motor'], ['driver', 'bo dieu khien'], ['bien tan', 'inverter'],
+  ['cau dau', 'domino terminal'], ['cau chi', 'fuse'], ['nguon', 'psu bo nguon to ong'], ['cong tac', 'switch'], ['dung khan', 'e-stop estop emergency'], ['con lan', 'roller'],
+];
+const otherNames = (text) => CALLED.filter(([key]) => text.includes(key)).map(([, names]) => names).join(' ');
+/** "2P" trong quy cách cũng là "2 cực", "2 pha". Viết liền số với chữ để "2 cực" không khớp nhầm số 2 trong "32A". */
+const joined = (text) => text.replace(/\b(\d) ?(cuc|pha)\b/g, '$1$2');
+const poles = (text) => [...text.matchAll(/\b([1-4])p\b/g)].map(([, n]) => `${n}cuc ${n}pha`).concat(joined(text).match(/\b\d(cuc|pha)\b/g) || []).join(' ');
+
 // Chữ đã bỏ dấu của từng thiết bị, tính một lần cho mỗi lần nạp danh mục.
 const folded = new WeakMap();
 function textOf(d) {
   if (!folded.has(d)) {
     const head = fold([d.name, d.category, d.purpose, ...d.departments].join(' '));
-    folded.set(d, new Map(d.variants.map((v) => [v.id, `${head} ${fold([v.brand, v.code, v.spec, v.emcCode, v.barcode, v.label, ...Object.values(valuesOf(v))].join(' '))}`])));
+    const names = otherNames(fold(`${d.name} ${d.category}`));
+    folded.set(d, new Map(d.variants.map((v) => { const own = fold([v.brand, v.code, v.spec, v.emcCode, v.barcode, v.label, ...Object.values(valuesOf(v))].join(' ')); return [v.id, `${head} ${names} ${own} ${poles(`${head} ${own}`)}`]; })));
   }
   return folded.get(d);
 }
 
 /** Lọc danh mục, filters.hot là chỉ lấy mã hay dùng. Từ khóa khớp từng từ, không cần đúng thứ tự hay đúng dấu. */
 export function filterCatalog(query, filters, skip) {
-  const words = fold(query).split(/\s+/).filter(Boolean);
+  const words = joined(fold(query)).split(/\s+/).filter(Boolean);
   const same = (value, wanted) => value === (wanted === NONE ? '' : wanted);
   return catalog.devices.flatMap((d) => {
     if (filters.category && skip !== 'category' && !same(d.category, filters.category)) return [];

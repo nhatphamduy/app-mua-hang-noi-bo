@@ -5,13 +5,17 @@ import { brandKey } from './brands.js';
 import { costOf, fromStock, statusOf, total } from './status.js';
 import { inDepartment } from './departments.js';
 
+/** Món này của ai: "#3 Máy cấp phôi · Minh". Số phiếu mỗi máy một khác nên luôn kèm tên người đề nghị. */
+export const fromOf = (l) => [`#${l.requestId} ${l.project || 'Chưa ghi dự án'}`, l.requester].filter(Boolean).join(' · ');
 /** Dòng đã quá ngày: ngày cần hoặc ngày nhà cung cấp hẹn. */
 export const isOverdue = (l, day) => [l.due, l.promised].some((d) => Boolean(d) && d < day);
+/** Dòng thuộc mục nào của Cần mua. "Về thiếu" gồm mọi món đã về một phần, kể cả phần còn lại đang nằm trong đơn, nên có thể trùng với "Đã đặt, chờ về". */
+export const inStatus = (l, status) => !status || (status === 'part' ? l.issued > 0 : l.status === status);
 /** Lọc danh sách Cần mua. Màn hình và file Excel dùng chung, để file đúng bằng những gì đang thấy. */
 export function filterBuying(lines, { status = '', department = '', late = false, query = '' }, day) {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  return lines.filter((l) => (!status || l.status === status) && inDepartment(l.department, department) && (!late || isOverdue(l, day))
-    && words.every((w) => fold([l.name, l.code, l.brand, l.spec, l.project, l.supplier, `#${l.requestId}`].join(' ')).includes(w)));
+  return lines.filter((l) => inStatus(l, status) && inDepartment(l.department, department) && (!late || isOverdue(l, day))
+    && words.every((w) => fold([l.name, l.code, l.brand, l.spec, l.project, l.requester, l.supplier, `#${l.requestId}`].join(' ')).includes(w)));
 }
 
 /**

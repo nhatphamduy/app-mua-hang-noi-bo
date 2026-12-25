@@ -1,5 +1,6 @@
 // Ghi hàng về cho nhiều món một lần, ngay ở đơn đặt hàng hoặc mục Cần mua, không phải mở từng phiếu.
 import { h, icon, api, toast, thumb, today, openDialog, enterMovesDown } from './util.js';
+import { fromOf } from './group-items.js';
 
 /**
  * items: [{ requestId, uid, name, code, brand, image, unit, project, left, issued, arrivedOn, hint }]. left: số đang chờ về; issued: tổng đã về đang ghi trong phiếu.
@@ -37,7 +38,7 @@ export function arriveDialog(title, items, changed) {
     h('label', { class: 'field' }, h('span', {}, 'Ngày về'), day),
     h('div', { class: 'order-items' }, rows.map(({ x, input, more }) => h('article', { class: 'order-item' }, thumb(x.image, '', x.name),
       h('div', { class: 'info' }, h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.hint && h('p', { class: 'gap' }, icon('alert'), x.hint)),
-      h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }, `#${x.requestId} ${x.project || 'Chưa ghi dự án'}`), input, h('small', {}, `/ ${x.left} ${x.unit}`), more))))),
+      h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }, fromOf(x)), input, h('small', {}, `/ ${x.left} ${x.unit}`), more))))),
     h('p', { class: 'muted' }, 'Món về thiếu thì sửa số, món chưa về thì để 0. Phần còn thiếu vẫn nằm trong danh sách chờ.'),
     h('div', { class: 'ask-foot' }, err, go));
     enterMovesDown(form);

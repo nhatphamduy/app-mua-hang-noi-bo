@@ -1,10 +1,10 @@
 // "Gửi mua hàng": phiếu soạn xong thì gửi, lúc đó các món mới vào mục Cần mua. Không liên quan tới duyệt phiếu.
-import { h, icon, textBtn, moreMenu, api, toast, confirmBox } from './util.js';
+import { h, icon, textBtn, moreMenu, api, toast, confirmBox, downloadExcel } from './util.js';
 import { firstProblem } from './match.js';
 import { dueOf, fromStock, isPending } from './status.js';
-import { can } from './session.js';
+import { byFile, can } from './session.js';
 
-const when = (iso) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+const when = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
 /** Cuộn tới dòng cần sửa trong màn lập phiếu và báo lỗi. */
 export function showProblem({ at, message }) {
@@ -29,7 +29,10 @@ export function sendBox(request, done, buying = false) {
     try {
       await request.saver.flush();
       ({ sentAt: request.sentAt } = await api('POST', `/api/requests/${request.id}/send`, { on, version: request.saver.version() }));
-      toast(on ? (buying ? 'Các món đã vào mục Cần mua' : 'Đã gửi mua hàng, các món đã vào mục Cần mua') : 'Đã rút lại, các món không còn ở mục Cần mua');
+      if (!on) toast('Đã rút lại, các món không còn ở mục Cần mua');
+      else if (buying) toast('Các món đã vào mục Cần mua', { action: 'Mở Cần mua', onAction: () => { location.hash = '#/to-buy'; } });
+      else if (byFile()) toast('Phiếu đã vào Cần mua trên máy này. Người mua dùng máy khác thì gửi họ file Excel.', { action: 'Xuất Excel', onAction: () => downloadExcel(request.id) });
+      else toast('Đã gửi mua hàng, các món đã vào mục Cần mua');
       draw();
       done?.();
     } catch (x) { button.disabled = false; toast(x.message, { bad: true }); }
@@ -39,7 +42,7 @@ export function sendBox(request, done, buying = false) {
     h('a', { class: 'btn', href: `#/track/${request.id}`, title: 'Xem từng món đang mua tới đâu và ghi nhận hàng' }, icon('truck'), 'Theo dõi'),
     moreMenu([...(request.more || []), can.edit && textBtn('back', 'Rút lại', 'Đưa phiếu về đang soạn. Chỉ rút được khi chưa món nào được đặt', change(false))], { cls: 'btn' }),
   ] : [
-    h('span', { class: 'pill warn', title: 'Chưa gửi nên các món chưa vào mục Cần mua' }, 'Đang soạn'),
+    h('span', { class: 'pill warn', title: 'Chưa gửi nên các món chưa vào mục Cần mua' }, buying ? 'Chưa vào Cần mua' : 'Đang soạn'),
     can.edit && h('button', { type: 'button', class: 'btn primary', onclick: change(true) }, icon('cart'), buying ? 'Đưa vào Cần mua' : 'Gửi mua hàng'),
     moreMenu(request.more || [], { cls: 'btn' }),
   ]).filter(Boolean));

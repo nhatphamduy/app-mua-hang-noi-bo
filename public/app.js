@@ -91,7 +91,8 @@ async function openFile(inProject = '') {
   const [file] = files;
   if (!file) return;
   const id = await openOwnFile(file, await api('GET', '/api/requests'), { buying: role === 'buy' });
-  if (id) location.hash = `#/request/${id}`;
+  // Phiếu đã gửi mà mở lại file là để xem người mua làm tới đâu.
+  if (id) location.hash = `#/${role !== 'buy' && (await api('GET', `/api/requests/${id}`)).sentAt ? 'track' : 'request'}/${id}`;
   else await newRequest('/import', file, inProject);
 }
 
@@ -150,7 +151,7 @@ async function route() {
     } else if (page === 'review' && Number(id)) {
       await reviewView(view, topActions, Number(id));
     } else if (page === 'track' && Number(id)) {
-      const off = await trackView(view, topActions, Number(id));
+      const off = await trackView(view, topActions, Number(id), { refresh: route });
       if (turn !== routing) return;
       leave = off;
     } else if (page === 'request' && Number(id) && !can.edit) {

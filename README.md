@@ -56,6 +56,17 @@ Phiếu mới ở trạng thái "Đang soạn". Soạn xong thì bấm "Gửi mu
 
 Gửi mua hàng khác với gửi duyệt: duyệt chỉ để ghi nhận, phiếu chưa duyệt vẫn gửi mua được. Phiếu tạo bản sao, phiếu mở từ file Excel và phiếu nạp cùng dự án đều bắt đầu là đang soạn. Phiếu có từ trước khi app có nút này được coi là đã gửi.
 
+### Mỗi người một máy
+
+Khi chưa bật đăng nhập, app hiểu là mỗi người dùng một máy và phiếu đi lại bằng file Excel, nên nhắc đúng lúc cần gửi file:
+
+1. Người đề nghị bấm "Gửi mua hàng": app báo cần gửi file cho người mua, có nút "Xuất Excel" ngay trên thông báo.
+2. Người mua bấm "Mở phiếu Excel" ở Cần mua, rồi "Đưa vào Cần mua".
+3. Có hàng, người mua mở phiếu, bấm "Xuất Excel" và gửi lại file. Muốn người đề nghị thấy giá thì dùng "Excel kèm giá".
+4. Người đề nghị mở Theo dõi, bấm "Cập nhật từ Excel".
+
+Sửa phiếu sau khi đã gửi thì app nhắc gửi lại file, mỗi lần mở phiếu một lần. Sổ "Đã nhận" chỉ có ở máy người đề nghị, nên máy người mua không báo "chưa nhận". Bật đăng nhập (cả nhóm dùng chung một app) thì các lời nhắc này không hiện.
+
 ## Theo dõi và Đã nhận
 
 Thẻ phiếu có hai nút: "Sửa" mở phiếu để soạn, "Theo dõi" mở trang chỉ xem: từng món đang chưa mua, đã đặt hay đã về, hẹn ngày nào. Với người đề nghị, bấm vào thẻ thì phiếu đang soạn mở ra để sửa, phiếu đã gửi mở trang Theo dõi.
@@ -132,6 +143,7 @@ Mở lại file của một phiếu đã có trong app (người kia sửa rồi
 - Người mua mở: dấu đã đặt, số đã về, giá, nhà cung cấp và đơn hàng của các món còn trong phiếu vẫn giữ. Món nằm trong đơn mà tăng số lượng thì phần tăng thêm vào "Chưa mua"; món chỉ đánh dấu "Đặt" bằng tay thì app nhắc đặt thêm bao nhiêu. Món đã đặt mà bị bỏ thì app báo đỏ.
 - Người đề nghị mở file người mua gửi về: dấu đã đặt và số đã về lấy theo file, sổ "Đã nhận" vẫn giữ.
 - Tên phiếu đi theo file ở một ô ẩn, không hiện trên form.
+- Phiếu đã gửi mà người đề nghị mở lại file thì app đưa thẳng tới trang Theo dõi.
 
 ## Chat AI
 

@@ -4,7 +4,7 @@ import { projectTotal } from './project-total.js';
 import { projectItems } from './group-items.js';
 import { latePill } from './tobuy.js';
 import { costText } from './price.js';
-import { can } from './session.js';
+import { byFile, can } from './session.js';
 import { departmentFilter, inDepartment } from './departments.js';
 import { approvalPill } from './approve.js';
 import { groupProjects, lateness, projectKey, requestName, shownStatus, withoutOrdered, REQUEST_STATUS } from './status.js';
@@ -70,12 +70,12 @@ export async function projectsView(root, tools) {
     // Khi tìm thì tìm trong mọi dự án, kể cả đã xong.
     const shown = query.trim() ? projects.filter((p) => matches(query, p.name, ...p.requests.map(textOf))) : of(closed).filter((p) => !late || isLate(p.requests));
     cards.replaceChildren(...shown.map(card));
-    if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : 'Chưa có dự án nào')));
+    if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : closed ? 'Chưa có dự án nào đã xong' : 'Chưa có dự án nào. Bấm "Dự án mới", rồi lập phiếu trong dự án.')));
   };
   root.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'page-head' }, h('h1', {}, 'Dự án'),
       h('div', { class: 'right' }, searchBox('Tìm dự án, phiếu, thiết bị', (v) => { query = v; draw(); }),
-        can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', 'Tạo phiếu từ một file Excel', guard(() => openFile())),
+        can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile())),
           textBtn('upload', 'Nạp dự án', 'Nạp lại một dự án từ file "Xuất dữ liệu"', guard(async () => { const name = await loadProject(); if (name === null) return; if (name) location.hash = projectLink(name); else await projectsView(root, tools); }))], { cls: 'btn' }),
         role !== 'buy' && can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Dự án mới'))),
     chips, cards));
@@ -152,14 +152,16 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   // Người đề nghị bấm vào thẻ: phiếu đang soạn thì mở để sửa, phiếu đã gửi thì xem hàng tới đâu. Người mua luôn vào màn hình mua hàng.
   const openLink = (r) => `#/${role !== 'buy' && can.edit && r.sentAt ? 'track' : 'request'}/${r.id}`;
   const actLink = (name, label, title, href) => h('a', { class: 'act', href, title, 'aria-label': title }, icon(name), label);
+  // Người mua ở máy riêng không bao giờ thấy sổ "Đã nhận" của người đề nghị, nên không báo thiếu cho họ.
+  let noReceipts = false;
   const row = (r) => h('article', { class: 'req-row' },
     h('a', { class: 'req-main', href: openLink(r) },
       h('div', { class: 'info' },
         h('div', { class: 'nm' }, requestName(r.id, r.header.title), h('small', {}, [r.header.title && ` · #${r.id}`, r.header.number && ` · Số ${r.header.number}`].filter(Boolean).join(''))),
-        h('div', { class: 'pills' }, [!project.closed && latePill(r.dues), r.sentAt && r.unreceived > 0 && h('span', { class: 'pill warn', title: 'Người mua đã ghi về, người đề nghị chưa ghi nhận đủ' }, icon('truck'), `${r.unreceived} món về chưa nhận`)].filter(Boolean)),
+        h('div', { class: 'pills' }, [!project.closed && latePill(r.dues), !noReceipts && r.sentAt && r.unreceived > 0 && h('span', { class: 'pill warn', title: 'Người mua đã ghi về, người đề nghị chưa ghi nhận đủ' }, icon('truck'), `${r.unreceived} món về chưa nhận`)].filter(Boolean)),
         h('small', {}, [r.header.requester, r.header.department, costText(r), r.header.date && `lập ${dmy(r.header.date)}`, r.header.deliveryDate && `giao ${dmy(r.header.deliveryDate)}`].filter(Boolean).join(' · '))),
       h('div', { class: 'req-state' }, h('span', { class: `pill st-${shownStatus(r)}` }, REQUEST_STATUS[shownStatus(r)]),
-        r.status !== 'empty' && progress(r.done, r.need), h('small', {}, r.sentAt && r.need ? `Về ${r.done} · Nhận ${r.received} / ${r.need} món` : `${r.lineCount} món`))),
+        r.status !== 'empty' && progress(r.done, r.need), h('small', {}, r.sentAt && r.need ? (noReceipts ? `Về ${r.done} / ${r.need} món` : `Về ${r.done} · Nhận ${r.received} / ${r.need} món`) : `${r.lineCount} món`))),
     h('div', { class: 'acts' }, approvalPill(r.approval),
       can.edit && role !== 'buy' && actLink('edit', 'Sửa', 'Mở phiếu để sửa', `#/request/${r.id}`),
       r.sentAt && actLink('truck', 'Theo dõi', 'Xem hàng tới đâu và ghi nhận hàng', `#/track/${r.id}`),
@@ -190,14 +192,15 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   };
   const draw = () => {
     const { requests } = project;
+    noReceipts = role === 'buy' && byFile() && !requests.some((r) => r.received > 0);
     head.replaceChildren(
       h('div', {}, h('a', { class: 'back', href: '#/' }, icon('back'), 'Dự án'),
         h('h1', {}, project.name || NO_PROJECT),
-        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')} · nhận ${sum(requests, 'received')} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
+        h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')}${noReceipts ? '' : ` · nhận ${sum(requests, 'received')}`} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
       h('div', { class: 'right' }, search,
         h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? 'Mọi phiếu và thiết bị của dự án trong một file Excel. Có đơn giá, chỉ dùng nội bộ' : 'Dự án chưa có phiếu nào để xuất',
           onclick: () => download(`/api/projects/excel?name=${encodeURIComponent(project.name)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất dữ liệu'),
-        can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Từ file Excel', 'Tạo phiếu từ một file Excel', guard(() => openFile(project.name))),
+        can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile(project.name))),
           ...(project.name ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])], { cls: 'btn' }),
         can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Phiếu mới')));
     drawList();

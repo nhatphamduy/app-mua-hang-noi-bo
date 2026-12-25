@@ -1,5 +1,5 @@
 import { h, icon, api, toast, copyText, thumb, buyLink, dmy, today, fold } from './util.js';
-import { filterBuying, groupItems, isOverdue } from './group-items.js';
+import { filterBuying, fromOf, groupItems, inStatus, isOverdue } from './group-items.js';
 import { arriveDialog } from './arrive.js';
 import { findVariant, loadCatalog } from './catalog.js';
 import { nameOf } from './match.js';
@@ -75,6 +75,7 @@ export async function toBuyView(root, { openFile }) {
     const { device, variant } = findVariant(x.lines.find((l) => l.variantId)?.variantId);
     const inStock = device && stockOf(nameOf(device, variant), variant);
     const free = x.lines.filter(open);
+    const arrived = [...new Map(x.lines.map((l) => [keyOf(l), l.issued])).values()].reduce((n, v) => Math.round((n + v) * 1e6) / 1e6, 0);
     const on = free.length > 0 && free.every((l) => chosen.has(keyOf(l)));
     return h('article', { class: `buy-row${can.buy ? ' pickable' : ''}${on ? ' picked' : ''}` },
       can.buy && (free.length ? h('input', { type: 'checkbox', checked: on, 'aria-label': `Chọn ${x.name} để tạo đơn`, onchange: (e) => pick(free, e.target.checked) }) : h('span')), thumb(x.image, '', x.name),
@@ -82,8 +83,9 @@ export async function toBuyView(root, { openFile }) {
         h('div', { class: 'nm' }, x.name),
         h('div', { class: 'ident' }, by !== 'brand' && x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code), x.code && h('button', { type: 'button', class: 'icon tiny', title: 'Chép mã', 'aria-label': `Chép mã ${x.code}`, onclick: () => copyText(x.code, 'Đã chép mã') }, icon('copy'))),
         x.spec && h('div', { class: 'sub', title: x.spec }, x.spec),
-        h('div', { class: 'pills' }, stockTag(inStock, () => stockDialog(inStock)), short(x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: [l.project, l.requester, isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
-          `#${l.requestId} ${l.project || 'Chưa ghi dự án'}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`))),
+        h('div', { class: 'pills' }, stockTag(inStock, () => stockDialog(inStock)), short(x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: ['Mở phiếu', isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
+          `${fromOf(l)}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`))),
+          arrived > 0 && h('span', { class: 'pill' }, icon('truck'), `Đã về ${arrived}`),
           [...new Map(x.lines.flatMap((l) => l.orders).map((o) => [o.id, o])).values()].map((o) => h('a', { class: 'pill', href: `#/order/${o.id}`, title: 'Mở đơn đặt hàng' }, icon('sheet'), o.number)))),
       h('div', { class: 'need-qty' }, h('b', {}, x.left), h('small', {}, x.unit)),
       h('div', { class: 'buy-acts' }, /^https?:/.test(x.link || '') && buyLink(x.link),
@@ -98,7 +100,7 @@ export async function toBuyView(root, { openFile }) {
   };
 
   function draw() {
-    const of = (s) => lines.filter((l) => (!s || l.status === s) && inDepartment(l.department, department));
+    const of = (s) => lines.filter((l) => inStatus(l, s) && inDepartment(l.department, department));
     const shown = filterBuying(lines, { status, department, late: onlyLate, query }, today());
     Object.assign(kept, { status, late: onlyLate, department, query });
     const groups = groupItems(shown, by);
@@ -122,7 +124,7 @@ export async function toBuyView(root, { openFile }) {
         h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${titleOf(g)}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy')),
         can.buy && g.items.some((x) => x.lines.some(open)) && h('button', { type: 'button', class: 'link', onclick: () => { const all = g.items.flatMap((x) => x.lines.filter(open)); pick(all, !all.every((l) => chosen.has(keyOf(l)))); } }, 'Chọn cả nhóm')),
       ...items.map(row)];
-    }).concat(count > kept.limit ? h('button', { type: 'button', class: 'btn more', onclick: () => { kept.limit += BATCH * 2; draw(); } }, `Hiện thêm (còn ${count - kept.limit} món)`) : []) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Phiếu đã gửi mua hàng thì các món mới vào đây.'))]));
+    }).concat(count > kept.limit ? h('button', { type: 'button', class: 'btn more', onclick: () => { kept.limit += BATCH * 2; draw(); } }, `Hiện thêm (còn ${count - kept.limit} món)`) : []) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Nhận được file phiếu của người đề nghị thì bấm "Mở phiếu Excel" ở trên.'))]));
   }
   const excel = h('a', { class: 'btn excel', download: '', title: 'Xuất đúng danh sách đang hiện' }, icon('file'), 'Xuất Excel');
   root.replaceChildren(h('div', { class: 'page buyer' },

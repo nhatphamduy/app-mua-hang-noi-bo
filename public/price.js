@@ -4,6 +4,17 @@ import { lastPrice } from './history.js';
 
 const show = (n) => (n > 0 ? Number(n).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '');
 
+/** Đọc giá người dùng gõ: "1.250.000", "1250000 đ", "890k", "1,2tr". Trống là 0, không đọc được là null. */
+export function readPrice(text) {
+  const s = String(text).toLowerCase().replace(/vnd|vnđ|đồng|[\sđ₫]/g, '');
+  const [, number, unit] = /^(.*?)(k|nghìn|ngàn|tr|triệu)?$/.exec(s);
+  if (!s) return 0;
+  // "1.250tr" có thể là 1,25 triệu hay 1.250 triệu: hỏi lại, không đoán.
+  if (unit?.startsWith('tr') && /[.,]\d{3}$/.test(number)) return null;
+  const n = number ? parseNumber(number) : null;
+  return n === null ? null : Math.round(n * (!unit ? 1 : unit.startsWith('tr') ? 1e6 : 1e3) * 100) / 100;
+}
+
 /** Ô đơn giá (đồng, cho một đơn vị tính). Có giá ở phiếu trước thì gợi ý, người dùng bấm mới lấy. */
 export function priceField(l, exceptRequest, changed) {
   const box = h('div', { class: 'price' });
@@ -12,8 +23,7 @@ export function priceField(l, exceptRequest, changed) {
     box.replaceChildren(h('input', {
       class: 'in', inputmode: 'decimal', 'data-col': 'price', value: show(l.price), placeholder: 'Đơn giá (đ)', 'aria-label': `Đơn giá của ${l.name}`,
       onchange: (e) => {
-        const s = e.target.value.replace(/[\sđ₫]|vnd/gi, '');
-        const n = s ? parseNumber(s) : 0;
+        const n = readPrice(e.target.value);
         if (n === null || n < 0) { toast('Đơn giá phải là số, ví dụ 1.500.000', { bad: true }); e.target.value = show(l.price); return; }
         l.price = n;
         changed();
