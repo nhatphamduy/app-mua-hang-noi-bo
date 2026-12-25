@@ -34,7 +34,7 @@ export function watchUpdates(onCatalogChanged) {
       if (await api('GET', '/api/app').then(() => true, () => false)) return location.reload();
       await new Promise((r) => setTimeout(r, 2000));
     }
-    toast('App chưa mở lại. Hãy bấm đúp mo-app.bat.', { bad: true });
+    toast('App chưa mở lại. Hãy mở lại bằng biểu tượng App mua hàng hoặc file mo-app.', { bad: true });
   }
 
   function draw({ news, app, canUpdate }) {

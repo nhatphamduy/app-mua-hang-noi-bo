@@ -1,7 +1,7 @@
-// Mở app không để lại cửa sổ. mo-app.bat gọi file này; không dùng thư viện nào, nên chạy được cả khi chưa cài xong.
+// Mở app không để lại cửa sổ. mo-app.bat (Windows) và mo-app.sh (Mac, Linux) gọi file này; không dùng thư viện nào, nên chạy được cả khi chưa cài xong.
 //   node launch.js        khởi động phần chạy ẩn rồi thoát ngay, để cửa sổ của mo-app.bat đóng liền
 //   node launch.js an     phần chạy ẩn: mở app, chờ sẵn sàng; hỏng thì mở start.bat ra cho người dùng thấy lỗi
-//   node launch.js hien   như trên nhưng in lỗi ngay tại cửa sổ đang mở (start.bat gọi)
+//   node launch.js hien   như trên nhưng in lỗi ngay tại cửa sổ đang mở (start.bat và mo-app.sh gọi)
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';

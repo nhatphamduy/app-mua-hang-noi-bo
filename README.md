@@ -4,7 +4,7 @@ Lập danh sách thiết bị cần mua từ danh mục có sẵn và xuất Exc
 
 ## Chạy app
 
-Bấm đúp `mo-app.bat`. Lần đầu cần Internet để cài thư viện. App chạy ẩn, trang mở tại http://localhost:3210 khi app đã sẵn sàng. Cửa sổ đen chỉ nháy lúc mở rồi tự đóng.
+Trên Windows, bấm đúp `mo-app.bat`. Trên Mac và Linux, xem mục Cài đặt trên Mac và Linux ở dưới. Lần đầu cần Internet để cài thư viện. App chạy ẩn, trang mở tại http://localhost:3210 khi app đã sẵn sàng. Cửa sổ đen chỉ nháy lúc mở rồi tự đóng.
 
 - Tắt app: Cài đặt > Tắt app, trên chính máy đang chạy. Đóng trình duyệt không tắt app.
 - App đang chạy mà bấm lại `mo-app.bat` thì chỉ mở trang, không chạy bản thứ hai.
@@ -15,6 +15,29 @@ Bấm đúp `mo-app.bat`. Lần đầu cần Internet để cài thư viện. Ap
 Cài đặt của máy (nơi sao lưu, cổng, cho máy khác mở) nằm trong `data/cau-hinh.txt`, app tạo sẵn file mẫu ở lần chạy đầu. Cả hai cách mở app cùng đọc file này.
 
 Cần Node.js 22.13 trở lên.
+
+## Cài đặt trên Mac và Linux
+
+1. Tải file `cai-dat.sh`: mở file đó trên trang GitHub của app, bấm nút tải về (Download raw file). Người trong công ty dùng file `cai-dat-mac-linux.sh` do máy đã nối danh sách chung tạo, xem mục Danh sách thiết bị dùng chung.
+2. Mở Terminal, gõ `bash` rồi một dấu cách, kéo file vừa tải vào cửa sổ, bấm Enter. Mở bằng cách này thì Mac không chặn file tải từ mạng, và không cần cấp quyền chạy cho file.
+3. Chờ cài xong, trang app tự mở.
+
+Lần sau mở "App mua hang" trong thư mục Applications của tài khoản (Mac), hoặc "App mua hàng" trong danh sách ứng dụng (Linux). Mở bằng lệnh cũng được: `sh mo-app.sh` trong thư mục app.
+
+- App nằm ở `~/Library/Application Support/app-mua-hang` (Mac) hoặc `~/.local/share/app-mua-hang` (Linux).
+- Máy chưa có Node.js 22.13 trở lên thì file cài tải một bản riêng cho app từ nodejs.org, đặt cạnh thư mục app, không cần quyền quản trị.
+- Máy chưa có Git: trên Mac, cửa sổ cài của Apple hiện ra; trên Linux, file cài nói rõ lệnh cần quyền quản trị và hỏi trước khi chạy.
+- Không chạy file cài bằng `sudo`. Chạy lại file cài lúc nào cũng được, dữ liệu giữ nguyên.
+
+## Gỡ app
+
+- **Windows:** bấm Windows + R, dán `%LOCALAPPDATA%\app-mua-hang\go-app.bat` rồi bấm Enter. App cài ở chỗ khác thì bấm đúp `go-app.bat` trong thư mục đó.
+- **Mac:** mở Terminal, chạy `bash "$HOME/Library/Application Support/app-mua-hang/go-app.sh"`.
+- **Linux:** mở Terminal, chạy `bash ~/.local/share/app-mua-hang/go-app.sh`.
+
+App hỏi trước khi làm. Mặc định, dự án, phiếu, đơn hàng và ảnh được chuyển ra thư mục `App mua hang - du lieu ...` trong thư mục người dùng; cài lại app bằng file cài thì app hỏi để dùng tiếp. Muốn xóa hẳn dữ liệu thì phải chọn riêng và gõ `XOA`.
+
+File gỡ tắt app, rồi chỉ xóa thư mục app, lối tắt và bản Node.js riêng mà file cài đã tạo. Thư mục có thứ không phải của app thì file gỡ dừng lại, không xóa gì. Git, Node.js cài chung cho máy, bản sao lưu ở `BACKUP_DIR` ngoài thư mục app và danh sách thiết bị dùng chung giữ nguyên.
 
 ## Dự án và phiếu
 
@@ -210,9 +233,9 @@ Người giữ thư mục làm một lần:
 2. Trong app, mở Cài đặt > Danh sách chung, dán link thư mục, bấm "Lấy mã Apps Script" và làm theo các bước hiện ra.
 3. Dán URL ứng dụng web vào ô "Link kết nối", bấm Lưu. Nối máy có dữ liệu đầy đủ nhất trước.
 
-Để máy mới khỏi phải dán link: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat`. File này chứa khóa, chỉ gửi trong công ty.
+Để máy mới khỏi phải dán link: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat` (Mac, Linux: `sh mo-app.sh`). File này chứa khóa, chỉ gửi trong công ty.
 
-Lệnh này cũng tạo `bo-cai/cai-dat.bat`: máy khác chỉ cần tải đúng file này và bấm đúp, nó tự cài Node.js, Git (bằng winget), tải bản mới nhất, nối danh sách chung, tạo lối tắt ngoài màn hình và mở app. File này cũng chứa khóa.
+Lệnh này cũng tạo `bo-cai/cai-dat.bat`: máy khác chỉ cần tải đúng file này và bấm đúp, nó tự cài Node.js, Git (bằng winget), tải bản mới nhất, nối danh sách chung, tạo lối tắt ngoài màn hình và mở app. File `bo-cai/cai-dat-mac-linux.sh` làm việc đó cho Mac và Linux. Cả hai file cũng chứa khóa: chỉ gửi trong công ty, không đưa lên GitHub. File `cai-dat.sh` trên GitHub không có khóa, cài xong thì dán link kết nối trong app.
 
 Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
 

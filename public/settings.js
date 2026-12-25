@@ -248,9 +248,9 @@ async function accountSection(redraw) {
 /** Tắt app: chỉ hiện trên chính máy đang chạy app. */
 const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên máy này, đóng trình duyệt thì app vẫn chạy để người khác dùng.'),
   h('button', { type: 'button', class: 'btn danger', onclick: guard(async () => {
-    if (!await confirmBox('Tắt app?', 'Người khác trong mạng đang mở app sẽ mất kết nối, phần đang gõ dở của họ chưa lưu được. Mở lại bằng file mo-app.bat trên máy này.', 'Tắt app')) return;
+    if (!await confirmBox('Tắt app?', 'Người khác trong mạng đang mở app sẽ mất kết nối, phần đang gõ dở của họ chưa lưu được. Mở lại bằng biểu tượng App mua hàng hoặc file mo-app trên máy này.', 'Tắt app')) return;
     await api('POST', '/api/stop', {});
-    document.body.replaceChildren(h('main', { class: 'stopped' }, h('h1', {}, 'Đã tắt app'), h('p', {}, 'Dữ liệu đã lưu. Bạn đóng trang này được rồi, mở lại app bằng file mo-app.bat.')));
+    document.body.replaceChildren(h('main', { class: 'stopped' }, h('h1', {}, 'Đã tắt app'), h('p', {}, 'Dữ liệu đã lưu. Bạn đóng trang này được rồi, mở lại app bằng biểu tượng App mua hàng hoặc file mo-app.')));
   }) }, 'Tắt app'));
 
 /** Mỗi lần chỉ hiện một phần, chọn ở cột bên trái. focus: phần mở sẵn, ví dụ 'kho'. */

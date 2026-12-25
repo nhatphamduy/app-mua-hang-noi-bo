@@ -1414,7 +1414,7 @@ test('nhật ký chạy ẩn không vượt quá giới hạn', () => {
 });
 
 test('file .bat đúng dạng Windows, không có chữ có dấu', () => {
-  for (const name of ['start.bat', 'mo-app.bat']) {
+  for (const name of ['start.bat', 'mo-app.bat', 'go-app.bat']) {
     const text = readFileSync(new URL(`../${name}`, import.meta.url), 'latin1');
     assert.ok(/^[\x09\x0a\x0d\x20-\x7e]*$/.test(text), name);
     assert.equal(text.replaceAll('\r\n', '').includes('\n'), false, name);
@@ -1452,7 +1452,7 @@ test('mở app chạy ẩn: mở, mở lại không chạy bản thứ hai, tắ
   const port = await new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => r(p)); }); });
   const run = () => new Promise((r) => {
     let out = '';
-    const p = spawn(process.execPath, ['launch.js', 'hien'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, DATA_DIR: dataDir, PORT: String(port) } });
+    const p = spawn(process.execPath, ['launch.js', 'hien'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), KHONG_MO_TRANG: '1' } });
     for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { out += x; });
     p.on('close', (code) => r([code, out]));
   });
