@@ -5,6 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { openStore } from '../lib/db.js';
 import { askUpdate } from '../lib/running.js';
 import { createUpdater } from '../lib/update.js';
 import { createApp } from '../server.js';
@@ -143,4 +144,15 @@ test('app đang chạy ẩn, không có trang nào mở: nhờ là tự cập nh
   assert.equal(await askUpdate(quiet), true);
   assert.equal(restarted, 1);
   assert.equal(await askUpdate('http://127.0.0.1:9'), false);
+});
+
+test('app cũ vừa tắt còn đang giữ file dữ liệu thì bản mới chờ, không hỏng', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'khoa-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const seedDir = path.join(import.meta.dirname, '..', 'seed');
+  openStore({ dataDir: dir, seedDir }).close();
+  const code = "import { DatabaseSync } from 'node:sqlite'; const d = new DatabaseSync(process.env.DB); d.exec('PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; CREATE TABLE zz (a)'); console.log('giu'); setTimeout(() => { d.exec('ROLLBACK'); d.close(); }, 700);";
+  const p = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, DB: path.join(dir, 'app.db') } });
+  await new Promise((r) => { p.stdout.once('data', r); });
+  openStore({ dataDir: dir, seedDir }).close();
 });
