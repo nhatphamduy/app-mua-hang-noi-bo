@@ -215,13 +215,13 @@ test('kiểm tra dữ liệu: liệt kê đúng nhóm, không sửa gì', async 
   const groups = checkData({
     devices: [
       device(1, 'Rơ le', [v(1, 'MY2N-0'), v(2, 'my2no')]), device(2, 'Nguồn', [v(3, '')], { unit: '' }), device(3, 'Van', [v(4, 'SY-1', { brand: '' })], { departments: [] }),
-      device(4, 'Đèn', [v(5, 'D-1', { spec: 'đỏ' }), v(6, 'D-1', { spec: 'xanh' })]),
+      device(5, 'Quạt', [v(7, 'QT- 05')]), device(4, 'Đèn', [v(5, 'D-1', { spec: 'đỏ' }), v(6, 'D-1', { spec: 'xanh' })]),
     ],
     requests: [{ id: 7, lineCount: 1, header: { project: '', department: '', title: '' } }, { id: 8, lineCount: 1, header: { project: 'A', department: 'Điện', title: '' } }],
     orders: [{ id: 1, number: 'DH-1', status: 'waiting', lines: [{ name: 'Van', changes: ['Phiếu đã đổi số lượng'] }, { name: 'B', changes: [] }] }, { id: 2, number: 'DH-2', status: 'done', lines: [{ name: 'C', changes: ['x'] }] }],
   });
   const of = Object.fromEntries(groups.map((g) => [g.key, g.items.map((x) => x.deviceId || x.requestId || `don${x.orderId}`)]));
-  assert.deepEqual(of, { code: [2], brand: [3], unit: [2], twin: [1, 1], project: [7], department: [7], free: [3], order: ['don1'] });
+  assert.deepEqual(of, { code: [2], brand: [3], unit: [2], twin: [1, 1], space: [5], project: [7], department: [7], free: [3], order: ['don1'] });
 
   const { call, close } = await open();
   try {

@@ -239,7 +239,7 @@ async function zaloSection() {
         h('button', { type: 'button', class: 'btn', 'aria-pressed': String(z.morning), onclick: guard(() => save('PUT', '/api/zalo/morning', { on: !z.morning })) }, z.morning ? 'Tắt' : 'Bật')),
       z.owner && h('div', { class: 'set-row' }, h('span', { class: `dot${z.photos ? ' on' : ''}` }), h('div', { class: 'grow' }, h('b', {}, 'Kèm ảnh khi đưa mã để chọn'), h('small', {}, z.photos ? 'Mỗi ảnh tính là một tin, gói miễn phí của Zalo cho gửi 3.000 tin mỗi tháng.' : 'Đang tắt, bot chỉ nhắn chữ')),
         h('button', { type: 'button', class: 'btn', 'aria-pressed': String(z.photos), onclick: guard(() => save('PUT', '/api/zalo/photos', { on: !z.photos })) }, z.photos ? 'Tắt' : 'Bật')),
-      h('p', { class: 'muted' }, 'Tin nhắn và file Excel đi qua Zalo. Câu nhắn và ảnh bạn gửi cho bot được gửi sang Google để AI hiểu, như khung Chat AI.'))));
+      h('p', { class: 'muted' }, 'Tin nhắn và file Excel đi qua Zalo. Câu nào app không tự đọc được, và ảnh bạn gửi cho bot, thì gửi sang Google để AI đọc. Danh mục, giá và danh sách dự án không gửi đi.'))));
   draw();
   watch();
   return box;

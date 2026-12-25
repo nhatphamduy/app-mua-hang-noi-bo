@@ -12,9 +12,10 @@ import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { autoOn, createUpdater } from './lib/update.js';
 import { installerFor, makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
-import { chat, readLabel } from './lib/ai.js';
+import { chat, parseMessage, readLabel } from './lib/ai.js';
 import { createZalo } from './lib/zalo.js';
-import { ZALO_RULES, createZaloChat } from './lib/zalo-chat.js';
+import { createZaloChat } from './lib/zalo-chat.js';
+import { createAnswers } from './lib/zalo-answers.js';
 import { createAsk } from './lib/zalo-ask.js';
 import { usageOf } from './lib/zalo-usage.js';
 import { createLookup } from './lib/ai-data.js';
@@ -203,8 +204,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     },
     department: (name) => (depKey(name) ? store.departments.list().find((d) => !d.hidden && depKey(d.name) === depKey(name))?.name || '' : ''),
   };
-  /** Một lượt AI. adjust: sửa kết quả trước khi ghi nhật ký; by: nơi hỏi, ghi vào nhật ký. */
-  async function aiTurn({ user, messages, open, more = '', full = false, by = '', adjust = (x) => x }) {
+  async function aiTurn({ user, messages, open }) {
     const lookup = aiReads() ? createLookup({
       store, requests: () => withApprovals(store.listRequests(), (r) => r.id), getStock: () => stock.get(), today: localDay,
       allowed: (path) => !auth.enabled() || may(user, needOf('GET', path)),
@@ -212,13 +212,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     const sent = [];
     let out;
     try {
-      out = adjust(await chat({
-        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, more, full, day: `${localDay()} (${new Date().toLocaleDateString('vi-VN', { weekday: 'long' })})`, fetchImpl, logOf: store.aiLog.get,
+      out = await chat({
+        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, day: `${localDay()} (${new Date().toLocaleDateString('vi-VN', { weekday: 'long' })})`, fetchImpl, logOf: store.aiLog.get,
         open: { project: known.project(open?.project), request: known.request(Number(open?.request)) ? Number(open.request) : 0 },
-      }));
+      });
     } finally {
       // Đã gửi đi thì phải có trong nhật ký, kể cả khi AI trả lời lỗi.
-      if (sent.length) out = { ...out, log: store.aiLog.ask({ user, sent, plan: out?.plan, note: [by, !out && 'AI không trả lời được'].filter(Boolean).join('. ') }) };
+      if (sent.length) out = { ...out, log: store.aiLog.ask({ user, sent, plan: out?.plan, note: out ? '' : 'AI không trả lời được' }) };
     }
     return { ...out, read: sent.slice(1).map((s) => s.label) };
   }
@@ -306,11 +306,23 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     return user;
   }
   let zaloNow = null;
+  // Người đề nghị và bộ phận ghi vào phiếu, chọn lúc ghép tài khoản.
+  let zaloHeader = {};
   const zaloAsk = createAsk({ toBuy: store.toBuy, requests: store.allRequests, today: localDay });
   const zaloChat = createZaloChat({
-    status: zaloAsk.answer, reading: aiReads,
-    turn: (x) => aiTurn({ ...x, user: zaloNow, more: ZALO_RULES, full: true, by: 'Qua Zalo' }),
-    keep(plan, log = 0) { if (log) { store.aiLog.redo(log, plan); return log; } return store.aiLog.ask({ user: zaloNow, sent: [], plan, note: 'Qua Zalo, app tự đọc' }); },
+    status: zaloAsk.answer, today: localDay, ...createAnswers({ history: store.history, getStock: () => stock.get() }),
+    async parse({ text, before, draft }) {
+      const key = store.getMeta('aiKey');
+      const log = (note) => key && store.aiLog.ask({ user: zaloNow, sent: [{ what: 'text', label: 'Câu nhắn Zalo', rows: 1 + before.length + draft.length }], note });
+      try { const out = await parseMessage({ key, text, before, draft, day: localDay(), fetchImpl }); log('Qua Zalo'); return out; } catch (e) { log('Qua Zalo. AI không trả lời được'); throw e; }
+    },
+    /** Ghi một bộ vào danh mục khi người dùng bảo nhớ: động cơ này đi với driver và cáp nào. */
+    remember({ d, v }, mates) {
+      const card = store.catalog().find((x) => x.id === d.id);
+      if (!card) throw new HttpError(404, 'Động cơ này không còn trong danh mục.');
+      store.saveDevice(card.id, { ...card, variants: card.variants.map((x) => (x.id === v.id ? { ...x, mates: { ...x.mates, ...Object.fromEntries(mates.map((m) => [m.role, m.v.sid])) } } : x)) });
+      pushSoon();
+    },
     usage: (name) => usageOf({ history: store.history(), project: name, today: localDay() }),
     projects() {
       const closed = new Set(store.projects().filter((p) => p.closed).map((p) => projectKey(p.name)));
@@ -332,10 +344,11 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       store.aiLog.ask({ user: zaloNow, sent: [{ what: 'photo', label: 'Ảnh gửi qua Zalo', rows: 1 }], note: 'Qua Zalo' });
       return readLabel({ key, image: image.body, mime: image.type, fetchImpl });
     },
-    agree({ log, header, lines, count }) {
-      const out = agreePlan({ user: zaloNow, input: { log, count, header: { ...header, date: localDay(), type: REQUEST_TYPES[0] } }, lines });
+    save({ plan, lines, count }) {
+      const log = store.aiLog.ask({ user: zaloNow, sent: [], plan, note: 'Phiếu lập qua Zalo' });
+      const { requestId } = agreePlan({ user: zaloNow, input: { log, count, header: { ...zaloHeader, date: localDay(), type: REQUEST_TYPES[0] } }, lines });
       pushSoon();
-      return out;
+      return requestId;
     },
     async excelOf(id) { const { wb, name } = await requestExcel(id); return { name, data: Buffer.from(await wb.xlsx.writeBuffer()) }; },
     catalog: store.catalog, project: known.project, request: (id) => store.allRequests().find((r) => r.id === id) || null,
@@ -347,7 +360,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       // Đang nhắn qua Zalo cũng là đang dùng app: app không tự khởi động lại giữa chừng.
       usedAt = Date.now();
       try { zaloNow = zaloUser(owner); } catch (e) { await to.say(e.message); return; }
-      try { await zaloChat(message, to, owner.header); } finally { usedAt = Date.now(); }
+      zaloHeader = owner.header || {};
+      try { await zaloChat(message, to); } finally { usedAt = Date.now(); }
     },
   });
   const cleanMine = (x) => Object.fromEntries(['requester', 'position', 'department', 'checker', 'approver'].map((k) => [k, String(x?.[k] ?? '').trim().slice(0, 200)]).filter(([, v]) => v));

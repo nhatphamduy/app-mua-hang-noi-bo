@@ -199,7 +199,7 @@ Cài đặt > AI đọc dữ liệu > Nhật ký AI ghi ai hỏi, lúc nào, lo�
 
 ## Đặt hàng qua Zalo
 
-Nhắn các món cần đặt cho một Zalo Bot, xem bản nháp, trả lời "đồng ý" thì app ghi phiếu và gửi lại file Excel ngay trong đoạn chat. App tự hỏi Zalo có tin mới không nên không cần máy chủ; bot chỉ trả lời khi app đang mở trên máy đã nối. Nên có khóa AI (xem mục Chat AI) để bot hiểu câu nói tự nhiên; chưa có khóa hoặc hết lượt thì app vẫn tự đọc được danh sách đơn giản như "2 aptomat 2 cực 10A, 5 nút nhấn đỏ".
+Nhắn các món cần đặt cho một Zalo Bot, xem bản nháp, trả lời "đồng ý" thì app ghi phiếu và gửi lại file Excel ngay trong đoạn chat. App tự hỏi Zalo có tin mới không nên không cần máy chủ; bot chỉ trả lời khi app đang mở trên máy đã nối. Hầu hết câu đặt hàng do app tự đọc, không cần AI. Có khóa AI (xem mục Chat AI) thì bot hiểu thêm các câu nói vòng vo và đọc được ảnh tem.
 
 1. Trong Zalo, tìm mini app "Zalo Bot Creator", bấm "Tạo tài khoản Zalo Bot" ở cuối màn hình, đặt tên bắt đầu bằng chữ Bot. Có máy còn vào được từ mục Tạo bot trong đoạn chat với "Zalo Bot Manager". Zalo gửi khóa (Bot Token) qua tin nhắn.
 2. Trong app, mở Cài đặt > Zalo, bấm "Dán khóa" và dán khóa đó. Đừng gửi khóa cho ai: người có khóa điều khiển được bot.
@@ -209,6 +209,7 @@ Nhắn được những câu như:
 
 - "Dự án Máy đóng gói, PO 12345: 2 aptomat 2 cực 10A, 5 nút nhấn đỏ, cần ngày 30/12"
 - "1 bộ driver và động cơ 750W có phanh": mua cả bộ, gồm động cơ, driver và cáp đi cùng
+- "Mua 1 bộ đầy đủ driver và động cơ MOONS", rồi "máy A" là có file
 - "Lấy cái thứ 2", "750W", "loại có phanh", "xem thêm" khi bot đang đưa mã để chọn
 - "Thêm 3 cái nữa", "đổi sang loại có phanh", "bỏ cáp", "bỏ món 2" khi đang có bản nháp
 - "Thêm 3 rơ le MY2N vào phiếu 12"
@@ -216,7 +217,15 @@ Nhắn được những câu như:
 - "đồng ý" để ghi, "bỏ" để hủy bản nháp
 - "Hàng nào đã về?", "cảm biến Omron về chưa?", "món nào trễ?", "phiếu nào chưa đặt?"
 
-Bot chỉ hỏi một câu mỗi lần, và chỉ hỏi khi còn thiếu: loại nào, mã gì, mấy cái, dự án nào.
+- "Có những loại rơ le nào?", "giá aptomat", "tồn kho rơ le"
+
+App chọn mã, ghép bộ, đối chiếu dự án, tạo phiếu và viết câu trả lời bằng chính các hàm của app. AI chỉ được gọi khi app không đọc nổi câu nhắn, và chỉ để tách câu đó thành món, hãng, thông số, số lượng; những gì AI trả về mà không có trong lời người dùng thì app bỏ đi.
+
+Món nào chắc thì vào phiếu nháp ngay. Bot chỉ hỏi khi có nhiều loại cùng khớp hoặc thiếu số lượng; dự án được hỏi luôn trong tin phiếu nháp, nhắn tên hoặc số thứ tự dự án là ghi phiếu.
+
+- Hỏi driver thì chỉ ra driver, hỏi động cơ thì chỉ ra động cơ. Danh mục chưa ghi động cơ nào đi với driver nào thì bot nói rõ, và sau khi ghi phiếu mới hỏi có muốn nhớ cặp đó không; nhắn "nhớ" thì app ghi vào danh mục.
+- Món danh mục chưa có thì ghi theo lời bạn, không kèm mã.
+- Tên dự án gần giống một dự án đang có thì bot hỏi lại; dự án mới thì báo trước khi tạo.
 
 - App tự tìm trong danh mục, hiểu viết tắt, không dấu, tên hãng viết thiếu hoặc sai một chữ. Chỉ một mã khớp thì lấy, nhiều mã thì đưa tối đa 4 mã mỗi lần kèm ảnh để chọn số. Mã đã mua trong dự án đó và mã hay mua đứng trước; phần này tính trên máy, không gửi sang Google.
 - Bot chỉ đưa mã có trong danh mục. Hãng chưa có thì bot nói rõ, đưa loại của hãng khác, và nhắn 0 để tự nhập mã. Mã tự nhập được ghi vào phiếu là món chưa nối danh mục.
@@ -225,14 +234,14 @@ Bot chỉ hỏi một câu mỗi lần, và chỉ hỏi khi còn thiếu: loại
 
 Phiếu lập qua Zalo ở trạng thái "Đang soạn" như phiếu AI soạn, bạn tự bấm "Gửi mua hàng" trong app. File Excel là form chung, không có giá.
 
-- Câu hỏi về hàng đã về, chưa về, trễ, chưa đặt do app tự trả lời từ dữ liệu trên máy, không qua Google, kể cả khi "AI đọc dữ liệu" đang tắt. Nội dung trả lời đi qua Zalo. Câu hỏi khác về phiếu, giá, tồn kho thì AI chỉ trả lời được khi công tắc đó bật.
+- Câu hỏi về hàng đã về, chưa về, trễ, chưa đặt do app tự trả lời từ dữ liệu trên máy, không qua Google, kể cả khi "AI đọc dữ liệu" đang tắt. Nội dung trả lời đi qua Zalo. Giá đã mua, tồn kho và danh mục cũng do app tự tra.
 - Cài đặt > Zalo có công tắc "Nhắc hàng trễ mỗi sáng", mặc định tắt.
-- Tin nhắn và file đi qua Zalo; câu nhắn được gửi sang Google để AI hiểu, theo đúng công tắc ở Cài đặt > AI đọc dữ liệu. Nhật ký AI ghi các lượt này là "Qua Zalo".
+- Tin nhắn và file đi qua Zalo; câu nào app không tự đọc được thì gửi sang Google câu đó, hai tin ngay trước và các món trong phiếu nháp. Danh mục, danh sách dự án, giá, tồn kho không gửi đi, dù công tắc "AI đọc dữ liệu" bật hay tắt. Nhật ký AI ghi các lượt này là "Qua Zalo".
 - Khóa bot và tài khoản đã ghép nằm trong `data/app.db`, không vào bản sao lưu, không trả về trình duyệt. Khi chưa bật đăng nhập thì chỉ cài được trên chính máy chạy app; đã bật thì chỉ quản trị cài được, và bot làm việc bằng quyền của tài khoản đã lấy mã ghép.
 - Gói miễn phí của Zalo Bot cho gửi 3.000 tin mỗi tháng, mỗi file và mỗi ảnh tính là một tin. Cài đặt > Zalo tắt được phần kèm ảnh. Mỗi máy cần một bot riêng: hai máy dùng chung một khóa thì tin sẽ chia ngẫu nhiên giữa hai máy.
 - Bản nháp chỉ giữ trong lúc app chạy. Tài liệu của Zalo không nói tin gửi lúc app tắt có được giữ lại hay không.
 
-Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-words.js` (câu trả lời ngắn), `lib/find.js` (tìm mã theo lời nói), `lib/zalo-ask.js` (câu hỏi nhanh), `lib/zalo-usage.js` (món hay mua).
+Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-order.js` (đọc câu đặt hàng), `lib/zalo-words.js` (câu trả lời ngắn), `lib/zalo-answers.js` (giá, tồn kho), `lib/find.js` (tìm mã theo lời nói), `lib/zalo-ask.js` (câu hỏi nhanh), `lib/zalo-usage.js` (món hay mua). Bộ hội thoại mẫu để chấm bot ở `test/zalo-talk.test.js`: thêm câu mới vào đó mỗi khi bot trả lời chưa đúng.
 
 ## Kiểm tra dữ liệu
 
