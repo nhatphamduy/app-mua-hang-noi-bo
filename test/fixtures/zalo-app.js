@@ -56,19 +56,20 @@ async function fakeZalo() {
   return z;
 }
 
-export async function open({ clock, dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-zalo-')) } = {}) {
+export async function open({ clock, sheet = '', delays = {}, dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-zalo-')) } = {}) {
   const z = await fakeZalo();
   const ai = { inputs: [], answers: [] };
   const fetchImpl = async (url, init) => {
     if (String(url).startsWith('https://bot-api.zaloplatforms.com')) return fetch(String(url).replace('https://bot-api.zaloplatforms.com', z.base()), init);
     if (String(url).startsWith('https://anh-zalo.example/')) return new Response(PNG, { headers: { 'Content-Type': 'image/png' } });
+    if (sheet && String(url).includes('docs.google.com')) return new Response(sheet, { headers: { 'content-type': 'text/csv' } });
     if (!String(url).includes('generativelanguage')) return new Response('', { status: 404 });
     ai.inputs.push(JSON.parse(init.body).input);
     const next = ai.answers.length > 1 ? ai.answers.shift() : ai.answers[0];
     if (next instanceof Response) return next.clone();
     return Response.json({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ reply: '', items: [], ask: [], plan: [], ...next }) }] }] });
   };
-  const app = createApp({ dataDir, fetchImpl, zaloOptions: { web: { resolve: async () => [{ address: '203.0.113.9' }] }, delays: { again: 5, first: 20, most: 50, morning: 40 }, ...(clock && { clock }) } });
+  const app = createApp({ dataDir, fetchImpl, zaloOptions: { web: { resolve: async () => [{ address: '203.0.113.9' }] }, delays: { again: 5, first: 20, most: 50, morning: 40, ...delays }, ...(clock && { clock }) } });
   await new Promise((r) => { app.listen(0, '127.0.0.1', r); });
   let cookie = '';
   const call = async (method, url, body) => {

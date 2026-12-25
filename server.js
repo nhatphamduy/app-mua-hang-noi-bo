@@ -16,6 +16,7 @@ import { chat, parseMessage, readLabel } from './lib/ai.js';
 import { createZalo } from './lib/zalo.js';
 import { createZaloChat } from './lib/zalo-chat.js';
 import { createAnswers } from './lib/zalo-answers.js';
+import { createLedger } from './lib/zalo-ledger.js';
 import { createAsk } from './lib/zalo-ask.js';
 import { usageOf } from './lib/zalo-usage.js';
 import { createLookup } from './lib/ai-data.js';
@@ -309,7 +310,46 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   // Người đề nghị và bộ phận ghi vào phiếu, chọn lúc ghép tài khoản.
   let zaloHeader = {};
   const zaloAsk = createAsk({ toBuy: store.toBuy, requests: store.allRequests, today: localDay });
+  /** Cách gọi riêng người dùng bảo nhớ, và số lần đã chọn một mã cho một cách gọi. Khóa: chữ đã bỏ dấu; giá trị: mã định danh ẩn của mã hàng. */
+  const nickBook = () => { try { return { names: {}, picks: {}, ...JSON.parse(store.getMeta('zaloNames') || '{}') }; } catch { return { names: {}, picks: {} }; } };
+  const nickSave = (x) => store.setMeta('zaloNames', JSON.stringify(x));
+  const nicks = {
+    get: (key) => nickBook().names[key]?.sid || '',
+    set(key, sid, say) { const x = nickBook(); x.names[key] = { sid, say: String(say).slice(0, 60) }; nickSave(x); },
+    drop(key) { const x = nickBook(); delete x.names[key]; nickSave(x); },
+    list: () => Object.values(nickBook().names),
+    seen(key, sid) { const x = nickBook(); const had = x.picks[key]?.sid === sid ? x.picks[key].n : 0; delete x.picks[key]; x.picks[key] = { sid, n: had + 1 }; x.picks = Object.fromEntries(Object.entries(x.picks).slice(-200)); nickSave(x); return had + 1; },
+  };
+  const zaloMay = (need, what) => { if (zaloNow && !may(zaloNow, need)) throw new HttpError(403, `Tài khoản của bạn trong app không có quyền ${what}.`); };
+  /** Ghi hàng về theo tin nhắn đã đồng ý. "Đã nhận" thì số đã về cũng phải đủ tới đó. Trả về hàm hoàn tác. */
+  function arriveBy(kind, items) {
+    const day = localDay();
+    const user = zaloNow;
+    const came = items.map(({ line: l, qty }) => ({ l, add: Math.round((kind === 'came' ? qty : Math.max(0, l.got + qty - l.issued)) * 1e6) / 1e6 })).filter((x) => x.add > 0);
+    if (came.length) zaloMay('buy', 'ghi hàng về');
+    if (kind === 'got') zaloMay('request', 'ghi đã nhận');
+    if (came.length) store.arriveLines({ lines: came.map(({ l, add }) => ({ requestId: l.requestId, uid: l.uid, from: l.issued, add, day })) });
+    const receive = (back) => { for (const [id, list] of Map.groupBy(items, (x) => x.line.requestId)) store.receive(id, list.map(({ line: l, qty }) => ({ uid: l.uid, qty: Math.round((l.got + (back ? 0 : qty)) * 1e6) / 1e6 })), { user, day }); };
+    if (kind === 'got') receive(false);
+    pushSoon();
+    return () => {
+      if (kind === 'got') receive(true);
+      if (came.length) store.arriveLines({ lines: came.map(({ l, add }) => ({ requestId: l.requestId, uid: l.uid, from: Math.round((l.issued + add) * 1e6) / 1e6, add: -add, day: l.arrivedOn })) });
+      pushSoon();
+    };
+  }
   const zaloChat = createZaloChat({
+    ledger: createLedger({ history: store.history, toBuy: store.toBuy, requests: store.allRequests, receipts: store.receipts, getStock: () => stock.get(), today: localDay }),
+    nicks, arrive: arriveBy, titled: known.titled,
+    keep: { load: () => store.getMeta('zaloDraft'), save: (text) => store.setMeta('zaloDraft', text) },
+    sendBuy(id, on) { zaloMay('edit', 'gửi mua hàng'); store.sendRequest(id, { on, version: store.getRequest(id).version }); pushSoon(); },
+    /** Sửa phiếu đang soạn. Các mục khác của phiếu giữ nguyên. */
+    update(id, { project, title, due, contract, lines }) {
+      const r = store.getRequest(id);
+      if (r.sentAt) throw new HttpError(409, 'Phiếu này vừa được gửi mua hàng nên tôi không sửa nữa.');
+      store.updateRequest(id, { ...r, header: { ...r.header, project, title, deliveryDate: due, contract }, lines });
+      pushSoon();
+    },
     status: zaloAsk.answer, today: localDay, ...createAnswers({ history: store.history, getStock: () => stock.get() }),
     async parse({ text, before, draft }) {
       const key = store.getMeta('aiKey');
@@ -580,12 +620,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/ai\/chat$/, aiChat],
     ['POST', /^\/api\/ai\/agree$/, aiAgree],
     ['GET', /^\/api\/zalo$/, (req) => { const { pairing, ...x } = zalo.status(); return { ...x, pairing: auth.enabled() || isLocal(req) ? pairing : null }; }],
-    ['PUT', /^\/api\/zalo$/, (req) => zaloSet(req, ({ key }) => (key ? zalo.connect(key) : zalo.forget()))],
-    ['POST', /^\/api\/zalo\/pair$/, (req) => zaloSet(req, ({ header }) => zalo.pair({ userId: req.user?.id ?? null, header: cleanMine(header) }))],
+    ['PUT', /^\/api\/zalo$/, (req) => zaloSet(req, ({ key }) => { zaloChat.clear(); return key ? zalo.connect(key) : zalo.forget(); })],
+    ['POST', /^\/api\/zalo\/pair$/, (req) => zaloSet(req, ({ header }) => { zaloChat.clear(); return zalo.pair({ userId: req.user?.id ?? null, header: cleanMine(header) }); })],
     ['PUT', /^\/api\/zalo\/header$/, (req) => zaloSet(req, ({ header }) => zalo.setHeader(cleanMine(header)))],
     ['PUT', /^\/api\/zalo\/morning$/, (req) => zaloSet(req, ({ on }) => zalo.setMorning(on === true))],
     ['PUT', /^\/api\/zalo\/photos$/, (req) => zaloSet(req, ({ on }) => zalo.setPhotos(on === true))],
-    ['DELETE', /^\/api\/zalo\/pair$/, (req) => { if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.'); zalo.unpair(); return zalo.status(); }],
+    ['DELETE', /^\/api\/zalo\/pair$/, (req) => { if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.'); zaloChat.clear(); zalo.unpair(); return zalo.status(); }],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],
     ['POST', /^\/api\/kits$/, async (req) => { store.createKit(await readJson(req)); return store.kits(); }],

@@ -218,6 +218,15 @@ Nhắn được những câu như:
 - "Hàng nào đã về?", "cảm biến Omron về chưa?", "món nào trễ?", "phiếu nào chưa đặt?"
 
 - "Có những loại rơ le nào?", "giá aptomat", "tồn kho rơ le"
+- "Mua lại như phiếu 12", "như lần trước cho máy B, gấp đôi", "lấy 2 rơ le như hôm trước"
+- "Phiếu 12 có gì?", "các phiếu gần đây", "tình hình dự án Máy A", "tổng tiền phiếu này"
+- "Gửi mua hàng", rồi "hôm nay về 2 aptomat", "phiếu 12 về đủ", "đã nhận 3 rơ le": bot đọc lại, đồng ý mới ghi; nhắn "hoàn tác" để bỏ lần ghi vừa rồi
+- "Từ giờ con ro lớn là MY4N", "quên con ro lớn": cách gọi riêng, giữ trên máy
+- Một chục, nửa tá, "10 nút nhấn: 5 đỏ, 5 xanh", "mỗi loại 2 cái", "mỗi máy 2 contactor, làm 3 máy"
+
+Dán được cả bảng chép từ Excel. Gửi ảnh chụp tờ danh sách thì AI đọc thành nhiều món, app tra mã rồi đưa phiếu nháp để so lại. Nhắn liền nhiều tin thì bot đọc hết rồi mới trả lời một lần. Một tin có món của hai dự án thì tách thành hai phiếu.
+
+Trong phiếu nháp bot nhắc khi kho còn hàng, khi món đó đang chờ về ở phiếu khác hoặc dự án vừa mua. Nhắn "lấy kho" thì dòng đó không vào phiếu mua. Phiếu vừa ghi còn đang soạn thì sửa tiếp được bằng tin nhắn; đã gửi mua hàng thì sửa trong app.
 
 App chọn mã, ghép bộ, đối chiếu dự án, tạo phiếu và viết câu trả lời bằng chính các hàm của app. AI chỉ được gọi khi app không đọc nổi câu nhắn, và chỉ để tách câu đó thành món, hãng, thông số, số lượng; những gì AI trả về mà không có trong lời người dùng thì app bỏ đi.
 
@@ -232,16 +241,16 @@ Món nào chắc thì vào phiếu nháp ngay. Bot chỉ hỏi khi có nhiều l
 - Gửi ảnh chụp tem thì AI đọc mã trên ảnh, app tra danh mục rồi luôn hỏi lại. Ảnh đó được gửi sang Google.
 - Vừa ghi phiếu xong, "thêm 3 cái nữa" là thêm chính món đó vào phiếu vừa ghi.
 
-Phiếu lập qua Zalo ở trạng thái "Đang soạn" như phiếu AI soạn, bạn tự bấm "Gửi mua hàng" trong app. File Excel là form chung, không có giá.
+Phiếu lập qua Zalo ở trạng thái "Đang soạn" như phiếu AI soạn, bạn bấm "Gửi mua hàng" trong app hoặc nhắn "gửi mua hàng". Việc này chỉ đổi trạng thái trong app, bot không nhắn cho ai khác. File Excel là form chung, không có giá.
 
 - Câu hỏi về hàng đã về, chưa về, trễ, chưa đặt do app tự trả lời từ dữ liệu trên máy, không qua Google, kể cả khi "AI đọc dữ liệu" đang tắt. Nội dung trả lời đi qua Zalo. Giá đã mua, tồn kho và danh mục cũng do app tự tra.
 - Cài đặt > Zalo có công tắc "Nhắc hàng trễ mỗi sáng", mặc định tắt.
 - Tin nhắn và file đi qua Zalo; câu nào app không tự đọc được thì gửi sang Google câu đó, hai tin ngay trước và các món trong phiếu nháp. Danh mục, danh sách dự án, giá, tồn kho không gửi đi, dù công tắc "AI đọc dữ liệu" bật hay tắt. Nhật ký AI ghi các lượt này là "Qua Zalo".
 - Khóa bot và tài khoản đã ghép nằm trong `data/app.db`, không vào bản sao lưu, không trả về trình duyệt. Khi chưa bật đăng nhập thì chỉ cài được trên chính máy chạy app; đã bật thì chỉ quản trị cài được, và bot làm việc bằng quyền của tài khoản đã lấy mã ghép.
 - Gói miễn phí của Zalo Bot cho gửi 3.000 tin mỗi tháng, mỗi file và mỗi ảnh tính là một tin. Cài đặt > Zalo tắt được phần kèm ảnh. Mỗi máy cần một bot riêng: hai máy dùng chung một khóa thì tin sẽ chia ngẫu nhiên giữa hai máy.
-- Bản nháp chỉ giữ trong lúc app chạy. Tài liệu của Zalo không nói tin gửi lúc app tắt có được giữ lại hay không.
+- Phiếu nháp giữ trên máy tối đa 3 giờ, tắt app mở lại vẫn trả lời tiếp được. Ngắt Zalo hoặc ghép lại thì xóa ngay. Tài liệu của Zalo không nói tin gửi lúc app tắt có được giữ lại hay không.
 
-Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-order.js` (đọc câu đặt hàng), `lib/zalo-words.js` (câu trả lời ngắn), `lib/zalo-answers.js` (giá, tồn kho), `lib/find.js` (tìm mã theo lời nói), `lib/zalo-ask.js` (câu hỏi nhanh), `lib/zalo-usage.js` (món hay mua). Bộ hội thoại mẫu để chấm bot ở `test/zalo-talk.test.js`: thêm câu mới vào đó mỗi khi bot trả lời chưa đúng.
+Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-order.js` (đọc câu đặt hàng), `lib/zalo-table.js` (bảng dán từ Excel), `lib/zalo-words.js` (câu trả lời ngắn), `lib/zalo-read.js` (mua lại, hàng về, xem phiếu), `lib/zalo-ledger.js` (tra phiếu cũ, nhắc kho và hàng đang chờ), `lib/zalo-answers.js` (giá, tồn kho), `lib/find.js` (tìm mã theo lời nói), `lib/zalo-ask.js` (câu hỏi nhanh), `lib/zalo-usage.js` (món hay mua). Bộ hội thoại mẫu để chấm bot ở `test/zalo-talk.test.js`: thêm câu mới vào đó mỗi khi bot trả lời chưa đúng.
 
 ## Kiểm tra dữ liệu
 

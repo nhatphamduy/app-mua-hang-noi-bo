@@ -77,7 +77,7 @@ test('Zalo: nhắn món, xem nháp, đồng ý, nhận file Excel đúng form v�
     const { data: full } = await call('GET', `/api/requests/${r.id}`);
     const [y, m, d] = full.header.date.split('-');
     assert.deepEqual([f.to, f.name, f.own], [ME.id, `DNMH ${d}${m}${y.slice(2)} Máy đóng gói PO12345.xlsx`, f.name]);
-    assert.match(f.caption, new RegExp(`^Xong phiếu #${r.id}, dự án Máy đóng gói \\(vừa tạo\\)\\. Phiếu nằm ở mục Đang soạn`));
+    assert.match(f.caption, new RegExp(`^Xong phiếu #${r.id}, dự án Máy đóng gói \\(vừa tạo\\)\\. Đưa người mua rồi thì nhắn "gửi mua hàng"`));
     assert.deepEqual([full.header.project, full.header.requester, full.header.department, full.header.deliveryDate.slice(5), full.header.type, Boolean(full.sentAt)], ['Máy đóng gói', 'Anh Kỹ', 'Điện', '12-30', 'Mua theo dự án', false]);
     assert.deepEqual(full.lines.map((l) => [l.name, l.code, l.qty, l.variantId, Boolean(l.sid)]), [['Aptomat', 'A9F74210', 2, v.id, true], ['Van khí SMC', '', 5, null, false]]);
     // File gửi qua Zalo phải đọc lại được và là form không có giá.
