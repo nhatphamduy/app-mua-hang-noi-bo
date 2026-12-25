@@ -252,8 +252,11 @@ Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đ
 ## Báo cập nhật
 
 - Khi người khác thêm hoặc sửa thiết bị, app tự nhận về rồi hiện dòng báo ở đầu trang; bấm "Xem" để biết món nào.
-- Khi có bản app mới trên GitHub, dòng báo có nút "Cập nhật" (chỉ trên chính máy chạy app). App sao lưu dữ liệu, tải bản mới rồi tự mở lại.
-- Nút này chỉ chạy khi máy có [Git](https://git-scm.com/downloads) và app được cài bằng `git clone https://github.com/nhatphamduy/app-mua-hang-noi-bo`, không phải tải file zip.
+- Mỗi lần bấm mở app, app tự lấy bản mới trên GitHub: sao lưu dữ liệu, cài bản mới rồi mở. Mạng chậm hay mất mạng thì chờ tối đa vài giây rồi mở luôn bản đang có. App chạy ẩn từ trước mà không còn trang nào mở trong 3 phút thì bấm mở app cũng cập nhật; đang mở trang thì app không tự khởi động lại, chỉ hiện nút "Cập nhật".
+- Bản mới không khởi động được thì app tự quay về bản cũ, báo ở đầu trang, và không tự cài lại đúng bản đó.
+- Máy đang đứng ở một nhánh thử thì theo nhánh đó tới khi nhánh được gộp vào `main`, rồi theo `main`. Máy có file app bị sửa tay thì app không tự cập nhật.
+- Tắt tự cập nhật: thêm dòng `AUTO_UPDATE=0` vào `data/cau-hinh.txt`.
+- Tự cập nhật và nút "Cập nhật" chỉ chạy khi máy có [Git](https://git-scm.com/downloads) và app được cài bằng `git clone https://github.com/nhatphamduy/app-mua-hang-noi-bo`, không phải tải file zip.
 
 ## Tồn kho từ Google Sheet
 

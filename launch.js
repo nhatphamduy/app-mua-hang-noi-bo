@@ -7,7 +7,9 @@ import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyConfig } from './lib/config.js';
-import { busyText, openBrowser, siteOf, whoIs } from './lib/running.js';
+import { autoUpdate } from './lib/auto-update.js';
+import { createUpdater } from './lib/update.js';
+import { askUpdate, busyText, openBrowser, siteOf, whoIs } from './lib/running.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 // Lần đầu sau khi cập nhật, app chép và nâng cấp dữ liệu trước khi mở cổng nên chờ lâu hơn bình thường.
@@ -15,14 +17,16 @@ const WAIT_MS = 120_000;
 const [, , mode] = process.argv;
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
-/** Trả về câu báo lỗi, trống là app đã chạy và trang đã mở. */
-async function open() {
+/** Trả về câu báo lỗi, trống là app đã chạy và trang đã mở. again: vừa quay về bản cũ nên không tự cập nhật nữa. */
+async function open(again = false) {
   const dataDir = applyConfig(ROOT);
   const site = siteOf();
   const now = await whoIs(site);
-  if (now === 'app') { openBrowser(site); return ''; }
+  // App đang chạy ẩn từ trước: nhờ chính nó cập nhật nếu không có ai đang mở trang. Nó tự khởi động lại và mở trang.
+  if (now === 'app') { if (!await askUpdate(site)) openBrowser(site); return ''; }
   if (now === 'other') return busyText(site);
   mkdirSync(dataDir, { recursive: true });
+  if (!again) await autoUpdate({ root: ROOT, dataDir, backupDir: process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : undefined });
   // Lỗi lúc khởi động (thiếu file, thư viện hỏng) xảy ra trước khi app kịp ghi app.log, nên hứng riêng, mỗi lần mở ghi lại từ đầu.
   const file = path.join(dataDir, 'khoi-dong.log');
   const out = openSync(file, 'w');
@@ -35,7 +39,15 @@ async function open() {
     const last = ended;
     if (await whoIs(site) === 'app') { openBrowser(site); return ''; }
     // Hỏi lại một lần sau khi thấy tiến trình đã tắt: có thể một bản khác vừa mở trước và đang chạy tốt.
-    if (last) return `App không khởi động được.\n${readFileSync(file, 'utf8').trim().slice(-3000)}\nXem thêm data/app.log.`;
+    if (last) {
+      const text = readFileSync(file, 'utf8').trim().slice(-3000);
+      // Bản vừa cài bị lỗi: quay về bản trước rồi mở lại.
+      if (!again && await createUpdater({ root: ROOT, dataDir }).back().catch((e) => { console.error('Quay về bản cũ:', e.message); return false; })) {
+        console.log(`Bản mới không khởi động được, app mở lại bản cũ.\n${text}`);
+        return open(true);
+      }
+      return `App không khởi động được.\n${text}\nXem thêm data/app.log.`;
+    }
   }
   return `App khởi động quá lâu. Hãy chờ một phút rồi mở ${site}, nếu không được thì xem data/app.log.`;
 }
