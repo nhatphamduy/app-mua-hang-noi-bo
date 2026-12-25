@@ -190,3 +190,12 @@ test('Zalo: viết lại câu cho dễ đọc mà không đổi ý', () => {
   for (const [from, to] of [['nửa tá rơ le', '6 rơ le'], ['2 chục nút nhấn', '20 nút nhấn'], ['cho em hỏi giá aptomat', 'giá aptomat'], ['ê bot, mua 2 aptomat', 'mua 2 aptomat'],
     ['10 nút nhấn: 4 đỏ, 5 xanh', '10 nút nhấn: 4 đỏ, 5 xanh'], ['tá dược 2 cái', 'tá dược 2 cái'], ['vài chục nút nhấn', 'vài chục nút nhấn'], ['chục nút nhấn đỏ', '10 nút nhấn đỏ'], ['2 aptomat 3 pha', '2 aptomat 3 pha']]) assert.equal(tidy(from), to);
 });
+
+test('Zalo: mua lại y như vậy, thêm màu khác, cách gọi có chữ "con"', () => use(async ({ talk, lines }) => {
+  await talk('một chục nút nhấn đỏ máy a', 'ok');
+  assert.match(await talk('mua lại y như vậy cho máy đóng gói, gấp đôi'), /^Theo phiếu #1 của Máy A, số lượng nhân 2\./);
+  await talk('thêm 3 xanh nữa', 'ok');
+  assert.deepEqual((await lines(2)).map((l) => [l.code, l.qty]), [['LA39-11', 20], ['LA38-11', 3]]);
+  await talk('từ giờ con khởi to là LC1D25M7', '2 con khởi to, máy a', 'ok');
+  assert.deepEqual((await lines(3)).map((l) => [l.code, l.qty]), [['LC1D25M7', 2]]);
+}));
