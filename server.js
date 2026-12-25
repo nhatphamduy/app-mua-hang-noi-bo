@@ -10,7 +10,7 @@ import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { createUpdater } from './lib/update.js';
-import { makeSetup } from './lib/setup.js';
+import { installerFor, makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat, readLabel } from './lib/ai.js';
 import { createZalo } from './lib/zalo.js';
@@ -395,6 +395,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/stocks\/(kho\d+)\/refresh$/, async (req, id) => { await readJson(req); return stockFor(req, id); }],
     ['DELETE', /^\/api\/stocks\/(kho\d+)$/, (req, id) => { stockList.remove(id); return stockFor(req, false); }],
     ['GET', /^\/api\/pending-images$/, () => store.pendingImages()],
+    ['GET', /^\/api\/variants\/lost-images$/, () => store.lostImages.list()],
+    ['POST', /^\/api\/variants\/lost-images$/, async (req) => {
+      const { take, skip } = await readJson(req);
+      if (![take, skip].every((x) => Array.isArray(x) && x.every(Number.isInteger))) throw new HttpError(400, 'Danh sách món không hợp lệ.');
+      return { ...store.lostImages.apply({ take, skip }), requests: store.followed().length };
+    }],
     ['PUT', /^\/api\/variants\/(\d+)\/image$/, async (req, id) => { store.finishImage(Number(id), (await readJson(req)).image); return {}; }],
     ['PUT', /^\/api\/variants\/(\d+)\/pin$/, async (req, id) => { store.pinVariant(Number(id), (await readJson(req)).pin); return {}; }],
     ['GET', /^\/api\/catalog$/, () => store.catalog()],
@@ -612,6 +618,15 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
         const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests, only: department && filterLabel(department, all.map((r) => r.header.department)) };
         await sendExcel(res, merged ? buildReport(project, { today: localDay(), imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png') }) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Báo cáo chi phí' : 'Dữ liệu'} ${safeName([project.name || 'Chưa ghi dự án', project.only].filter(Boolean).join(' '))} ${localDay()}.xlsx`);
+        return;
+      }
+      const os = /^\/api\/sync\/installer\/(windows|mac-linux)$/.exec(pathname)?.[1];
+      if (req.method === 'GET' && os) {
+        const { folder, web } = store.sync.status();
+        let file;
+        try { file = installerFor(os, { root: ROOT, link: web ? folder : '' }); } catch (e) { throw new HttpError(409, e.message); }
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${file.name}"`, 'Cache-Control': 'no-store', ...SAFE_HEADERS });
+        res.end(file.text);
         return;
       }
       const order = /^\/api\/orders\/(\d+)\/excel$/.exec(pathname);

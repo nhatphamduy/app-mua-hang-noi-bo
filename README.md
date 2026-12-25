@@ -270,7 +270,9 @@ Người giữ thư mục làm một lần:
 2. Trong app, mở Cài đặt > Danh sách chung, dán link thư mục, bấm "Lấy mã Apps Script" và làm theo các bước hiện ra.
 3. Dán URL ứng dụng web vào ô "Link kết nối", bấm Lưu. Nối máy có dữ liệu đầy đủ nhất trước.
 
-Để máy mới khỏi phải dán link: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat` (Mac, Linux: `sh mo-app.sh`). File này chứa khóa, chỉ gửi trong công ty.
+Để máy mới khỏi phải dán link: trên máy đã nối, mở Cài đặt > Danh sách chung, bấm "Windows" hoặc "Mac, Linux" ở dòng "Cài app cho máy khác". File tải về có sẵn link, chạy xong là máy đó tự nối danh sách chung. Máy đã có app thì chạy file này cũng được: app lấy bản mới, mở lại và tự nối, dữ liệu giữ nguyên (máy đã nối rồi tự ngắt thì không tự nối lại). File chứa khóa: chỉ gửi trong công ty.
+
+Cách khác, dùng khi máy kia không tải được từ GitHub: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat` (Mac, Linux: `sh mo-app.sh`). File này chứa khóa, chỉ gửi trong công ty.
 
 Lệnh này cũng tạo `bo-cai/cai-dat.bat`: máy khác chỉ cần tải đúng file này và bấm đúp, nó tự cài Node.js, Git (bằng winget), tải bản mới nhất, nối danh sách chung, tạo lối tắt ngoài màn hình và mở app. File `bo-cai/cai-dat-mac-linux.sh` làm việc đó cho Mac và Linux. Cả hai file cũng chứa khóa: chỉ gửi trong công ty, không đưa lên GitHub. File `cai-dat.sh` trên GitHub không có khóa, cài xong thì dán link kết nối trong app.
 
@@ -279,6 +281,7 @@ Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đ
 - App chỉ đồng bộ lúc mở: khi khởi động và mỗi lần mở lại trang. Muốn gửi hay nhận ngay thì bấm "Đồng bộ ngay" trong Cài đặt. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
 - Xóa món hoặc mã cần mật khẩu quyền xóa (đặt một lần trên một máy, các máy khác nhận khi đồng bộ). Món đã xóa cũng mất ở các máy khác khi họ đồng bộ, kể cả máy nối sau; phiếu đã lập giữ nguyên. Nếu có người sửa món đó sau lúc xóa thì mọi máy đều giữ lại món.
 - Hai máy cùng thêm một món thì app nhập làm một, giữ bản sửa sau cùng.
+- Ảnh được xét riêng: máy chưa có ảnh mà sửa món thì ảnh máy khác đã thêm vẫn còn. Muốn bỏ ảnh thì bấm "Bỏ ảnh" ở ô ảnh, mọi máy sẽ bỏ theo. Máy còn dùng bản app cũ vẫn có thể gửi bản không ảnh; máy dùng bản mới ghép ảnh lại khi đồng bộ, nên hãy cập nhật mọi máy.
 - Thêm hay sửa thiết bị xong, app gửi lên ngay.
 - Số tồn kho không đi qua thư mục chung, mỗi máy đọc từ Google Sheet.
 - Đừng sửa tay các file trong thư mục chung.
@@ -309,7 +312,11 @@ Cách app đọc mỗi kho:
 
 ## Ảnh mẫu và link mua hàng
 
-Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Món mới của app khai báo ở `seed/additions.json`, mỗi món một `id` riêng: máy đang dùng cũng nhận đúng một lần, trừ khi danh mục đã có mã đó; xóa đi thì app không thêm lại. Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
+Mỗi sản phẩm (một hãng, một mã) có ảnh và link riêng. Ảnh có thể chọn từ máy, dán, hoặc lấy từ link mua hàng. Link và ảnh tra sẵn khai báo ở `seed/product-info.json`, file ảnh ở `seed/images`. Ảnh có chữ "Cùng dòng" là ảnh của mã khác trong cùng dòng sản phẩm. Ảnh có chữ "Minh họa" là ảnh loại sản phẩm, dùng cho món không ghi mã. Món chưa có ảnh thì app vẽ hình theo loại, hình này không vào file Excel. Món mới của app khai báo ở `seed/additions.json`, mỗi món một `id` riêng: máy đang dùng cũng nhận đúng một lần, trừ khi danh mục đã có mã đó; xóa đi thì app không thêm lại.
+
+Món đang thiếu ảnh mà máy còn giữ ảnh cũ của đúng món đó (trong bản sao lưu, trong phiếu, hoặc ảnh có sẵn của app) thì app báo khi mở. Bấm "Xem", hoặc vào Thiết bị > Gợi ý > "Lấy lại ảnh", xem rồi bấm mới ghi. App chỉ điền chỗ trống. Bỏ tích món nào thì lần sau không hỏi lại món đó.
+
+Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
 
 ## Bộ phận
 

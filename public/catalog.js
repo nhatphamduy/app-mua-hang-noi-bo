@@ -11,6 +11,7 @@ import { departments } from './departments.js';
 import { unitOf } from './units.js';
 import { assignDialog, unassigned } from './assign.js';
 import { arrangeDialog, planOf } from './arrange.js';
+import { lostDialog, lostImages } from './lost-images.js';
 import { groupDialog, mergeDialog, valuesOf } from './group.js';
 
 export const catalog = { devices: [] };
@@ -299,6 +300,7 @@ export function catalogView(root) {
     const free = can.edit ? unassigned(catalog.devices).length : 0;
     hints.replaceChildren(moreMenu([
 can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''}`, 'Gộp các món cùng loại, cùng hãng và ghi loại cho món còn thiếu', () => arrangeDialog(draw).catch((e) => toast(e.message, { bad: true }))),
+      can.edit && lostImages.length > 0 && textBtn('image', `Lấy lại ảnh (${lostImages.length})`, 'Món đang thiếu ảnh mà app tìm lại được ảnh cũ', () => lostDialog(draw)),
       free > 0 && textBtn('user', `Phân bộ phận (${free})`, 'Xem gợi ý bộ phận cho các món chưa phân', async () => { if (await assignDialog(catalog.devices)) { await loadCatalog(); draw(); } }),
     ], { label: 'Gợi ý', title: 'Gợi ý dọn danh mục', cls: 'btn' }) || '');
     const first = !facets.children.length;
