@@ -131,7 +131,7 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
 }
 
 /** Tên riêng cần giữ khi gộp: người dùng muốn giữ, món không có mã, hoặc kho đang nhận ra món nhờ tên cũ. */
-function labelsFor(devices, name, keep) {
+export function labelsFor(devices, name, keep) {
   const labels = {};
   for (const d of devices) {
     for (const v of d.variants) {
@@ -195,7 +195,8 @@ function findGroups(devices) {
 
 const keepBox = () => h('input', { type: 'checkbox', checked: true });
 const keepLabel = (box) => h('label', { class: 'check', title: 'Tên cũ hiện cạnh mã và được ghi vào phiếu' }, box, 'Giữ tên cũ của từng mã');
-const line = (d) => [d.variants.length > 1 ? `${d.variants.length} mã` : d.variants[0].brand, d.variants.map((v) => v.code || v.spec).filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+/** Số mã hoặc hãng, rồi các mã của một thẻ, để nhận ra thẻ trong danh sách. */
+export const cardLine = (d) => [d.variants.length > 1 ? `${d.variants.length} mã` : d.variants[0].brand, d.variants.map((v) => v.code || v.spec).filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 
 /** Chọn các món cùng loại để gộp với món này. Trả về true nếu đã gộp. */
 export function mergeDialog([device]) {
@@ -216,10 +217,10 @@ export function mergeDialog([device]) {
       } catch (e) { toast(e.message, { bad: true }); }
     } }, 'Gộp');
     const item = (d) => h('label', {}, h('input', { type: 'checkbox', checked: chosen.has(d.id), onchange: (e) => { if (e.target.checked) chosen.add(d.id); else chosen.delete(d.id); go.disabled = !chosen.size; } }),
-      thumb(d.variants.find((v) => v.image)?.image, '', d.name), h('div', { class: 'info' }, h('div', { class: 'nm' }, d.name), h('div', { class: 'sub' }, line(d))));
+      thumb(d.variants.find((v) => v.image)?.image, '', d.name), h('div', { class: 'info' }, h('div', { class: 'nm' }, d.name), h('div', { class: 'sub' }, cardLine(d))));
     const draw = () => {
       const words = fold(query).split(/\s+/).filter(Boolean);
-      const others = catalog.devices.filter((d) => d.id !== device.id && words.every((w) => fold(`${d.name} ${d.category} ${line(d)}`).includes(w)));
+      const others = catalog.devices.filter((d) => d.id !== device.id && words.every((w) => fold(`${d.name} ${d.category} ${cardLine(d)}`).includes(w)));
       const near = others.filter((d) => alike(device, d) || (d.category && d.category === device.category));
       const rest = others.filter((d) => !near.includes(d));
       list.replaceChildren(...[near.length && h('h3', {}, 'Có thể cùng loại'), ...near.map(item), rest.length && near.length && h('h3', {}, 'Món khác'), ...rest.map(item)].filter(Boolean));
@@ -230,27 +231,5 @@ export function mergeDialog([device]) {
       h('div', { class: 'search', style: 'margin-top:12px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm món cần gộp', 'aria-label': 'Tìm món cần gộp', oninput: (e) => { query = e.target.value; draw(); } })),
       list, h('div', { class: 'g-foot' }, keepLabel(keep), go));
     dlg.addEventListener('close', () => resolve(done));
-  });
-}
-
-/** Duyệt các nhóm app gợi ý. Chỉ nhóm được tích mới gộp. */
-export function suggestDialog(groups) {
-  return new Promise((resolve) => {
-    let done = false;
-    const keep = keepBox();
-    const picks = groups.map((g) => ({ ...g, on: h('input', { type: 'checkbox', 'aria-label': `Gộp nhóm ${g.name}`, onchange: () => count() }), input: h('input', { class: 'in', value: g.name, 'aria-label': 'Tên chung' }) }));
-    const go = h('button', { type: 'button', class: 'btn primary', onclick: async () => {
-      go.disabled = true;
-      try {
-        for (const p of picks.filter((x) => x.on.checked)) { await mergeNow(p.devices, p.input.value.trim(), keep.checked); done = true; }
-        toast('Đã gộp');
-        dlg.close();
-      } catch (e) { toast(e.message, { bad: true }); go.disabled = false; }
-    } });
-    const count = () => { const n = picks.filter((p) => p.on.checked).length; go.disabled = !n; go.textContent = n ? `Gộp ${n} nhóm` : 'Gộp'; };
-    count();
-    const dlg = openDialog('Gợi ý gộp', 'mid', picks.map((p) => h('div', { class: 'g-sug' }, h('div', {}, p.on, p.input),
-      h('small', {}, p.devices.map((d) => `${d.name} (${line(d)})`).join('; ')))), h('div', { class: 'g-foot' }, keepLabel(keep), go));
-    dlg.addEventListener('close', async () => { if (done) await loadCatalog().catch(() => {}); resolve(done); });
   });
 }

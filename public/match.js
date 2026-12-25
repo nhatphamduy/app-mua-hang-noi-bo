@@ -114,6 +114,9 @@ export function toLines(rows, map, extras = []) {
 
 /** Tên của một mã: tên riêng nếu có, không thì tên chung của thiết bị. */
 export const nameOf = (d, v) => v?.label || d.name;
+/** Thẻ gộp từ các món khác công dụng có thông số này, mỗi mã một công dụng riêng. */
+export const PURPOSE = 'Công dụng';
+export const purposeOf = (d, v) => (d.params?.includes(PURPOSE) ? v.attrs?.[PURPOSE] || '' : d.purpose);
 
 const pairs = (devices) => devices.flatMap((d) => d.variants.map((v) => ({ d, v })));
 

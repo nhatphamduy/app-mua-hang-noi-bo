@@ -22,7 +22,7 @@ import { applyConfig, backupInBat, parseConfig } from '../lib/config.js';
 import { logToFile } from '../lib/log.js';
 import { inDepartment, suggestDepartment } from '../public/departments.js';
 import { decode, familyOf, attrsOf, RULES } from '../public/decode.js';
-import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked } from '../public/match.js';
+import { toLines, guessColumns, matchLine, matchScan, sameItem, isDuplicate, mergeLine, parseNumber, stillLinked, purposeOf } from '../public/match.js';
 
 const CSV = [
   ',Ngày nhập kho,THÙNG SỐ,TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE',
@@ -496,8 +496,9 @@ test('sửa tên đặt bừa: đổi tên, điền hãng, bỏ món trùng, gi�
   const twins = data.filter((d) => d.variants.some((v) => v.code === 'ETH13-L20-500-BC-M40-C4-P'));
   assert.equal(twins.length, 1);
   assert.equal(twins[0].name, 'Trục trượt vít me bi');
-  assert.equal(twins[0].purpose, 'Gắp sản phẩm từ tray, Gắp sản phẩm output');
-  assert.equal(twins[0].variants[0].spec, 'Motor: Leadshine 400W ethercat');
+  const twin = twins[0].variants.find((v) => v.code === 'ETH13-L20-500-BC-M40-C4-P');
+  assert.equal(purposeOf(twins[0], twin), 'Gắp sản phẩm từ tray, Gắp sản phẩm output');
+  assert.equal(twin.spec, 'Motor: Leadshine 400W ethercat');
   const dir = mkdtempSync(path.join(tmpdir(), 'dnmh-ten-'));
   const seedDir = path.join(import.meta.dirname, '..', 'seed');
   let store = openStore({ dataDir: dir, seedDir });

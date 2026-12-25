@@ -745,3 +745,8 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 .arrive .field{max-width:200px}.order-item .ident+.gap{margin-top:4px}
 .opened li.warn-text{color:#c0392b;font-weight:500}
 .opened{margin:0;padding-left:18px;display:grid;gap:6px}.opened small{display:block;color:#c0392b}
+
+/* Sắp xếp danh mục */
+.arr section{margin-top:16px;display:grid;gap:8px}.arr section h3{font-size:15px;margin:0}.arr section .muted{margin:0}
+.assign-head .in.arr-name{width:100%;font-weight:600}
+.arr-none{margin-top:16px;color:var(--ink2);font-size:13px}.arr-none summary{cursor:pointer}.arr-none p{margin:6px 0 0}

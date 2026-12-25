@@ -320,6 +320,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     }],
     ['GET', /^\/api\/brands$/, () => store.brandAliases()],
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
+    ['GET', /^\/api\/devices\/arrange$/, () => ({ last: store.arrange.last() })],
+    ['POST', /^\/api\/devices\/arrange$/, async (req) => store.arrange.apply(await readJson(req))],
+    ['POST', /^\/api\/devices\/arrange\/undo$/, async (req) => { await readJson(req); store.arrange.undo(); return { ok: true }; }],
     ['POST', /^\/api\/devices\/merge$/, async (req) => store.mergeDevices(await readJson(req))],
     ['POST', /^\/api\/variants\/(\d+)\/split$/, (req, id) => store.splitVariant(Number(id))],
     ['DELETE', /^\/api\/variants\/(\d+)$/, (req, id) => {

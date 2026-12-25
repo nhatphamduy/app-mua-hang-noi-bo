@@ -5,10 +5,11 @@ import { can } from './session.js';
 import { historyOf, historyDialog, isFrequent, frequentTag, frequentButton, FREQUENT_REQUESTS, FREQUENT_MONTHS } from './history.js';
 import { productDialog, opensProduct } from './product.js';
 import { useBrands } from './brands.js';
-import { nameOf } from './match.js';
+import { nameOf, purposeOf } from './match.js';
 import { departments } from './departments.js';
 import { assignDialog, unassigned } from './assign.js';
-import { groupDialog, mergeDialog, suggestDialog, suggestGroups, valuesOf } from './group.js';
+import { arrangeDialog, planOf } from './arrange.js';
+import { groupDialog, mergeDialog, valuesOf } from './group.js';
 
 export const catalog = { devices: [] };
 const NONE = '\u0000';
@@ -47,7 +48,7 @@ export const FACETS = [
   { key: 'department', title: 'Bộ phận', none: 'Chưa phân', of: (d) => (d.departments.length ? d.departments : ['']) },
   { key: 'category', title: 'Loại', none: 'Chưa phân loại', of: (d) => [d.category] },
   { key: 'brand', title: 'Hãng', none: 'Chưa ghi hãng', of: (d) => d.variants.map((v) => v.brand) },
-  { key: 'purpose', title: 'Công dụng', none: 'Chưa ghi công dụng', of: (d) => [d.purpose] },
+  { key: 'purpose', title: 'Công dụng', none: 'Chưa ghi công dụng', of: (d) => d.variants.map((v) => purposeOf(d, v)) },
 ];
 
 // Tên hay gọi ở xưởng, để gõ "cb 2 cực" vẫn ra Aptomat 2P. Mỗi dòng: chữ có trong tên hoặc loại, các cách gọi khác.
@@ -79,11 +80,11 @@ export function filterCatalog(query, filters, skip) {
   return catalog.devices.flatMap((d) => {
     if (filters.category && skip !== 'category' && !same(d.category, filters.category)) return [];
     if (filters.department && skip !== 'department' && !(filters.department === NONE ? !d.departments.length : d.departments.includes(filters.department))) return [];
-    if (filters.purpose && skip !== 'purpose' && !same(d.purpose, filters.purpose)) return [];
     const all = textOf(d);
     const variants = d.variants.filter((v) => {
       if (filters.hot && skip !== 'hot' && !isFrequent(v)) return false;
       if (filters.brand && skip !== 'brand' && !same(v.brand, filters.brand)) return false;
+      if (filters.purpose && skip !== 'purpose' && !same(purposeOf(d, v), filters.purpose)) return false;
       return words.every((w) => all.get(v.id).includes(w));
     });
     return variants.length ? [{ ...d, variants }] : [];
@@ -93,7 +94,7 @@ export function filterCatalog(query, filters, skip) {
 export function facetCounts(facet, query, filters) {
   const counts = new Map();
   for (const d of filterCatalog(query, filters, facet.key)) {
-    for (const v of new Set(facet.of(d))) counts.set(v || NONE, (counts.get(v || NONE) || 0) + d.variants.filter((x) => facet.key !== 'brand' || x.brand === v).length);
+    for (const v of new Set(facet.of(d))) counts.set(v || NONE, (counts.get(v || NONE) || 0) + d.variants.filter((x) => (facet.key === 'brand' ? x.brand === v : facet.key !== 'purpose' || purposeOf(d, x) === v)).length);
   }
   if (filters[facet.key] && !counts.has(filters[facet.key])) counts.set(filters[facet.key], 0);
   return [...counts].sort(([a], [b]) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'vi'))
@@ -284,10 +285,10 @@ export function catalogView(root) {
   let rest = [];
   let shown = 0;
   const draw = () => {
-    const groups = suggestGroups(catalog.devices);
+    const messy = can.edit ? planOf(catalog.devices).count : 0;
     const free = can.edit ? unassigned(catalog.devices).length : 0;
     hints.replaceChildren(moreMenu([
-      groups.length > 0 && textBtn('merge', `Gợi ý gộp (${groups.length})`, 'Các món cùng công dụng và cùng hãng có thể gộp một thẻ', async () => { if (await suggestDialog(groups)) draw(); }),
+can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''}`, 'Gộp các món cùng loại, cùng hãng và ghi loại cho món còn thiếu', () => arrangeDialog(draw).catch((e) => toast(e.message, { bad: true }))),
       free > 0 && textBtn('user', `Phân bộ phận (${free})`, 'Xem gợi ý bộ phận cho các món chưa phân', async () => { if (await assignDialog(catalog.devices)) { await loadCatalog(); draw(); } }),
     ], { label: 'Gợi ý', title: 'Gợi ý dọn danh mục', cls: 'btn' }) || '');
     const first = !facets.children.length;

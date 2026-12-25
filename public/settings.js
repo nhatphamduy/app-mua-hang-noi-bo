@@ -91,7 +91,7 @@ async function backupSection() {
     h('div', { class: 'set-list' },
       data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
       !data.outside && h('p', { class: 'warn-text' }, icon('alert'), 'Hỏng ổ cứng thì mất cả bản sao lưu. Nên đặt nơi sao lưu sang ổ khác, xem mục Sao lưu trong README.'),
-      data.items.map((x) => h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, when(x.at)), h('small', {}, x.upgrade ? 'Chép trước khi nâng cấp app' : x.safety ? 'Chép trước khi khôi phục' : 'Bản hằng ngày')), h('small', {}, size(x.size)),
+      data.items.map((x) => h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, when(x.at)), h('small', {}, x.upgrade ? 'Chép trước khi nâng cấp app' : x.arrange ? 'Chép trước khi sắp xếp danh mục' : x.safety ? 'Chép trước khi khôi phục' : 'Bản hằng ngày')), h('small', {}, size(x.size)),
         h('button', { type: 'button', class: 'btn', onclick: restore(x) }, 'Khôi phục'))),
       !data.items.length && h('p', { class: 'muted' }, 'Chưa có bản nào'))));
   draw();

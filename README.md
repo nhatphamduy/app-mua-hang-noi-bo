@@ -266,7 +266,19 @@ Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở
 
 ## Nhiều mã cùng loại
 
-Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. "Gợi ý gộp" trong mục Thiết bị liệt kê các nhóm nên gộp, bạn chọn nhóm nào thì gộp nhóm đó. App chỉ gợi ý các món cùng công dụng và cùng hãng, và có cùng họ mã, cùng tên hoặc mã gần giống. Cả hai món chưa ghi công dụng thì app so ô "Loại"; một món có, một món chưa ghi, hoặc thiếu hãng thì không gợi ý. Muốn gộp món khác thì dùng nút gộp ở từng thiết bị. Gộp nhầm thì tách từng mã ra được.
+Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. Muốn gộp nhiều món một lần thì dùng "Sắp xếp danh mục", xem mục dưới. Muốn gộp món khác thì dùng nút gộp ở từng thiết bị. Gộp nhầm thì tách từng mã ra được.
+
+## Sắp xếp danh mục
+
+Trang Thiết bị, nút "Gợi ý", chọn "Sắp xếp danh mục". App đưa ra một bảng xem trước, đã tích sẵn:
+
+- **Cùng loại, cùng hãng:** các thẻ nên gộp thành một, ví dụ bốn thẻ động cơ servo Leadshine. Công suất, có phanh hay không, chiều dài thành cột để so sánh. Hai món khác kiểu thì không gộp dù cùng ô "Loại", ví dụ rơ le và đế rơ le, nút ấn và nút dừng khẩn cấp.
+- **Mã gần giống nhau:** app chưa chắc cùng loại nên không tích sẵn.
+- **Ghi ô Loại:** món còn trống ô "Loại" mà tên hoặc mã đã nói rõ, và loại đang viết hai kiểu trong danh mục.
+
+Bỏ tích chỗ chưa đúng, sửa tên chung nếu muốn, rồi bấm nút ở dưới; lúc đó app mới ghi. App chép một bản sao lưu trước, và có nút "Hoàn tác". Món chưa ghi hãng không được gộp, bảng có liệt kê để bạn điền hãng. Mã giữ nguyên nên phiếu, tồn kho, ảnh và nhãn hay dùng không đổi; tên cũ hiện cạnh mã và vẫn được ghi vào phiếu. Các thẻ khác công dụng khi gộp lại thì mỗi mã giữ công dụng riêng ở cột "Công dụng".
+
+Có danh sách dùng chung thì chỉ một máy cần bấm, các máy khác nhận theo ở lần đồng bộ sau; "Hoàn tác" cũng bấm ở máy đã sắp xếp. Máy cài mới có danh mục mẫu đã gộp sẵn. Cách nhận loại theo tên là bảng `KINDS` trong `public/kinds.js`.
 
 ## Nhãn "Hay dùng"
 
