@@ -17,6 +17,9 @@ export function watchUpdates(onCatalogChanged) {
     });
   };
 
+  const hide = async () => { await api('POST', '/api/updates/seen', { app: true }).catch(() => {}); poll(); };
+  const whatsNew = (notes) => openDialog('Có gì mới', 'news', h('ul', { class: 'news-list' }, notes.map((x) => h('li', {}, x))));
+
   async function update() {
     if (!await confirmBox('Cập nhật app?', 'App sao lưu dữ liệu, tải bản mới rồi tự mở lại, mất khoảng một phút. Phiếu và danh sách giữ nguyên.', 'Cập nhật')) return;
     box.replaceChildren(h('div', { class: 'banner' }, 'Đang cập nhật, đừng tắt máy…'));
@@ -37,17 +40,21 @@ export function watchUpdates(onCatalogChanged) {
     toast('App chưa mở lại. Hãy mở lại bằng biểu tượng App mua hàng hoặc file mo-app.', { bad: true });
   }
 
-  function draw({ news, app, canUpdate }) {
+  function draw({ news, app, canUpdate, recent }) {
     const added = news.filter((x) => x.kind === 'new').length;
     const gone = news.filter((x) => x.kind === 'deleted').length;
     const changed = news.length - added - gone;
-    const key = `${news[0]?.at || ''}|${news.length}|${app.available}|${canUpdate}`;
+    const key = `${news[0]?.at || ''}|${news.length}|${app.available}|${canUpdate}|${recent?.at || ''}`;
     if (key === shown) return;
     shown = key;
     box.replaceChildren(...[
       news.length && h('div', { class: 'banner' }, icon('kit'),
         h('span', {}, `Danh sách thiết bị: ${[added && `${added} món mới`, changed && `${changed} món vừa sửa`, gone && `${gone} món đã xóa`].filter(Boolean).join(', ')}`),
         h('button', { type: 'button', class: 'btn', onclick: () => list(news) }, 'Xem')),
+      recent && h('div', { class: 'banner' }, icon(recent.state === 'ok' ? 'check' : 'alert'),
+        h('span', {}, recent.state === 'ok' ? 'App vừa tự cập nhật bản mới' : 'Bản app mới không chạy được trên máy này nên app đã quay về bản cũ, dữ liệu giữ nguyên'),
+        recent.state === 'ok' && recent.notes.length > 0 && h('button', { type: 'button', class: 'btn', onclick: () => whatsNew(recent.notes) }, 'Có gì mới'),
+        h('button', { type: 'button', class: 'btn', onclick: hide }, 'Đã xem')),
       app.available && h('div', { class: 'banner' }, icon('alert'),
         h('span', { title: app.notes.join('\n') }, canUpdate ? 'Có bản app mới' : 'Có bản app mới, cập nhật trên máy đang chạy app'),
         canUpdate && h('button', { type: 'button', class: 'btn primary', onclick: update }, 'Cập nhật')),

@@ -9,7 +9,7 @@ import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
-import { createUpdater } from './lib/update.js';
+import { autoOn, createUpdater } from './lib/update.js';
 import { installerFor, makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat, readLabel } from './lib/ai.js';
@@ -50,6 +50,8 @@ const MAX_PROJECT = 40 * 1024 * 1024;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 const PUSH_DELAY_MS = 3000;
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
+// Trang đang mở hỏi máy chủ mỗi phút, nên yên lâu hơn mức này là không có trang nào đang mở.
+const QUIET_MS = 3 * 60 * 1000;
 const SAFE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'" };
 
 /**
@@ -118,7 +120,7 @@ const soon = (work) => Promise.race([work, new Promise((r) => { setTimeout(r, 20
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // Gọi được khi chưa đăng nhập.
-const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
+const OPEN = new Set(['GET /api/app', 'POST /api/updates/auto', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
   if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply|zalo)(\/|$)/.test(pathname)) return 'admin';
@@ -133,7 +135,7 @@ function may({ roles }, need) {
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT }), zaloOptions = {} } = {}) {
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {} } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir, fetchImpl });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
@@ -172,6 +174,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   // Trả lời theo phiên vừa mở, không theo cookie cũ của yêu cầu.
   const signedIn = (cookie, req) => ({ cookie, data: me({ headers: { cookie }, socket: req.socket }) });
 
+  /** Lần cuối có trang nào đó gọi tới app. */
+  let usedAt = Date.now();
   const saveImage = (name, data) => {
     const file = path.join(store.imageDir, name);
     if (!existsSync(file)) { writeFileSync(`${file}.tmp`, data); renameSync(`${file}.tmp`, file); }
@@ -340,8 +344,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     getMeta: store.getMeta, setMeta: store.setMeta, fetchImpl, ...zaloOptions,
     morning: zaloAsk.morning,
     async onMessage(message, to, owner) {
+      // Đang nhắn qua Zalo cũng là đang dùng app: app không tự khởi động lại giữa chừng.
+      usedAt = Date.now();
       try { zaloNow = zaloUser(owner); } catch (e) { await to.say(e.message); return; }
-      await zaloChat(message, to, owner.header);
+      try { await zaloChat(message, to, owner.header); } finally { usedAt = Date.now(); }
     },
   });
   const cleanMine = (x) => Object.fromEntries(['requester', 'position', 'department', 'checker', 'approver'].map((k) => [k, String(x?.[k] ?? '').trim().slice(0, 200)]).filter(([, v]) => v));
@@ -516,8 +522,24 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['PUT', /^\/api\/sync$/, async (req) => { store.sync.configure((await readJson(req)).folder); return soon(store.sync.cycle()); }],
     ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); return soon(store.sync.cycle()); }],
     ['POST', /^\/api\/sync\/script$/, async (req) => ({ code: store.sync.script((await readJson(req)).folder) })],
-    ['GET', /^\/api\/updates$/, (req) => ({ news: store.sync.news(), app: updater.status(), canUpdate: Boolean(onRestart) && mayStop(req) })],
-    ['POST', /^\/api\/updates\/seen$/, async (req) => { store.sync.seen((await readJson(req)).until); return {}; }],
+    ['GET', /^\/api\/updates$/, (req) => ({ news: store.sync.news(), app: updater.status(), recent: updater.recent?.() || null, canUpdate: Boolean(onRestart) && mayStop(req) })],
+    ['POST', /^\/api\/updates\/seen$/, async (req) => { const { until, app } = await readJson(req); if (app) updater.seen(); else store.sync.seen(until); return {}; }],
+    // launch.js gọi khi người dùng bấm mở app mà app đang chạy ẩn. Có trang đang mở thì không cập nhật, để không cắt ngang việc đang làm.
+    ['POST', /^\/api\/updates\/auto$/, async (req) => {
+      await readJson(req);
+      if (!onRestart || !isLocal(req)) throw new HttpError(403, 'Chỉ cập nhật được trên chính máy đang chạy app.');
+      const quiet = () => Date.now() - usedAt > quietMs;
+      try {
+        if (!autoOn() || !quiet() || !await updater.wanted() || !quiet()) return { updated: false };
+        store.backup.beforeUpgrade();
+        const updated = await updater.apply();
+        if (updated) onRestart();
+        return { updated };
+      } catch (e) {
+        console.error('Tự cập nhật:', e.message);
+        return { updated: false };
+      }
+    }],
     ['POST', /^\/api\/updates\/apply$/, async (req) => {
       await readJson(req);
       if (!onRestart || !mayStop(req)) throw new HttpError(403, 'Chỉ cập nhật được trên chính máy đang chạy app.');
@@ -581,6 +603,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       const { origin } = req.headers;
       if (req.method !== 'GET' && origin && URL.parse(origin)?.host !== req.headers.host) throw new HttpError(403, 'Yêu cầu này đến từ trang khác.');
       const pathname = URL.parse(req.url, 'http://x')?.pathname;
+      if (!['/api/app', '/api/updates/auto'].includes(pathname)) usedAt = Date.now();
       if (!pathname) throw new HttpError(400, 'Địa chỉ không hợp lệ.');
       if (auth.enabled() && (pathname.startsWith('/api/') || pathname.startsWith('/images/')) && !OPEN.has(`${req.method} ${pathname}`)) {
         req.user = auth.userOf(req);
@@ -741,6 +764,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`App đang chạy tại ${site}${process.env.APP_LOG ? '' : '  (đóng cửa sổ này để tắt app)'}`);
     writeTemplate(dataDir);
     if (process.env.OPEN_BROWSER) openBrowser(site);
+    server.updater.settled();
     server.backup.daily();
     server.defaultLink(path.join(ROOT, 'ket-noi.txt'));
     server.sync.cycle();
