@@ -1,7 +1,8 @@
 // Thẻ "Tổng hợp" của một dự án: mọi phiếu gộp thành một bảng theo món, kèm chi phí. Chỉ để xem.
 import { h, icon, download, fold, money, thumb } from './util.js';
 import { projectItems } from './group-items.js';
-import { requestName, LINE_STATUS } from './status.js';
+import { lacksPrice, requestName, LINE_STATUS } from './status.js';
+import { inSetPrice } from './sets.js';
 import { costText } from './price.js';
 import { filterLabel } from './departments.js';
 import { unitOf } from './units.js';
@@ -19,18 +20,18 @@ export function projectTotal({ name, requests, department, values, query, by, se
   const shown = groups.map((g) => ({ ...g, items: g.items.filter((x) => words.every((w) => fold([x.name, x.code, x.brand, x.spec, ...x.suppliers].join(' ')).includes(w))) })).filter((g) => g.items.length);
 
   const row = (x) => {
-    const key = JSON.stringify([x.name, x.code, x.spec, x.unit, by === 'supplier' && x.suppliers]);
+    const key = JSON.stringify([x.name, x.code, x.spec, x.unit, x.lines[0].bundle, by === 'supplier' && x.suppliers]);
     const more = h('tr', { class: 'sum-more', hidden: !opened.has(key) }, h('td', { colspan: 7 }, h('ul', {}, x.lines.map((l) => h('li', {},
       h('a', { href: `#/request/${l.requestId}` }, l.title ? `${requestName(l.requestId, l.title)} (#${l.requestId})` : requestName(l.requestId)),
-      h('span', {}, [`${qty(l.left)} ${unitOf(l.unit)}`.trim(), LINE_STATUS[l.status], !l.stock && (l.price > 0 ? `${money(l.price)}, thành ${money(l.cost)}` : 'chưa có giá'), l.supplier].filter(Boolean).join(' · ')))))));
+      h('span', {}, [`${qty(l.left)} ${unitOf(l.unit)}`.trim(), LINE_STATUS[l.status], !lacksPrice(l) && l.price > 0 ? `${money(l.price)}${l.bundled ? ' một bộ' : ''}, thành ${money(l.cost)}` : inSetPrice(l) ? 'trong giá bộ' : !l.stock && 'chưa có giá', l.supplier].filter(Boolean).join(' · ')))))));
     const toggle = h('button', { type: 'button', class: 'icon', title: 'Xem món này ở phiếu nào', 'aria-label': `Xem ${x.name} ở phiếu nào`, 'aria-expanded': String(opened.has(key)) }, icon('down'));
     const flip = () => { if (opened.has(key)) opened.delete(key); else opened.add(key); more.hidden = !opened.has(key); toggle.setAttribute('aria-expanded', String(opened.has(key))); };
     return [h('tr', { class: 'sum-row', onclick: () => { if (!String(getSelection())) flip(); } },
       h('td', {}, thumb(x.image, '', x.name)),
-      h('td', { class: 'sum-name' }, h('b', {}, x.name), h('small', {}, [x.brand, x.code, x.spec].filter(Boolean).join(' · '))),
+      h('td', { class: 'sum-name' }, h('b', {}, x.name), x.inSet && h('span', { class: 'pill' }, x.inSet), h('small', {}, [x.brand, x.code, x.spec].filter(Boolean).join(' · '))),
       h('td', { class: 'num', 'data-label': 'Tổng' }, h('b', {}, qty(x.total)), ` ${x.unit}`, x.stock > 0 && h('small', {}, `lấy kho ${qty(x.stock)}`)),
       h('td', { class: 'num', 'data-label': 'Đã về' }, qty(x.issued), x.short > 0 && h('small', {}, `thiếu ${qty(x.short)}`)),
-      h('td', { class: 'num', 'data-label': 'Đơn giá' }, priceRange(x) || (x.unpriced ? h('span', { class: 'muted' }, 'chưa có giá') : 'lấy kho'), x.prices.length > 0 && x.unpriced > 0 && h('small', {}, `${x.unpriced} dòng chưa có giá`)),
+      h('td', { class: 'num', 'data-label': 'Đơn giá' }, priceRange(x) || (x.unpriced ? h('span', { class: 'muted' }, 'chưa có giá') : inSetPrice(x.lines[0]) ? h('span', { class: 'muted' }, 'trong giá bộ') : 'lấy kho'), x.prices.length > 0 && x.unpriced > 0 && h('small', {}, `${x.unpriced} dòng chưa có giá`)),
       h('td', { class: 'num', 'data-label': 'Thành tiền' }, x.cost ? h('b', {}, money(x.cost)) : ''),
       h('td', {}, toggle)), more];
   };

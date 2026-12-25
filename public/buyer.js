@@ -13,6 +13,8 @@ import { backToProject } from './projects.js';
 import { priceField, oldPrice, costText } from './price.js';
 import { foldedNote } from './buy-note.js';
 import { followPill } from './follow-ui.js';
+import { bundleOf, fullSets, inSetPrice, membersOf, setBundled, setName } from './sets.js';
+import { priceMode, withTag } from './set-ui.js';
 
 const STATUS = [['all', 'Tất cả'], ...Object.entries(LINE_STATUS)];
 
@@ -52,9 +54,12 @@ export function buyerView(root, topActions, request) {
     const cost = h('b');
     const got = receivedOf(l, request.receipts);
     const placed = request.orders?.[l.uid];
+    const bundle = bundleOf(lines, l);
+    // Giá cả bộ là của một nhà cung cấp nên các món đi cùng ghi theo.
+    const supply = (v) => { for (const m of l.bundled ? membersOf(lines, l) : [l]) m.supplier = v; };
     const drawCost = () => { cost.textContent = costOf(l) > 0 ? money(costOf(l)) : ''; };
     drawCost();
-    return h('article', { class: `buy-row ${status}` },
+    return h('article', { class: `buy-row ${status}${l.set ? ' in-kit' : ''}` },
       h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng: ${l.name}`, onclick: () => productDialog(l) }, thumb(l.image, '', l.name)),
       h('div', { class: 'info opens', onclick: opensProduct(() => l) },
         h('div', { class: 'nm' }, l.name),
@@ -62,6 +67,7 @@ export function buyerView(root, topActions, request) {
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           need && status !== 'done' && h('span', { class: `pill${isLateLine(l, header) ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
+          inSetPrice(l) && h('span', { class: 'pill' }, 'Trong giá bộ'), l.set && filter !== 'all' && withTag(l, lines),
           followPill(l, () => { delete l.was; changed(); draw(); }), stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
           ...orderPills(l, header, placed),
           batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
@@ -69,9 +75,9 @@ export function buyerView(root, topActions, request) {
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
         shared && receiptGap(l, got) && h('p', { class: 'gap' }, icon('alert'), receiptGap(l, got)),
-        h('div', { class: 'buy-fields' }, status !== 'stock' && folded({ label: 'Giá, nhà cung cấp', name: l.name, cols: ['price', 'supplier'], filled: () => l.price > 0 || Boolean(l.supplier),
-          extra: () => oldPrice(l, request.id, () => { changed(); draw(); }), make: () => h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
-          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost) }),
+        h('div', { class: 'buy-fields' }, (status !== 'stock' || bundle) && !inSetPrice(l) && folded({ label: bundle ? 'Giá cả bộ, nhà cung cấp' : 'Giá, nhà cung cấp', name: l.name, cols: ['price', 'supplier'], filled: () => l.price > 0 || Boolean(l.supplier),
+          extra: () => oldPrice(l, request.id, () => { supply(l.supplier); changed(); draw(); }, bundle), make: () => h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { if (all) supply(l.supplier); changed(); if (all) draw(); else { drawTop(); drawCost(); } }, bundle),
+          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { supply(e.target.value); changed(); } }), cost) }),
         foldedNote(l.name, () => l.buyNote, (v) => { l.buyNote = v; changed(); }))),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, buyLink(l.link), ...(!request.sentAt ? [] : [
@@ -79,10 +85,21 @@ export function buyerView(root, topActions, request) {
         !placed && toggle('cart', 'Đặt', status === 'ordered', (on) => setOrdered(l, on)),
         toggle('truck', 'Về', l.issued > 0, (on) => (on ? receive(l, total(l)) : unreceive(l))),
         l.issued > 0 && h('div', { class: 'received' },
-          stepper(() => Number(l.issued) || 0, (n) => { l.issued = n; changed(); drawTop(); }, `số lượng về của ${l.name}`),
+          stepper(() => Number(l.issued) || 0, (n) => { l.issued = n; changed(); drawTop(); for (const fn of bars) fn(); }, `số lượng về của ${l.name}`),
           h('input', { type: 'date', class: 'in', value: l.actualDate, 'aria-label': `Ngày về của ${l.name}`, onchange: (e) => { l.actualDate = e.target.value; changed(); } }))])));
   };
 
+  /** Dòng đầu của bộ: đã về đủ mấy bộ, và ghi giá cho cả bộ hay từng món. */
+  let bars = [];
+  const setBar = (l) => {
+    const members = membersOf(lines, l);
+    const state = h('span', { class: 'pill' });
+    const drawState = () => { const n = fullSets(members); const all = total(members[0]); state.className = `pill${n >= all ? ' good' : ''}`; state.textContent = `Đủ ${n} / ${all} bộ`; };
+    drawState();
+    bars.push(drawState);
+    return h('div', { class: 'kit-bar' }, icon('kit'), h('b', {}, setName(members[0])), state,
+      priceMode(members[0].bundled, setName(members[0]), (on) => { setBundled(members, on); changed(); draw(); }));
+  };
   function drawTop() {
     const n = (s) => lines.filter((l) => statusOf(l) === s).length;
     const buy = lines.length - n('stock');
@@ -96,9 +113,12 @@ export function buyerView(root, topActions, request) {
   }
   function draw() {
     drawTop();
-    const groups = Map.groupBy(lines.filter((l) => (filter === 'all' || statusOf(l) === filter)), (l) => brandName(l.brand));
+    bars = [];
+    // Món trong bộ nằm cạnh động cơ của nó, dù hãng của cáp hay driver ghi khác.
+    const groups = Map.groupBy(lines.filter((l) => (filter === 'all' || statusOf(l) === filter)), (l) => brandName(membersOf(lines, l)[0].brand));
     list.replaceChildren(...[...groups].sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b, 'vi')).flatMap(([brand, items]) => [
-      h('h2', { class: 'group' }, brand || 'Chưa ghi hãng', h('span', {}, items.length)), ...items.map(card)]));
+      h('h2', { class: 'group' }, brand || 'Chưa ghi hãng', h('span', {}, items.length)),
+      ...[...Map.groupBy(items, (l) => (l.set && filter === 'all' ? l.set : l)).values()].map((block) => (block[0].set && filter === 'all' ? h('section', { class: 'kit-block', 'aria-label': setName(block[0]) }, setBar(block[0]), block.map(card)) : card(block[0])))]));
     if (!groups.size) list.replaceChildren(h('div', { class: 'empty' }, icon('box'), h('p', {}, 'Không có món nào')));
   }
 

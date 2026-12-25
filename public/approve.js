@@ -2,6 +2,8 @@ import { h, icon, api, toast, thumb, money, dmy, openDialog, buyLink } from './u
 import { me, can, askForm } from './session.js';
 import { costOf, dueOf, requestName, requestStatus, total } from './status.js';
 import { costText } from './price.js';
+import { inSetPrice } from './sets.js';
+import { withTag } from './set-ui.js';
 import { latePill } from './tobuy.js';
 
 const STATE = {
@@ -90,8 +92,8 @@ export async function reviewView(root, topActions, id) {
     h('div', { class: 'g-table review' }, h('table', {},
       h('thead', {}, h('tr', {}, ['', '', 'Thiết bị', 'Số lượng', 'Ngày giao', ...(priced ? ['Đơn giá', 'Thành tiền'] : []), 'Ghi chú', ''].map((x) => h('th', {}, x)))),
       h('tbody', {}, lines.map((l, i) => h('tr', {}, h('td', {}, i + 1), h('td', {}, thumb(l.image, '', l.name)),
-        h('td', {}, h('div', { class: 'nm' }, l.name), h('div', { class: 'ident' }, l.brand && h('b', {}, l.brand), l.code && h('span', { class: 'code' }, l.code)), l.spec && h('small', {}, l.spec)),
+        h('td', {}, h('div', { class: 'nm' }, l.name), h('div', { class: 'ident' }, l.brand && h('b', {}, l.brand), l.code && h('span', { class: 'code' }, l.code)), l.spec && h('small', {}, l.spec), withTag(l, lines)),
         h('td', { class: 'val' }, `${total(l)} ${l.unit}`), h('td', { class: 'val' }, dmy(dueOf(l, header))),
-        priced && h('td', { class: 'val' }, l.price > 0 ? money(l.price) : '–'), priced && h('td', { class: 'val' }, costOf(l) > 0 ? money(costOf(l)) : '–'),
+        priced && h('td', { class: 'val' }, l.price > 0 ? money(l.price) : inSetPrice(l) ? h('small', {}, 'trong giá bộ') : '–', l.lead && l.bundled && h('small', {}, ' cả bộ')), priced && h('td', { class: 'val' }, costOf(l) > 0 ? money(costOf(l)) : '–'),
         h('td', { class: 'spec' }, [l.reason, l.note, l.supplier].filter(Boolean).join(' · ')), h('td', {}, /^https?:/.test(l.link || '') && buyLink(l.link)))))))));
 }

@@ -7,6 +7,7 @@ import { can } from './session.js';
 import { historyOf, isFrequent, frequentTag, frequentButton } from './history.js';
 import { catalog, loadCatalog } from './catalog.js';
 import { productDialog } from './product.js';
+import { canPair, matesDialog } from './set-dialog.js';
 
 /** Thông số của một mã: đọc từ mã hàng, giá trị người dùng nhập được ưu tiên. */
 export const valuesOf = (v) => ({ ...attrsOf(v.code, v.brand), ...Object.fromEntries(Object.entries(v.attrs || {}).filter(([, x]) => x)) });
@@ -114,7 +115,7 @@ export function groupDialog(device, { shown = device.variants, inList = new Map(
         h('option', { value: '' }, k), values.map((x) => h('option', { value: x, selected: filters[k] === x }, `${k}: ${x}`)));
     }).filter(Boolean),
     list !== variants ? h('button', { type: 'button', class: 'link', onclick: () => { list = variants; draw(); } }, `Xem cả ${variants.length} mã`) : '',
-    h('span', { class: 'grow' }), manage ? h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); manage.edit(); } }, icon('edit'), 'Sửa, thêm mã') : '');
+    h('span', { class: 'grow' }), manage && can.edit && canPair(device) ? h('button', { type: 'button', class: 'btn', title: 'Mỗi động cơ mua kèm driver, cáp nào', onclick: () => { dlg.close(); matesDialog(device, async () => { await loadCatalog(); manage.changed(); }); } }, icon('kit'), 'Món đi cùng') : '', manage ? h('button', { type: 'button', class: 'btn', onclick: () => { dlg.close(); manage.edit(); } }, icon('edit'), 'Sửa, thêm mã') : '');
     box.replaceChildren(found.length ? h('table', {}, h('thead', {}, h('tr', {}, [onAdd && '', '', 'Mã hàng', ...diff, hasStock && 'Tồn kho', hasSpec && 'Quy cách', onAdd ? 'Số lượng' : ''].filter((x) => typeof x === 'string').map((x) => h('th', {}, x)))),
       h('tbody', {}, found.map(row))) : h('div', { class: 'empty' }, icon('search'), h('p', {}, 'Không có mã nào khớp')));
     if (focused) [...top.children].find((x) => x.getAttribute('aria-label') === focused)?.focus();

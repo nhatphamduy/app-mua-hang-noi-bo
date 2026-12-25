@@ -62,8 +62,8 @@ export function historyOf(item, exceptRequest) {
 }
 
 export const suppliers = () => rows.map((r) => r.supplier);
-/** Lần mua gần nhất có ghi giá của món này. */
-export const lastPrice = (item, exceptRequest) => historyOf(item, exceptRequest).find((r) => r.price > 0) || null;
+/** Lần mua gần nhất có ghi giá của món này. Giá cả bộ và giá mua lẻ nhớ riêng: item.bundle là khóa của bộ, trống là mua lẻ. */
+export const lastPrice = (item, exceptRequest) => historyOf(item, exceptRequest).find((r) => r.price > 0 && (r.bundle || '') === (item.bundle || '')) || null;
 
 const daysAgo = (iso) => Math.round((new Date(today()) - new Date(iso)) / 864e5);
 const ago = (iso) => { const n = daysAgo(iso); return n <= 0 ? 'hôm nay' : n === 1 ? 'hôm qua' : `${n} ngày trước`; };
@@ -87,7 +87,7 @@ export function historyDialog(item, exceptRequest) {
         units.size < 2 && h('div', {}, h('b', {}, sum), h('span', {}, unitOf(list[0].unit) || 'tổng')),
         h('div', {}, h('b', {}, dmy(list[0].date).slice(0, 5)), h('span', {}, 'gần nhất'))),
       h('div', { class: 'hist' }, list.map((r) => h('a', { href: `#/request/${r.requestId}`, onclick: () => dlg.close() },
-        h('time', {}, dmy(r.date)), h('span', { class: 'grow' }, h('b', {}, r.project || 'Chưa đặt tên'), h('small', {}, [r.requester, r.price > 0 && `${money(r.price)}${r.supplier ? `, ${r.supplier}` : ''}`, r.note].filter(Boolean).join(' · '))),
+        h('time', {}, dmy(r.date)), h('span', { class: 'grow' }, h('b', {}, r.project || 'Chưa đặt tên'), h('small', {}, [r.requester, r.price > 0 && `${money(r.price)}${r.bundle ? ' cả bộ' : ''}${r.supplier ? `, ${r.supplier}` : ''}`, r.note].filter(Boolean).join(' · '))),
         h('strong', {}, r.total), h('small', {}, unitOf(r.unit))))),
     ] : h('div', { class: 'empty' }, icon('history'), h('p', {}, 'Chưa có trong phiếu nào')));
 }

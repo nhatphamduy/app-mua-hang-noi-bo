@@ -37,6 +37,8 @@ export async function openOwnFile(file, requests, { buying = false } = {}) {
     const old = await api('GET', `/api/requests/${known.id}`);
     // Tên phiếu đã đặt trong app thì giữ.
     header.title = old.header.title || header.title;
+    // Kiểu ghi bộ trong Excel là lựa chọn ở app, không nằm trong file.
+    header.setRows = old.header.setRows || '';
     // File của form cũ không có ghi chú chung thì giữ ghi chú đang có.
     header.note ??= old.header.note;
     const changes = mergeFile(old, { header, lines }, { buying, hasPrice: 'price' in data.map });

@@ -53,8 +53,11 @@ export function lateness(dues, today) {
   return { late, soon: dues.filter((d) => d && d <= edge).length - late };
 }
 
-/** Thành tiền của một dòng. Hàng lấy kho không tốn tiền mua. */
-export const costOf = (l) => (fromStock(l) ? 0 : Math.round((Number(l.price) || 0) * total(l)));
+/** Thành tiền của một dòng. Hàng lấy kho không tốn tiền mua. Bộ ghi giá chung thì tiền nằm ở dòng động cơ, kể cả khi động cơ lấy kho. */
+export const costOf = (l) => (fromStock(l) && !l.bundled ? 0 : Math.round((Number(l.price) || 0) * total(l)));
+
+/** Còn phải ghi giá: món phải mua mà chưa có giá. Món đi kèm trong bộ giá chung thì không cần. */
+export const lacksPrice = (l) => !(l.price > 0) && (l.bundled ? Boolean(l.lead) : !fromStock(l));
 
 /**
  * Chia số đã về của một dòng cho các đơn của dòng đó, đơn đặt trước nhận trước. list: các đơn chưa hủy, đơn cũ đứng trước,
@@ -105,7 +108,7 @@ export function requestStatus(lines, header = {}, receipts = {}, orders = {}) {
     received: named.filter((l) => !fromStock(l) && receivedOf(l, receipts) >= total(l) && receivedOf(l, receipts) > 0).length,
     unreceived: named.filter((l) => isUnreceived(l, receivedOf(l, receipts))).length,
     dues: named.filter(isPending).map((l) => alertDay(l, header, orders[l.uid])).filter(Boolean).sort(),
-    cost: named.reduce((n, l) => n + costOf(l), 0), unpriced: named.filter((l) => !fromStock(l) && !(l.price > 0)).length,
+    cost: named.reduce((n, l) => n + costOf(l), 0), unpriced: named.filter(lacksPrice).length,
   };
 }
 /** Trạng thái hiện ra của một phiếu: chưa gửi mua hàng thì là đang soạn, không xét đã mua tới đâu. */

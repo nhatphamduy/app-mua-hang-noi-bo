@@ -1,5 +1,6 @@
 // Mở lại file Excel của một phiếu đã có trong app: nối từng dòng trong file với dòng cũ, để đơn đặt hàng, dấu đã đặt và sổ "Đã nhận" không mất.
 import { isDuplicate } from './match.js';
+import { membersOf, sameSlot, setName, tidySets } from './sets.js';
 import { dueOf, fromStock, markOrdered, noteParts, statusOf, total, withoutOrdered, ORDERED, LINE_STATUS } from './status.js';
 
 // Các ô khác của dòng: chỉ nói là đổi, không liệt kê từng chữ.
@@ -17,7 +18,9 @@ function pair(old, lines) {
   const found = new Map();
   // Cùng mã ẩn là cùng món, dù mã hàng hay tên vừa đổi ở máy kia.
   const sure = (a, b) => Boolean(a.sid) && a.sid === b.sid;
-  for (const same of [(a, b) => sure(a, b) && total(a) === total(b), sure, (a, b) => isDuplicate(a, b, true) && total(a) === total(b), (a, b) => isDuplicate(a, b, true), (a, b) => isDuplicate(a, b)]) {
+  // Một mã có thể vừa nằm trong bộ vừa mua lẻ: đúng bộ được chọn trước.
+  const slot = (a, b) => sameSlot(a, b) && (sure(a, b) || isDuplicate(a, b, true));
+  for (const same of [(a, b) => slot(a, b) && total(a) === total(b), slot, (a, b) => sure(a, b) && total(a) === total(b), sure, (a, b) => isDuplicate(a, b, true) && total(a) === total(b), (a, b) => isDuplicate(a, b, true), (a, b) => isDuplicate(a, b)]) {
     for (const l of lines) {
       if (found.has(l)) continue;
       const hit = [...left].find((o) => same(o, l));
@@ -37,6 +40,21 @@ export function mergeFile(old, { header, lines }, { buying = false, hasPrice = f
   const { found, removed } = pair(old.lines, lines);
   const changes = [];
   const say = (text, bad = false) => changes.push({ text, bad });
+  for (const l of lines) {
+    const o = found.get(l);
+    // File của bản app trước không biết bộ: giữ bộ đang có. File không kèm giá thì kiểu giá là của app.
+    if (o && l.set === undefined) Object.assign(l, { set: o.set, lead: o.lead });
+    if (l.bundled === undefined) l.bundled = Boolean(o?.bundled);
+  }
+  lines.splice(0, lines.length, ...tidySets(lines));
+  for (const lead of old.lines.filter((l) => l.lead)) {
+    const now = [...found].find(([, o]) => o === lead)?.[0];
+    if (!now) continue;
+    const [before, after] = [membersOf(old.lines, lead), membersOf(lines, now)];
+    if (!now.set) say(`${setName(lead)}: không còn mua theo bộ`);
+    else if (hasPrice && Boolean(lead.bundled) !== Boolean(now.bundled)) say(`${setName(lead)}: đổi sang ${now.bundled ? 'giá cả bộ' : 'giá từng món'}`);
+    else if (before.length < after.length) say(`${setName(lead)}: thêm ${after.length - before.length} món đi cùng`);
+  }
   for (const [key, label] of HEADER) if (plain(header[key]) !== plain(old.header[key])) say(`${label}: ${show(old.header[key])} thành ${show(header[key])}`);
   // Ngày cần, kiểu, hợp đồng nằm ở đầu phiếu hoặc ở từng dòng, nên so giá trị có hiệu lực. Cả phiếu cùng đổi một kiểu thì nói một câu.
   const moved = new Map();

@@ -10,6 +10,7 @@ import { departmentFilter, inDepartment } from './departments.js';
 import { orderDialog } from './orders.js';
 import { followPill } from './follow-ui.js';
 import { foldedNote, noteField } from './buy-note.js';
+import { withTag } from './set-ui.js';
 
 const UNAPPROVED = { none: 'chưa gửi duyệt', sent: 'chờ duyệt', returned: 'bị trả lại', changed: 'đã sửa sau khi duyệt' };
 
@@ -44,7 +45,9 @@ export async function toBuyView(root, { openFile }) {
   for (const key of chosen) if (!lines.some((l) => keyOf(l) === key)) chosen.delete(key);
   const open = (l) => ['todo', 'part'].includes(l.status);
   const picked = () => lines.filter((l) => open(l) && chosen.has(keyOf(l)));
-  const pick = (list, on) => { for (const l of list.filter(open)) if (on) chosen.add(keyOf(l)); else chosen.delete(keyOf(l)); draw(); };
+  /** Bộ ghi một giá chung phải nằm trọn trong một đơn, nên tích một món là lấy cả bộ. */
+  const whole = (list) => list.flatMap((l) => (l.bundled ? lines.filter((x) => x.requestId === l.requestId && x.set === l.set) : [l]));
+  const pick = (list, on) => { for (const l of whole(list).filter(open)) if (on) chosen.add(keyOf(l)); else chosen.delete(keyOf(l)); draw(); };
   const makeOrder = h('button', { type: 'button', class: 'btn primary', hidden: !can.buy, onclick: async () => {
     try {
       const order = await orderDialog(picked());
@@ -110,6 +113,7 @@ export async function toBuyView(root, { openFile }) {
         x.spec && h('div', { class: 'sub', title: x.spec }, x.spec),
         h('div', { class: 'pills' }, stockTag(inStock, () => stockDialog(inStock)), short(x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: ['Mở phiếu', isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
           `${fromOf(l)}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`))),
+          x.set && x.lines.every((l) => l.setName === x.setName) && withTag(x, null, x.setName), x.bundled && h('span', { class: 'pill' }, x.lead ? 'Giá cả bộ' : 'Trong giá bộ'),
           followPill(x.lines.find((l) => l.was) || x),
           arrived > 0 && h('span', { class: 'pill' }, icon('truck'), `Đã về ${arrived}`),
           [...new Map(x.lines.flatMap((l) => l.orders).map((o) => [o.id, o])).values()].map((o) => h('a', { class: 'pill', href: `#/order/${o.id}`, title: 'Mở đơn đặt hàng' }, icon('sheet'), o.number)), emptyNote(x)),

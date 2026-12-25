@@ -21,13 +21,16 @@ import { scanDialog } from './scan.js';
 import { productDialog, opensProduct } from './product.js';
 import { factsOf, followLine, settleLine, unsureOf } from './follow.js';
 import { followBar, followPill, unsureBar } from './follow-ui.js';
+import { bundleOf, bySid, inSetPrice, isSetCard, matesOf, membersOf, newSetId, roleOf, sameSlot, setBundled, setKey, setName, tidySets } from './sets.js';
+import { setDialog } from './set-dialog.js';
+import { priceMode } from './set-ui.js';
 
 const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
 /** sid là mã ẩn của mã hàng, base là thông tin thiết bị lúc chép vào phiếu: nhờ đó sửa thiết bị thì phiếu đổi theo, xem follow.js. */
 const fromVariant = (d, v) => ({ ...factsOf(d, v), deviceId: d.id, variantId: v.id, sid: v.sid, base: factsOf(d, v) });
 const UNLINKED = { deviceId: null, variantId: null, sid: '', base: undefined, was: undefined };
-const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', buyNote: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null, sid: '' };
+const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', buyNote: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null, sid: '', set: '', lead: false, bundled: false };
 /** start: việc làm ngay khi vào phiếu: { rows } là món từ chat AI cần thêm, file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
@@ -98,7 +101,9 @@ export function editorView(root, topActions, request, config, start) {
   /** Thiết bị có nhiều mã thì mở bảng so sánh, một mã (hoặc tìm đúng một mã) thì thêm ngay. */
   const pick = ({ d, v }) => {
     const { qty } = parseQuery();
-    if (v) add(d, v, qty);
+    // Động cơ có món đi cùng thì hỏi mua cả bộ hay mua lẻ, kể cả khi ô tìm chỉ còn đúng động cơ đó.
+    if (isSetCard(v ? { variants: [v] } : findDevice(d.id))) setDialog(findDevice(d.id), { index: bySid(catalog.devices), shown: d.variants, inList, qty, onAdd: addSets });
+    else if (v) add(d, v, qty);
     else groupDialog(findDevice(d.id), { shown: d.variants, inList, qty, onAdd: (list) => addPicks(d, list) });
   };
   const pickerTile = (hit) => {
@@ -152,17 +157,30 @@ export function editorView(root, topActions, request, config, start) {
   const deviceOf = (l) => findVariant(l.variantId);
 
   /** Dòng đứng trước cùng món với dòng này, -1 nếu không có. */
-  const twinOf = (l) => lines.slice(0, lines.indexOf(l)).findIndex((x) => isDuplicate(x, l));
+  const twinOf = (l) => lines.slice(0, lines.indexOf(l)).findIndex((x) => sameSlot(x, l) && isDuplicate(x, l));
+  /** Sau mỗi lần thêm, bỏ, chuyển món: món của một bộ đứng liền nhau, bộ mất động cơ thì thành mua lẻ. */
+  const tidy = () => { lines.splice(0, lines.length, ...tidySets(lines)); };
+  /** Nhớ cả phiếu để hoàn tác những việc đụng tới nhiều dòng. */
+  const remember = () => {
+    const old = lines.map((l) => [l, { ...l }]);
+    return () => {
+      for (const [l, was] of old) { for (const k of Object.keys(l)) if (!(k in was)) delete l[k]; Object.assign(l, was); }
+      lines.splice(0, lines.length, ...old.map(([l]) => l));
+      changed();
+      draw();
+    };
+  };
 
   /** Thêm một dòng. Món đã có trong phiếu thì cộng dồn vào dòng cũ, không tạo dòng trùng. */
   function put(line) {
     const l = { ...LINE, ...line };
-    const at = lines.findIndex((x) => (l.variantId && x.variantId === l.variantId) || isDuplicate(x, l, true));
+    const at = lines.findIndex((x) => sameSlot(x, l) && ((l.variantId && x.variantId === l.variantId) || isDuplicate(x, l, true)));
     if (at < 0) return lines.push(l) - 1;
     mergeLine(lines[at], l);
     return at;
   }
-  const rowOf = (d, v) => lines.find((l) => l.variantId === v.id || isDuplicate(l, fromVariant(d, v), true));
+  /** Dòng mua lẻ của mã này. Món nằm trong bộ thì đi theo số bộ, không cộng thêm vào đó. */
+  const rowOf = (d, v) => lines.find((l) => !l.set && (l.variantId === v.id || isDuplicate(l, fromVariant(d, v), true)));
   /** Món đã có thì chỉ tăng số lượng, giữ ghi chú của dòng đó. Trả về vị trí dòng. */
   function bump(d, v, qty) {
     const old = rowOf(d, v);
@@ -175,23 +193,51 @@ export function editorView(root, topActions, request, config, start) {
     changed();
     draw(at);
   }
+  /** Thêm một bộ: các dòng cùng mã bộ, động cơ đứng đầu. Bộ giống hệt đã có thì cộng số bộ. Trả về vị trí dòng động cơ. */
+  function putSet(members) {
+    const key = setKey(members);
+    const twin = lines.find((l) => l.lead && Boolean(l.bundled) === Boolean(members[0].bundled) && setKey(membersOf(lines, l)) === key);
+    if (twin) {
+      for (const m of members) mergeLine(membersOf(lines, twin).find((l) => (l.sid && l.sid === m.sid) || isDuplicate(l, m)), m);
+      return lines.indexOf(twin);
+    }
+    const set = members[0].set && !lines.some((l) => l.set === members[0].set) ? members[0].set : newSetId();
+    const at = lines.length;
+    lines.push(...members.map((m, i) => ({ ...LINE, ...m, set, lead: i === 0 })));
+    return at;
+  }
+  /** Thêm từ hộp chọn của thẻ mua theo bộ, xem set-dialog.js. */
+  function addSets({ sets, loose }) {
+    let at = -1;
+    for (const { lead, mates, qty } of sets) at = putSet([lead, ...mates].map((x) => ({ ...fromVariant(x.d, x.v), qty, sets: 1 })));
+    if (loose.length) at = addLoose(loose.map(({ v, qty }) => ({ d: findVariant(v.id).device, v, qty })));
+    changed();
+    draw(at);
+    toast(`Đã thêm ${[sets.length && `${sets.reduce((n, x) => n + x.qty, 0)} bộ`, loose.length && `${loose.length} mã mua lẻ`].filter(Boolean).join(', ')} vào phiếu`);
+  }
   /** Thêm các mã đã tích trong hộp chọn mã: [{ v, qty }]. */
   function addPicks(d, list) {
+    const at = addLoose(list.map((x) => ({ ...x, d })));
+    changed();
+    draw(at);
+    toast(`Đã thêm ${list.length} mã vào phiếu`);
+  }
+  function addLoose(list) {
     let at = -1;
-    for (const { v, qty } of list) {
+    for (const { d, v, qty } of list) {
       // Số điền là số cái cần thêm, nên dòng tính theo bộ được đổi về tổng số trước khi cộng.
       const old = rowOf(d, v);
       if (old && Number(old.sets) > 1) Object.assign(old, { qty: total(old), sets: 1 });
       at = bump(d, v, qty);
     }
-    changed();
-    draw(at);
-    toast(`Đã thêm ${list.length} mã vào phiếu`);
+    return at;
   }
   function addMany(list) {
     let at = -1;
     const before = lines.length;
-    for (const l of list) at = put(l);
+    // Bộ trong file hay bộ mẫu vào phiếu nguyên bộ, không nhập lẫn với món mua lẻ.
+    const tidied = tidySets(list.map((l) => ({ ...LINE, ...l })));
+    for (const l of tidied) if (!l.set) at = put(l); else if (l.lead) at = putSet(membersOf(tidied, l));
     changed();
     draw(at);
     return list.length - (lines.length - before);
@@ -233,7 +279,11 @@ export function editorView(root, topActions, request, config, start) {
   const group = (label, content, cls = '') => h('div', { class: `field ${cls}` }, h('span', {}, label), content);
 
   function drawer(l, i, refresh) {
-    const move = (to) => { lines.splice(to, 0, lines.splice(i, 1)[0]); changed(); draw(to); };
+    // Chuyển chỗ thì cả bộ đi cùng nhau.
+    const blocks = [...Map.groupBy(lines, (x) => x.set || x).values()];
+    const own = blocks.findIndex((b) => b.includes(l));
+    const move = (to) => { const [b] = blocks.splice(own, 1); blocks.splice(to, 0, b); lines.splice(0, lines.length, ...blocks.flat()); changed(); draw(lines.indexOf(l)); };
+    const members = membersOf(lines, l);
     const store = async () => {
       if (!l.name.trim()) { toast('Hãy nhập tên thiết bị trước.', { bad: true }); return; }
       const known = catalog.devices.flatMap((d) => d.variants.map((v) => ({ d, v }))).find(({ d, v }) => isDuplicate({ ...v, name: nameOf(d, v) }, l, true));
@@ -276,11 +326,13 @@ export function editorView(root, topActions, request, config, start) {
       field('Mã hàng', text(l, 'code', { onchange }, refresh)),
       field('Hãng', text(l, 'brand', { list: 'dl-brand', onchange }, refresh)),
       field('Đơn vị', text(l, 'unit', { list: 'dl-unit' }, refresh)),
-      group('Đơn giá (đ)', priceField(l, request.id, (all) => { changed(); if (all) draw(); else { refresh(); drawCount(); } })),
+      inSetPrice(l) ? group('Đơn giá (đ)', h('p', { class: 'in-set' }, 'Trong giá cả bộ, ghi ở động cơ'))
+        : group(l.bundled ? 'Giá cả bộ (đ)' : 'Đơn giá (đ)', priceField(l, request.id, (all) => { changed(); if (all) draw(); else { refresh(); drawCount(); } }, bundleOf(lines, l))),
+      l.lead && group('Cách ghi giá', priceMode(l.bundled, setName(l), (on) => { setBundled(members, on); changed(); draw(); })),
       field('Nhà cung cấp', text(l, 'supplier', { list: 'dl-supplier' })),
       field('Quy cách', text(l, 'spec', { rows: 2, onchange }, refresh), 'wide'),
       field('Ghi chú riêng của món', text(l, 'note', { rows: 2 }, refresh), 'wide'),
-      group('Số bộ', stepper(() => Number(l.sets) || 1, (n) => { l.sets = n > 0 ? n : 1; changed(); refresh(); }, `số bộ, dòng ${i + 1}`)),
+      !l.set && group('Số bộ', stepper(() => Number(l.sets) || 1, (n) => { l.sets = n > 0 ? n : 1; changed(); refresh(); }, `số bộ, dòng ${i + 1}`)),
       h('details', { class: 'more full', open: Boolean(l.deliveryDate || l.type || l.contract || l.reason || l.emcCode) }, h('summary', {}, 'Thêm'), h('div', { class: 'grid' },
         field('Ngày giao riêng', text(l, 'deliveryDate', { type: 'date' }, refresh)),
         field('Kiểu riêng', typeSelect(l, 'Theo phiếu')),
@@ -292,8 +344,8 @@ export function editorView(root, topActions, request, config, start) {
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: l.marked, onchange: (e) => { l.marked = e.target.checked; changed(); refresh(); } }), 'Tô vàng'),
         storeBtn,
         historyOf(l, request.id).length > 0 && iconBtn('history', 'Lịch sử mua', () => historyDialog(l, request.id)),
-        i > 0 && iconBtn('up', 'Chuyển lên', () => move(i - 1)),
-        i < lines.length - 1 && iconBtn('down', 'Chuyển xuống', () => move(i + 1))))));
+        own > 0 && iconBtn('up', l.set ? 'Chuyển cả bộ lên' : 'Chuyển lên', () => move(own - 1)),
+        own < blocks.length - 1 && iconBtn('down', l.set ? 'Chuyển cả bộ xuống' : 'Chuyển xuống', () => move(own + 1))))));
   }
 
   /** Gợi ý tồn kho của một dòng. Chỉ gợi ý, không tự đổi phiếu. */
@@ -306,7 +358,7 @@ export function editorView(root, topActions, request, config, start) {
       const usable = item.qty > 0 && need > 0 && !unsure(item) && !/kho/i.test(l.note);
       return [stockTag(item, () => stockDialog(item)),
         usable && item.qty >= need && act('Lấy kho', 'Kho đủ: ghi chú "Tồn kho" và tô vàng', () => { l.note = [l.note, 'Tồn kho'].filter(Boolean).join('. '); l.marked = true; changed(); draw(); }),
-        usable && item.qty < need && !item.missing.length && Number(l.sets) === 1 && act(`Chỉ mua ${need - item.qty}`, `Lấy ${item.qty} từ kho, mua phần còn thiếu`, () => { l.qty = need - item.qty; l.note = [l.note, `Lấy thêm ${item.qty} từ kho`].filter(Boolean).join('. '); changed(); draw(); })];
+        usable && !l.set && item.qty < need && !item.missing.length && Number(l.sets) === 1 && act(`Chỉ mua ${need - item.qty}`, `Lấy ${item.qty} từ kho, mua phần còn thiếu`, () => { l.qty = need - item.qty; l.note = [l.note, `Lấy thêm ${item.qty} từ kho`].filter(Boolean).join('. '); changed(); draw(); })];
     }
     const near = similarStock(nameOf(device, variant), variant);
     if (!near.length) return [];
@@ -322,16 +374,73 @@ export function editorView(root, topActions, request, config, start) {
     } }, icon('alert'), 'Kho có mã gần giống')];
   }
 
+  /** Các mã cùng vai trò để đổi: driver chỉ đổi sang driver. Thẻ thường thì mọi mã. */
+  const swapsOf = (device, variant) => (isSetCard(device) ? { ...device, variants: device.variants.filter((v) => roleOf(device, v) === roleOf(device, variant)) } : device);
+  /** Đổi động cơ của bộ thì driver, cáp đổi theo món đi cùng của động cơ mới. Món nào động cơ mới không ghi thì để nguyên. */
+  function swapMates(l, v) {
+    const index = bySid(catalog.devices);
+    const next = new Map(matesOf(v, index).map((x) => [x.role, x]));
+    for (const m of membersOf(lines, l).filter((x) => x !== l)) {
+      const { device, variant } = deviceOf(m);
+      const to = variant && next.get(roleOf(device, variant));
+      if (to && to.v.id !== variant.id) Object.assign(m, fromVariant(to.d, to.v), { price: 0, supplier: '', was: undefined });
+    }
+  }
+  /** Dòng đầu của một bộ: tên bộ, số bộ, bỏ cả bộ. */
+  function setHead(l) {
+    const members = membersOf(lines, l);
+    const name = setName(l);
+    const full = matesOf(deviceOf(l).variant || {}, bySid(catalog.devices));
+    const odd = members.some((m) => total(m) !== total(l));
+    return h('tr', { class: 'set-head' }, h('td', { class: 'c-no' }, icon('kit')),
+      h('td', {}, h('div', { class: 'nm' }, name), h('div', { class: 'pills' },
+        h('span', { class: `pill${full.length && members.length > full.length ? ' good' : ''}` }, full.length && members.length > full.length ? `Đủ bộ ${members.length} món` : `${members.length} món`),
+        l.bundled && h('span', { class: 'pill' }, 'Giá cả bộ'),
+        odd && h('span', { class: 'pill warn', title: 'Chỉnh số bộ ở đây thì mọi món về cùng số lượng' }, icon('alert'), 'Các món khác số lượng'))),
+      h('td', { class: 'c-qty' }, stepper(() => total(l), (n) => { for (const m of members) Object.assign(m, { qty: n, sets: 1 }); changed(); for (const m of members) rows.get(m)?.(); drawPicker(); }, `số bộ ${name}`), h('div', { class: 'sum-line' }, 'bộ')),
+      h('td', { class: 'c-act' }, h('div', { class: 'acts' }, iconBtn('trash', `Xóa cả ${name}`, () => {
+        const undo = remember();
+        lines.splice(0, lines.length, ...lines.filter((x) => x.set !== l.set));
+        changed();
+        draw();
+        toast(`Đã xóa "${name}"`, { action: 'Hoàn tác', onAction: undo });
+      }, 'del'))));
+  }
+  /** Món đi cùng chưa lấy, bấm để thêm lại vào bộ. */
+  function setBack(l) {
+    const members = membersOf(lines, l);
+    const has = new Set(members.map((m) => { const { device, variant } = deviceOf(m); return variant ? roleOf(device, variant) : ''; }));
+    const lack = matesOf(deviceOf(l).variant || {}, bySid(catalog.devices)).filter((x) => !has.has(x.role));
+    return lack.length ? h('tr', { class: 'set-back' }, h('td', {}), h('td', { colspan: 3 }, h('div', { class: 'pills' }, lack.map((x) => h('button', { type: 'button', class: 'pill act', title: `Thêm ${x.v.code} vào bộ này`, onclick: () => {
+      const line = { ...LINE, ...fromVariant(x.d, x.v), qty: total(l), sets: 1, set: l.set, bundled: l.bundled };
+      lines.splice(lines.indexOf(members.at(-1)) + 1, 0, line);
+      tidy();
+      changed();
+      draw(lines.indexOf(line));
+    } }, icon('plus'), x.role))))) : false;
+  }
+  // Hàm vẽ lại của từng dòng, để đổi số bộ thì các món trong bộ đổi theo mà ô đang gõ không mất con trỏ.
+  const rows = new Map();
   function lineRow(l, i) {
     const info = h('div', { class: 'info opens', onclick: opensProduct(() => l) });
     const picture = h('button', { type: 'button', class: 'pic', title: 'Giải thích mã hàng', 'aria-label': `Giải thích mã hàng, dòng ${i + 1}`, onclick: () => productDialog(l) });
     const toggle = () => { openLine = openLine === l ? null : l; draw(); };
     const sum = h('div', { class: 'sum-line' });
     const row = h('tr', { class: 'line' });
-    const swapPill = (device, variant) => device?.variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(device, {
-      current: variant.id, inList: new Map(lines.filter((x) => x.variantId).map((x) => [x.variantId, total(x)])),
-      onPick: (v) => { Object.assign(l, fromVariant(device, v), { price: 0, supplier: '', was: undefined }); changed(); draw(); },
-    }) }, icon('refresh'), `Đổi mã (${device.variants.length})`);
+    const swapPill = (device, variant) => device && swapsOf(device, variant).variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(swapsOf(device, variant), {
+      current: variant.id, inList: new Map(lines.filter((x) => x.variantId && sameSlot(x, l)).map((x) => [x.variantId, total(x)])),
+      onPick: (v) => {
+        const undo = remember();
+        const lead = l.set && membersOf(lines, l)[0];
+        // Giá cũ là giá của bộ cũ nên cũng bỏ.
+        if (l.bundled) lead.price = 0;
+        if (l.lead) swapMates(l, v);
+        Object.assign(l, fromVariant(device, v), { price: 0, supplier: '', was: undefined });
+        changed();
+        draw();
+        if (l.lead) toast('Đã đổi động cơ, các món đi cùng đổi theo', { action: 'Hoàn tác', onAction: undo });
+      },
+    }) }, icon('refresh'), `Đổi mã (${swapsOf(device, variant).variants.length})`);
     const merge = (at) => {
       mergeLine(lines[at], l);
       lines.splice(lines.indexOf(l), 1);
@@ -355,26 +464,37 @@ export function editorView(root, topActions, request, config, start) {
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note),
           l.buyNote && h('span', { class: 'pill note', title: `Người mua ghi: ${l.buyNote}` }, icon('cart'), l.buyNote),
         ].filter(Boolean)));
-      sum.replaceChildren(Number(l.sets) > 1 ? h('b', {}, `× ${l.sets} bộ = ${total(l)}`) : '', ' ', l.unit, costOf(l) > 0 ? h('div', {}, money(costOf(l))) : '');
+      if (l.set) qty.replaceChildren(h('b', { class: 'set-qty' }, total(l)));
+      sum.replaceChildren(!l.set && Number(l.sets) > 1 ? h('b', {}, `× ${l.sets} bộ = ${total(l)}`) : '', ' ', l.unit, inSetPrice(l) ? h('div', {}, 'trong giá bộ') : costOf(l) > 0 ? h('div', {}, money(costOf(l))) : '');
       drawCount();
       row.classList.toggle('marked', l.marked);
     };
+    // Món trong bộ theo số bộ ở dòng đầu của bộ.
+    const qty = h('div');
+    if (!l.set) qty.append(stepper(() => Number(l.qty) || 0, (n) => { l.qty = n; changed(); refresh(); drawPicker(); }, `số lượng, dòng ${i + 1}`));
+    if (l.set) row.classList.add('in-kit');
     row.append(
       h('td', { class: 'c-no' }, i + 1),
       h('td', {}, h('div', { class: 'with-pic' }, picture, info)),
-      h('td', { class: 'c-qty' }, stepper(() => Number(l.qty) || 0, (n) => { l.qty = n; changed(); refresh(); drawPicker(); }, `số lượng, dòng ${i + 1}`), sum),
+      h('td', { class: 'c-qty' }, qty, sum),
       h('td', { class: 'c-act' }, h('div', { class: 'acts' },
         /^https?:\/\//.test(l.link || '') && buyLink(l.link),
         iconBtn('edit', 'Chi tiết', toggle, openLine === l ? 'on' : ''),
-        iconBtn('trash', 'Xóa dòng', () => {
-          const at = lines.indexOf(l);
-          lines.splice(at, 1);
+        iconBtn(l.set ? 'close' : 'trash', l.lead ? 'Không lấy động cơ, các món còn lại thành mua lẻ' : l.set ? 'Không lấy món này' : 'Xóa dòng', () => {
+          const undo = remember();
+          const { set, lead } = l;
+          const rest = set ? membersOf(lines, l).length - 1 : 0;
+          lines.splice(lines.indexOf(l), 1);
+          tidy();
           changed();
           draw();
-          toast(`Đã xóa "${l.name || 'dòng trống'}"`, { action: 'Hoàn tác', onAction: () => { lines.splice(at, 0, l); changed(); draw(at); } });
+          toast(set && (lead || rest < 2) ? `Đã bỏ "${l.name}", ${rest > 1 ? `${rest} món còn lại` : 'món còn lại'} thành mua lẻ` : `Đã xóa "${l.name || 'dòng trống'}"`, { action: 'Hoàn tác', onAction: undo });
         }, 'del'))));
     refresh();
-    return openLine === l ? [row, drawer(l, i, refresh)] : [row];
+    rows.set(l, refresh);
+    const last = l.set && lines[i + 1]?.set !== l.set;
+    row.classList.toggle('kit-end', last);
+    return [l.lead && setHead(l), row, openLine === l && drawer(l, i, refresh), last && setBack(membersOf(lines, l)[0])].filter(Boolean);
   }
 
   const step = (name, label, n) => h('li', {}, h('span', {}, icon(name)), h('b', {}, `${n}. ${label}`));
@@ -399,8 +519,10 @@ export function editorView(root, topActions, request, config, start) {
     drawCount();
     drawNotice();
     if (lines.length) {
+      rows.clear();
       tbody.replaceChildren(...lines.flatMap(lineRow));
-      linesBox.replaceChildren(h('table', {}, tbody));
+      linesBox.replaceChildren(h('table', {}, tbody), lines.some((l) => l.set) ? h('label', { class: 'set-rows' }, h('span', {}, 'Bộ trong file Excel'), h('select', { class: 'in', onchange: (e) => { header.setRows = e.target.value; changed(); } },
+        [['', 'Mỗi món một dòng'], ['one', 'Một dòng cho cả bộ']].map(([value, label]) => h('option', { value, selected: (header.setRows || '') === value }, label)))) : '');
     } else linesBox.replaceChildren(h('ol', { class: 'steps' }, step('box', 'Bấm chọn món', 1), step('plus', 'Chỉnh số lượng', 2), step('cart', 'Gửi mua hàng', 3)));
     if (flash >= 0) {
       const row = tbody.querySelectorAll('tr.line')[flash];

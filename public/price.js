@@ -16,8 +16,8 @@ export function readPrice(text) {
 }
 
 /** Nút lấy lại giá và nhà cung cấp của phiếu gần nhất, false nếu đã có giá hoặc chưa mua lần nào. Bấm mới lấy. */
-export function oldPrice(l, exceptRequest, taken) {
-  const old = !(l.price > 0) && lastPrice(l, exceptRequest);
+export function oldPrice(l, exceptRequest, taken, bundle = l.bundle) {
+  const old = !(l.price > 0) && lastPrice({ ...l, bundle }, exceptRequest);
   return old ? h('button', { type: 'button', class: 'pill act', title: `Phiếu #${old.requestId}${old.supplier ? `, ${old.supplier}` : ''}`, onclick: () => {
     l.price = old.price;
     if (!l.supplier) l.supplier = old.supplier;
@@ -25,12 +25,13 @@ export function oldPrice(l, exceptRequest, taken) {
   } }, `Lần trước ${money(old.price)}`) : false;
 }
 
-/** Ô đơn giá (đồng, cho một đơn vị tính). Có giá ở phiếu trước thì gợi ý, người dùng bấm mới lấy. */
-export function priceField(l, exceptRequest, changed) {
+/** Ô đơn giá (đồng, cho một đơn vị tính). Có giá ở phiếu trước thì gợi ý, người dùng bấm mới lấy. bundle: khóa của bộ khi ô này là giá cả bộ. */
+export function priceField(l, exceptRequest, changed, bundle = l.bundle) {
+  const label = bundle ? 'Giá cả bộ' : 'Đơn giá';
   const box = h('div', { class: 'price' });
   const draw = () => {
     box.replaceChildren(h('input', {
-      class: 'in', inputmode: 'decimal', 'data-col': 'price', value: show(l.price), placeholder: 'Đơn giá (đ)', 'aria-label': `Đơn giá của ${l.name}`,
+      class: 'in', inputmode: 'decimal', 'data-col': 'price', value: show(l.price), placeholder: `${label} (đ)`, 'aria-label': `${label} của ${l.name}`,
       onchange: (e) => {
         const n = readPrice(e.target.value);
         if (n === null || n < 0) { toast('Đơn giá phải là số, ví dụ 1.500.000', { bad: true }); e.target.value = show(l.price); return; }
@@ -38,7 +39,7 @@ export function priceField(l, exceptRequest, changed) {
         changed();
         draw();
       },
-    }), oldPrice(l, exceptRequest, () => { changed(true); draw(); }) || '');
+    }), oldPrice(l, exceptRequest, () => { changed(true); draw(); }, bundle) || '');
   };
   draw();
   return box;

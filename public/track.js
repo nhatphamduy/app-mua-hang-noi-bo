@@ -6,6 +6,7 @@ import { opensProduct } from './product.js';
 import { isLateLine, orderPills } from './orders.js';
 import { backToProject } from './projects.js';
 import { followBar, followPill } from './follow-ui.js';
+import { withTag } from './set-ui.js';
 import { batchText, dueOf, isPending, isUnreceived, receiptGap, receivedOf, requestName, requestStatus, statusOf, total, LINE_STATUS } from './status.js';
 
 const SAVE_MS = 500;
@@ -79,7 +80,7 @@ export async function trackView(root, topActions, id, { refresh }) {
           h('span', { class: `pill line-${status}` }, LINE_STATUS[status], l.issued > 0 && status === 'part' && ` ${l.issued} / ${total(l)}`, l.issued > 0 && l.actualDate && ` · ${day(l.actualDate)}`),
           batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
           isPending(l) && due && h('span', { class: `pill${late ? ' bad' : ''}`, title: late ? 'Đã quá ngày cần' : 'Ngày cần hàng' }, icon('calendar'), `Cần ${day(due)}`),
-          followPill(l), ...orderPills(l, header, placed)].filter(Boolean)),
+          withTag(l, lines), followPill(l), ...orderPills(l, header, placed)].filter(Boolean)),
         l.buyNote && h('p', { class: 'said' }, icon('note'), h('b', {}, 'Người mua ghi:'), ` ${l.buyNote}`),
         gap),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),

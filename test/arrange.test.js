@@ -55,8 +55,9 @@ test('danh mục có sẵn của máy mới: đã gộp, đủ mã, ảnh, tên;
   t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const list = store.catalog();
   assert.equal(list.reduce((k, d) => k + d.variants.length, 0), 54);
-  const servo = list.find((d) => d.name === 'Động cơ servo');
-  assert.deepEqual(servo.variants.map((v) => nameOf(servo, v)).sort(), ['Động cơ servo 400W', 'Động cơ servo 400W có phanh', 'Động cơ servo 750W', 'Động cơ servo 750W có phanh']);
+  // Động cơ, driver, cáp servo nằm chung một thẻ mua theo bộ, tên riêng của từng mã vẫn giữ.
+  const servo = list.find((d) => d.name === 'Bộ servo');
+  assert.deepEqual(servo.variants.map((v) => nameOf(servo, v)).filter((x) => x.startsWith('Động cơ')).sort(), ['Động cơ servo 400W', 'Động cơ servo 400W có phanh', 'Động cơ servo 750W', 'Động cơ servo 750W có phanh']);
   const axis = list.find((d) => d.name === 'Trục trượt vít me bi');
   assert.equal(purposeOf(axis, axis.variants.find((v) => v.code.startsWith('ETH22'))), 'Nâng tray in');
   assert.ok(axis.purpose.includes('Nâng tray out') && axis.variants.every((v) => v.image));

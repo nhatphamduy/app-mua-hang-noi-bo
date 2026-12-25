@@ -306,11 +306,25 @@ Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở
 
 Các mã cùng loại có thể gộp vào một thẻ, thẻ này vẽ kiểu xếp chồng. Khi lập phiếu, bấm thẻ để so sánh thông số, lọc, tích các mã cần đặt và điền số lượng từng mã, rồi bấm "Thêm vào phiếu". Điền số lượng thì mã đó tự được tích; mã đã có trong phiếu thì số điền được cộng thêm vào dòng cũ. Nút "Đổi mã" ở từng dòng vẫn chọn một mã. Thông số lấy từ quy tắc đọc mã; có thể thêm cột thông số riêng khi sửa thiết bị. Muốn gộp nhiều món một lần thì dùng "Sắp xếp danh mục", xem mục dưới. Muốn gộp món khác thì dùng nút gộp ở từng thiết bị. Gộp nhầm thì tách từng mã ra được.
 
+## Mua theo bộ
+
+Động cơ, driver, cáp servo của một hãng nằm chung một thẻ, mỗi món vẫn là một mã riêng. App nhớ mỗi động cơ đi cùng driver, cáp nào, nên không phải lập thêm mã cho từng bộ.
+
+- **Chọn món:** bấm thẻ thì chọn "Cả bộ", hoặc "Chỉ động cơ", "Chỉ driver", "Chỉ cáp" để mua lẻ. Mua cả bộ thì bỏ tích được món không cần.
+- **Trong phiếu:** món của một bộ đứng liền nhau, chỉnh số bộ một chỗ. Bấm × ở một món để không lấy món đó, bấm nút tên món để thêm lại. Bỏ động cơ thì các món còn lại thành mua lẻ. Cùng một mã có thể vừa nằm trong bộ vừa mua lẻ, app không cộng lẫn.
+- **Giá:** mỗi bộ ghi "Giá từng món" hoặc "Giá cả bộ". Giá cả bộ chỉ tính một lần; hàng về thì tính tiền theo số bộ đã về đủ mọi món. Món nào không về nữa thì người mua sửa giá bộ hoặc chuyển sang giá từng món, app không tự trừ. App nhớ riêng giá mua theo bộ và giá mua lẻ.
+- **Đơn đặt hàng:** bộ ghi giá cả bộ phải nằm trọn trong một đơn. Muốn mua ở hai nhà cung cấp thì chuyển sang giá từng món. Đổi cách ghi giá ở đơn thì phiếu đổi theo.
+- **File Excel:** dưới bảng món có ô "Bộ trong file Excel": mỗi món một dòng (mặc định), hoặc một dòng cho cả bộ. Bộ có món lấy từ kho, khác số lượng hay khác ngày giao thì vẫn in từng món. Mở lại file bằng app thì bộ còn nguyên.
+- **Báo cáo:** tiền của bộ ghi giá chung tính vào hãng của động cơ.
+
+Danh mục đang có thì app chỉ đề nghị: bấm "Sắp xếp danh mục", xem phần "Mua theo bộ", sửa món đi cùng nếu app đoán sai rồi mới ghi. App ghép driver theo công suất và cáp nguồn theo phanh; chỗ nào không chắc thì để trống. Sửa sau này bằng nút "Món đi cùng" trong thẻ ở trang Thiết bị. Cách ghép nằm ở `public/sets.js`. Mọi máy cần bấm "Cập nhật" thì mới đọc đủ file và danh sách có bộ.
+
 ## Sắp xếp danh mục
 
 Trang Thiết bị, nút "Gợi ý", chọn "Sắp xếp danh mục". App đưa ra một bảng xem trước, đã tích sẵn:
 
-- **Cùng loại, cùng hãng:** các thẻ nên gộp thành một, ví dụ bốn thẻ động cơ servo Leadshine. Công suất, có phanh hay không, chiều dài thành cột để so sánh. Hai món khác kiểu thì không gộp dù cùng ô "Loại", ví dụ rơ le và đế rơ le, nút ấn và nút dừng khẩn cấp.
+- **Mua theo bộ:** động cơ, driver, cáp servo của một hãng, xem mục trên.
+- **Cùng loại, cùng hãng:** các thẻ nên gộp thành một, ví dụ ba thẻ trục trượt cùng hãng. Hành trình, chiều dài thành cột để so sánh. Hai món khác kiểu thì không gộp dù cùng ô "Loại", ví dụ rơ le và đế rơ le, nút ấn và nút dừng khẩn cấp.
 - **Mã gần giống nhau:** app chưa chắc cùng loại nên không tích sẵn.
 - **Ghi ô Loại:** món còn trống ô "Loại" mà tên hoặc mã đã nói rõ, và loại đang viết hai kiểu trong danh mục.
 

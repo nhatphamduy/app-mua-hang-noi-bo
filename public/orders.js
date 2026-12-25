@@ -7,6 +7,8 @@ import { priceField, costText } from './price.js';
 import { lastPrice } from './history.js';
 import { askForm, byFile, can } from './session.js';
 import { unitOf } from './units.js';
+import { inSetPrice, setBundled, setName } from './sets.js';
+import { inSetNote, priceMode, withTag } from './set-ui.js';
 
 const TAX = 'Chưa gồm thuế';
 const FOUND = 20;
@@ -35,7 +37,19 @@ export const isLateLine = (l, header, placed) => { const at = alertDay(l, header
 
 /** Món trong hộp tạo, sửa đơn. left: số cần của dòng, để nhắc khi đặt nhiều hơn; arrived: số đã về, đặt không được ít hơn. */
 const toItems = (lines) => groupItems(lines, 'all').flatMap((g) => g.items).map((x) => ({ ...x, price: x.lines.find((l) => l.price > 0)?.price || 0, lines: x.lines.map((l) => ({ ...l, qty: l.qty ?? l.left })) }));
-const itemName = (x) => [h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code))];
+const setOf = (l) => (l.set ? `${l.requestId}|${l.set}` : '');
+/** Gom dòng thành món, các món của một bộ đứng cạnh động cơ của nó. byPrice: cùng món khác giá thì để riêng, vì mỗi món trong hộp có một ô giá. */
+const regroup = (lines, byPrice = false) => {
+  const items = byPrice ? [...Map.groupBy(lines, (l) => l.price || 0).values()].flatMap(toItems) : toItems(lines);
+  const out = new Set();
+  for (const x of items) {
+    if (x.set && !x.lead && items.some((y) => y.lead && y.lines.some((l) => x.lines.some((m) => setOf(m) === setOf(l))))) continue;
+    out.add(x);
+    if (x.lead) for (const y of items) if (!y.lead && y.lines.some((l) => l.set && x.lines.some((m) => setOf(m) === setOf(l)))) out.add(y);
+  }
+  return [...out];
+};
+const itemName = (x) => [h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code), withTag(x, null, x.setName))];
 
 /**
  * Hộp tạo hoặc sửa đơn. info: phần đầu của đơn; items: từ toItems; pending: các dòng còn phải mua, thêm được vào đơn (chỉ khi sửa).
@@ -50,22 +64,47 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
     const sum = h('b');
     const table = h('div', { class: 'order-items' });
     const drawSum = () => { const cost = items.reduce((n, x) => n + x.lines.reduce((m, l) => m + Math.round(x.price * (l.qty || 0)), 0), 0); sum.textContent = cost > 0 ? `${money(cost)} · ${TAX.toLowerCase()}` : ''; };
+    /** Các dòng phải đi cùng nhau: cả bộ khi ghi một giá chung, không thì chỉ dòng đó. */
+    const together = (l) => (l.bundled ? items.flatMap((x) => x.lines).filter((y) => setOf(y) === setOf(l)) : [l]);
+    const replace = (next) => { items.splice(0, items.length, ...next); draw(); };
     const drop = (x, l) => {
-      x.lines.splice(x.lines.indexOf(l), 1);
-      if (!x.lines.length) items.splice(items.indexOf(x), 1);
-      // Món vừa bỏ thì thêm lại được ngay trong hộp này.
-      if (pending) pending.push({ ...l, left: l.left, qty: undefined });
+      for (const y of together(l)) {
+        const at = items.find((z) => z.lines.includes(y));
+        at.lines.splice(at.lines.indexOf(y), 1);
+        if (!at.lines.length) items.splice(items.indexOf(at), 1);
+        // Món vừa bỏ thì thêm lại được ngay trong hộp này.
+        if (pending) pending.push({ ...y, left: y.left, qty: undefined });
+      }
       if (items.length || pending) draw(); else dlg.close();
     };
-    const row = (x) => h('article', { class: 'order-item' }, thumb(x.image, '', x.name),
-      h('div', { class: 'info' }, itemName(x), priceField(x, 0, drawSum)),
+    /** Đổi cách ghi giá của các bộ trong món này. Phiếu cũng đổi theo khi lưu đơn. */
+    const switchPrice = (x, on) => {
+      const all = items.flatMap((y) => y.lines.map((l) => Object.assign(l, { price: y.price })));
+      for (const key of new Set(x.lines.map(setOf))) {
+        const members = all.filter((l) => setOf(l) === key).sort((a, b) => Boolean(b.lead) - Boolean(a.lead));
+        setBundled(members, on);
+        for (const l of members) l.bundle = on ? l.setKey : '';
+        if (on) for (const l of members) l.qty = members[0].qty;
+      }
+      replace(regroup(all, true));
+    };
+    const boxes = new Map();
+    const row = (x) => h('article', { class: `order-item${x.set && !x.lead ? ' in-kit' : ''}` }, thumb(x.image, '', x.name),
+      h('div', { class: 'info' }, itemName(x), x.lead && x.lines.every((l) => l.lead) && priceMode(x.bundled, setName(x), (on) => switchPrice(x, on)), inSetPrice(x) ? inSetNote(x) : priceField(x, 0, drawSum)),
       h('div', { class: 'order-lines' }, x.lines.map((l) => {
         const more = h('small', { class: 'gap' });
         const check = () => { more.textContent = l.arrived > 0 && l.qty < l.arrived ? `Đã về ${l.arrived}, không đặt ít hơn được` : !(l.qty > 0) ? 'Số lượng phải lớn hơn 0' : l.qty > l.left ? `Nhiều hơn số cần (${l.left})` : ''; };
-        const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: l.qty, 'data-col': 'qty', 'aria-label': `Số lượng đặt ${x.name} cho phiếu #${l.requestId}`, oninput: () => { l.qty = Number(input.value) || 0; check(); drawSum(); } });
+        const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: l.qty, 'data-col': 'qty', 'aria-label': `Số lượng đặt ${x.name} cho phiếu #${l.requestId}`, oninput: () => {
+          l.qty = Number(input.value) || 0;
+          // Bộ một giá thì mọi món cùng số lượng.
+          for (const y of together(l)) if (y !== l) { y.qty = l.qty; boxes.get(y)?.(); }
+          check();
+          drawSum();
+        } });
+        boxes.set(l, () => { input.value = l.qty; check(); });
         check();
         return h('div', {}, h('span', { class: 'grow' }, fromOf(l)), input, h('small', {}, x.unit),
-          l.arrived > 0 ? h('small', { title: 'Đã có hàng về nên không bỏ khỏi đơn được' }, `đã về ${l.arrived}`) : iconBtn('close', 'Bỏ khỏi đơn này', () => drop(x, l)), more);
+          l.arrived > 0 ? h('small', { title: 'Đã có hàng về nên không bỏ khỏi đơn được' }, `đã về ${l.arrived}`) : iconBtn('close', l.bundled ? 'Bỏ cả bộ khỏi đơn này' : 'Bỏ khỏi đơn này', () => drop(x, l)), more);
       })));
 
     // Thêm món: các món còn ở Cần mua, chưa có trong đơn.
@@ -79,8 +118,10 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
       all.sort((a, b) => mine(b) - mine(a));
       found.replaceChildren(...all.slice(0, FOUND).map((x) => h('div', { class: 'order-add' }, h('div', { class: 'info' }, itemName(x), h('small', {}, x.lines.map((l) => `${fromOf(l)}: ${l.left}`).join(', '))),
         h('span', {}, `${x.left} ${unitOf(x.unit)}`), h('button', { type: 'button', class: 'btn', 'aria-label': `Thêm ${x.name} ${x.code} vào đơn`, onclick: () => {
-          for (const l of x.lines) pending.splice(pending.findIndex((p) => p.requestId === l.requestId && p.uid === l.uid), 1);
-          items.push(x);
+          const same = (l) => (p) => p.requestId === l.requestId && (p.uid === l.uid || (l.bundled && p.set === l.set));
+          const taken = pending.filter((p) => x.lines.some((l) => same(l)(p)));
+          for (const p of taken) pending.splice(pending.indexOf(p), 1);
+          items.push(...regroup(taken));
           draw();
           table.lastElementChild?.scrollIntoView({ block: 'nearest' });
         } }, icon('plus'), 'Thêm'))), !all.length ? h('p', { class: 'muted' }, pending.length ? 'Không thấy món nào' : 'Không còn món nào phải mua') : all.length > FOUND ? h('p', { class: 'muted' }, `Còn ${all.length - FOUND} món, gõ để tìm`) : '');
@@ -89,10 +130,11 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
       h('div', { class: 'search' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm trong Cần mua', 'aria-label': 'Tìm món để thêm vào đơn', oninput: (e) => { query = e.target.value; drawFound(); } })), found);
 
     // Nhiều món đã có giá ở phiếu trước thì điền một lần. Giá vẫn sửa được từng món trước khi lưu.
-    const oldPrices = h('button', { type: 'button', class: 'btn', onclick: () => { for (const x of items) if (!(x.price > 0)) x.price = lastPrice(x, 0)?.price || 0; draw(); } });
+    const oldPrices = h('button', { type: 'button', class: 'btn', onclick: () => { for (const x of items) if (!(x.price > 0) && !inSetPrice(x)) x.price = lastPrice(x, 0)?.price || 0; draw(); } });
     const draw = () => {
+      boxes.clear();
       table.replaceChildren(...items.map(row));
-      const n = items.filter((x) => !(x.price > 0) && lastPrice(x, 0)).length;
+      const n = items.filter((x) => !(x.price > 0) && !inSetPrice(x) && lastPrice(x, 0)).length;
       oldPrices.hidden = n < 2;
       oldPrices.textContent = `Lấy giá lần trước cho ${n} món`;
       go.disabled = !items.length;
@@ -106,7 +148,7 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
       err.textContent = '';
       try {
         const head = Object.fromEntries(Object.entries(inputs).map(([k, x]) => [k, x.value.trim()]));
-        made = await save(head, items.flatMap((x) => x.lines.map((l) => ({ requestId: l.requestId, uid: l.uid, qty: l.qty, price: x.price }))));
+        made = await save(head, items.flatMap((x) => x.lines.map((l) => ({ requestId: l.requestId, uid: l.uid, qty: l.qty, price: inSetPrice(l) ? 0 : x.price, ...(l.set ? { bundled: Boolean(l.bundled) } : {}) }))));
         dlg.close();
       } catch (x) { err.textContent = x.message; go.disabled = false; }
     } },
@@ -126,7 +168,7 @@ export async function orderDialog(lines) {
   const { number } = await api('GET', '/api/orders/next');
   const names = [...new Map(lines.filter((l) => l.supplier).map((l) => [fold(l.supplier).trim(), l.supplier])).values()];
   return orderForm({
-    title: 'Tạo đơn đặt hàng', action: 'Tạo đơn', items: toItems(lines),
+    title: 'Tạo đơn đặt hàng', action: 'Tạo đơn', items: regroup(lines),
     info: { number, date: today(), supplier: names.length === 1 ? names[0] : '', due: '', note: '' },
     warn: names.length > 1 && `Các món đang ghi nhà cung cấp khác nhau: ${names.join(', ')}.`,
     foot: 'Tạo đơn xong các món thành "Đã đặt". Đơn giá và nhà cung cấp cũng ghi vào phiếu. App chỉ tạo file Excel, bạn tự gửi cho nhà cung cấp.',
@@ -139,8 +181,7 @@ export async function orderDialog(lines) {
 async function editDialog(order) {
   const has = new Set(order.lines.map((x) => `${x.requestId}|${x.line}`));
   const pending = (await api('GET', '/api/to-buy')).filter((l) => ['todo', 'part'].includes(l.status) && !has.has(`${l.requestId}|${l.uid}`));
-  // Cùng món mà khác giá thì để riêng, vì mỗi món trong hộp có một ô giá.
-  const items = [...Map.groupBy(order.lines, (x) => x.price)].flatMap(([, lines]) => toItems(lines.map((x) => ({ ...x, uid: x.line, supplier: order.supplier, due: '', left: Math.round((x.qty + x.rest) * 1e6) / 1e6 }))));
+  const items = regroup(order.lines.map((x) => ({ ...x, bundle: x.bundled ? x.setKey : '', uid: x.line, supplier: order.supplier, due: '', left: Math.round((x.qty + x.rest) * 1e6) / 1e6 })), true);
   return orderForm({
     title: `Sửa đơn ${order.number}`, action: 'Lưu đơn', info: order, items, pending,
     foot: 'Món bỏ ra hoặc giảm số thì phần thiếu trở lại "Chưa mua". Giá và nhà cung cấp vừa đổi được ghi lại vào phiếu. App không báo cho nhà cung cấp, bạn cần gửi lại file.',
@@ -202,12 +243,12 @@ export async function orderView(root, topActions, id) {
     try { order = await api('POST', `/api/orders/${id}/cancel`, { version: order.version }); toast('Đã hủy đơn'); draw(); } catch (e) { toast(e.message, { bad: true }); }
   };
   const row = (x, i) => h('tr', { class: x.changes.length ? 'warn' : '' }, h('td', {}, i + 1),
-    h('td', {}, h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.changes.map((c) => h('p', { class: 'gap' }, icon('alert'), c))),
+    h('td', {}, h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code), withTag(x, null, x.setName)), x.changes.map((c) => h('p', { class: 'gap' }, icon('alert'), c))),
     h('td', {}, x.gone ? `#${x.requestId}` : h('a', { href: `#/request/${x.requestId}` }, `#${x.requestId}`), ` ${[x.project, x.requester].filter(Boolean).join(' · ')}`),
     h('td', { class: 'val' }, `${x.qty} ${unitOf(x.unit)}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`,
       // Dòng còn nằm ở đơn khác thì các đợt là của cả dòng, nên nói rõ.
       order.status !== 'cancelled' && batchText(x) && h('small', { class: 'batches' }, `${x.issued === x.arrived ? '' : 'Cả dòng: '}${batchText(x)}`)),
-    h('td', { class: 'val' }, x.price > 0 ? money(x.price) : '–'), h('td', { class: 'val' }, x.price > 0 ? money(Math.round(x.price * x.qty)) : '–'));
+    h('td', { class: 'val' }, inSetPrice(x) ? 'trong giá bộ' : x.price > 0 ? [money(x.price), x.bundled && h('small', { class: 'batches' }, 'cả bộ')] : '–'), h('td', { class: 'val' }, x.price > 0 ? money(Math.round(x.price * x.qty)) : '–'));
   const page = h('div', { class: 'page' });
   function draw() {
     const live = can.buy && order.status !== 'cancelled';

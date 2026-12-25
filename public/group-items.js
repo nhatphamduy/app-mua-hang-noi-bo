@@ -2,7 +2,8 @@
 import { fold } from './util.js';
 import { codeKey, isDuplicate } from './match.js';
 import { brandKey } from './brands.js';
-import { costOf, fromStock, statusOf, total } from './status.js';
+import { costOf, fromStock, lacksPrice, statusOf, total } from './status.js';
+import { bundleOf, inSetPrice, setName } from './sets.js';
 import { inDepartment } from './departments.js';
 import { unitKey, unitOf } from './units.js';
 
@@ -21,6 +22,7 @@ export function filterBuying(lines, { status = '', department = '', late = false
 
 /**
  * by: 'brand', 'supplier', 'due' (ngày cần), 'project', hoặc 'all' là không chia nhóm. Trả về [{ title, items: [{ name, code, brand, spec, unit, image, link, left, due, lines }] }].
+ * Món của bộ ghi giá chung chỉ gộp với món của bộ giống hệt (l.bundle, xem bundleOf), vì giá của nó không phải giá riêng của món.
  * Cùng món mà khác đơn vị tính thì để riêng, vì số lượng không cộng được. "pcs" và "Cái" là một đơn vị; dòng của phiếu trong lines giữ chữ gốc.
  */
 export function groupItems(lines, by = 'brand') {
@@ -31,7 +33,7 @@ export function groupItems(lines, by = 'brand') {
     const g = groups.get(key);
     const slot = codeKey(l.code) || `tên ${fold(l.name).trim()}`;
     if (!g.near.has(slot)) g.near.set(slot, []);
-    let item = g.near.get(slot).find((x) => isDuplicate(x, l) && unitKey(x.unit) === unitKey(l.unit));
+    let item = g.near.get(slot).find((x) => isDuplicate(x, l) && unitKey(x.unit) === unitKey(l.unit) && (x.bundle || '') === (l.bundle || ''));
     if (!item) {
       item = { ...l, unit: unitOf(l.unit), left: 0, due: '', lines: [] };
       g.near.get(slot).push(item);
@@ -55,19 +57,22 @@ const add = (a, b) => Math.round((a + b) * 1e6) / 1e6;
  */
 export function projectItems(requests, by = 'all') {
   const lines = requests.flatMap((r) => r.lines.filter((l) => l.name).map((l) => ({
-    ...l, requestId: r.id, title: r.header.title || '', supplier: l.supplier || '', left: total(l), due: '', status: statusOf(l), cost: costOf(l), stock: fromStock(l),
+    ...l, bundle: bundleOf(r.lines, l), requestId: r.id, title: r.header.title || '', supplier: l.supplier || '', left: total(l), due: '', status: statusOf(l), cost: costOf(l), stock: fromStock(l),
   })));
   return groupItems(lines, by).map((g) => {
     const items = g.items.map(({ name, code, brand, spec, unit, image, left, lines: at }) => {
       const buy = at.filter((l) => !l.stock);
+      const [first] = at;
       return {
         name, code, brand, spec, unit, image, total: left, lines: at,
+        // Chữ ghi cạnh tên khi giá là giá của cả bộ, trống là giá riêng của món.
+        inSet: !first.bundled ? '' : inSetPrice(first) ? 'trong giá bộ' : `giá cả ${setName(first).replace(/^Bộ/, 'bộ')}`,
         stock: at.filter((l) => l.stock).reduce((n, l) => add(n, l.left), 0),
         issued: at.reduce((n, l) => add(n, l.issued || 0), 0), short: buy.reduce((n, l) => add(n, Math.max(0, l.left - (l.issued || 0))), 0),
-        cost: at.reduce((n, l) => n + l.cost, 0), prices: [...new Set(buy.map((l) => l.price).filter((p) => p > 0))].sort((a, b) => a - b),
-        unpriced: buy.filter((l) => !(l.price > 0)).length, suppliers: [...new Set(at.map((l) => l.supplier).filter(Boolean))],
+        cost: at.reduce((n, l) => n + l.cost, 0), prices: [...new Set(at.filter((l) => !l.stock || l.bundled).map((l) => l.price).filter((p) => p > 0))].sort((a, b) => a - b),
+        unpriced: at.filter(lacksPrice).length, suppliers: [...new Set(at.map((l) => l.supplier).filter(Boolean))],
       };
-    }).sort((a, b) => a.name.localeCompare(b.name, 'vi') || a.code.localeCompare(b.code));
+    }).sort((a, b) => a.name.localeCompare(b.name, 'vi') || a.code.localeCompare(b.code) || a.inSet.localeCompare(b.inSet));
     return { title: g.title, items, cost: items.reduce((n, x) => n + x.cost, 0), unpriced: items.reduce((n, x) => n + x.unpriced, 0) };
   });
 }

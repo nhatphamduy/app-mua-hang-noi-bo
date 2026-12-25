@@ -186,7 +186,7 @@ export function firstProblem(lines) {
     if (!l.name.trim() || !(Number(l.qty) > 0)) return { at, message: `Dòng ${at + 1} chưa có ${l.name.trim() ? 'số lượng' : 'tên thiết bị'}.` };
   }
   for (let at = 1; at < lines.length; at += 1) {
-    const twin = lines.slice(0, at).findIndex((x) => isDuplicate(x, lines[at]));
+    const twin = lines.slice(0, at).findIndex((x) => (x.set || '') === (lines[at].set || '') && isDuplicate(x, lines[at]));
     if (twin >= 0) return { at, message: `Dòng ${at + 1} trùng với dòng ${twin + 1}. Hãy gộp lại.` };
   }
   return null;
