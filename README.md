@@ -201,7 +201,7 @@ Cài đặt > AI đọc dữ liệu > Nhật ký AI ghi ai hỏi, lúc nào, lo�
 
 Nhắn các món cần đặt cho một Zalo Bot, xem bản nháp, trả lời "đồng ý" thì app ghi phiếu và gửi lại file Excel ngay trong đoạn chat. App tự hỏi Zalo có tin mới không nên không cần máy chủ; bot chỉ trả lời khi app đang mở trên máy đã nối. Cần có khóa AI (xem mục Chat AI).
 
-1. Trong Zalo, tìm tài khoản "Zalo Bot Manager", chọn Tạo bot trong menu, đặt tên bắt đầu bằng chữ Bot. Zalo gửi khóa (Bot Token) qua tin nhắn.
+1. Trong Zalo, tìm mini app "Zalo Bot Creator", bấm "Tạo tài khoản Zalo Bot" ở cuối màn hình, đặt tên bắt đầu bằng chữ Bot. Có máy còn vào được từ mục Tạo bot trong đoạn chat với "Zalo Bot Manager". Zalo gửi khóa (Bot Token) qua tin nhắn.
 2. Trong app, mở Cài đặt > Zalo, bấm "Dán khóa" và dán khóa đó. Đừng gửi khóa cho ai: người có khóa điều khiển được bot.
 3. Bấm "Lấy mã ghép", rồi từ điện thoại nhắn mã 6 số đó cho bot. Từ lúc này bot chỉ nghe tài khoản Zalo vừa nhắn đúng mã; người khác và nhóm bị bỏ qua, không được trả lời. Mã dùng một lần, hết hạn sau 10 phút hoặc sau 10 lần sai.
 
@@ -212,15 +212,18 @@ Nhắn được những câu như:
 - "Thêm 3 rơ le MY2N vào phiếu 12"
 - "Gửi file phiếu 12", "gửi lại file"
 - "đồng ý" để ghi, "bỏ" để hủy bản nháp
+- "Hàng nào đã về?", "cảm biến Omron về chưa?", "món nào trễ?", "phiếu nào chưa đặt?"
 
 Món khớp nhiều mã trong danh mục thì bot liệt kê, nhắn "1a" để chọn mã a cho món 1; món thiếu số lượng thì nhắn "2=5". Chưa chọn xong thì chưa đồng ý được. Phiếu lập qua Zalo ở trạng thái "Đang soạn" như phiếu AI soạn, bạn tự bấm "Gửi mua hàng" trong app. File Excel là form chung, không có giá.
 
+- Câu hỏi về hàng đã về, chưa về, trễ, chưa đặt do app tự trả lời từ dữ liệu trên máy, không qua Google, kể cả khi "AI đọc dữ liệu" đang tắt. Nội dung trả lời đi qua Zalo. Câu hỏi khác về phiếu, giá, tồn kho thì AI chỉ trả lời được khi công tắc đó bật.
+- Cài đặt > Zalo có công tắc "Nhắc hàng trễ mỗi sáng", mặc định tắt.
 - Tin nhắn và file đi qua Zalo; câu nhắn được gửi sang Google để AI hiểu, theo đúng công tắc ở Cài đặt > AI đọc dữ liệu. Nhật ký AI ghi các lượt này là "Qua Zalo".
 - Khóa bot và tài khoản đã ghép nằm trong `data/app.db`, không vào bản sao lưu, không trả về trình duyệt. Khi chưa bật đăng nhập thì chỉ cài được trên chính máy chạy app; đã bật thì chỉ quản trị cài được, và bot làm việc bằng quyền của tài khoản đã lấy mã ghép.
 - Gói miễn phí của Zalo Bot cho gửi 3.000 tin mỗi tháng, mỗi file tính là một tin. Mỗi máy cần một bot riêng: hai máy dùng chung một khóa thì tin sẽ chia ngẫu nhiên giữa hai máy.
 - Bản nháp chỉ giữ trong lúc app chạy. Tài liệu của Zalo không nói tin gửi lúc app tắt có được giữ lại hay không.
 
-Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat).
+Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-ask.js` (câu hỏi nhanh).
 
 ## Kiểm tra dữ liệu
 

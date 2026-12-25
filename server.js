@@ -14,6 +14,7 @@ import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './l
 import { chat } from './lib/ai.js';
 import { createZalo } from './lib/zalo.js';
 import { ZALO_RULES, createZaloChat } from './lib/zalo-chat.js';
+import { createAsk } from './lib/zalo-ask.js';
 import { createLookup } from './lib/ai-data.js';
 import { checkData } from './lib/data-check.js';
 import { projectKey, requestName } from './public/status.js';
@@ -289,7 +290,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     return user;
   }
   let zaloNow = null;
+  const zaloAsk = createAsk({ toBuy: store.toBuy, requests: store.allRequests, today: localDay });
   const zaloChat = createZaloChat({
+    status: zaloAsk.answer, reading: aiReads,
     turn: (x) => aiTurn({ ...x, user: zaloNow, more: ZALO_RULES, by: 'Qua Zalo' }),
     agree({ log, header, lines }) {
       const out = agreePlan({ user: zaloNow, input: { log, header: { ...header, date: localDay(), type: REQUEST_TYPES[0] } }, lines });
@@ -301,6 +304,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   });
   const zalo = createZalo({
     getMeta: store.getMeta, setMeta: store.setMeta, fetchImpl, ...zaloOptions,
+    morning: zaloAsk.morning,
     async onMessage(message, to, owner) {
       try { zaloNow = zaloUser(owner); } catch (e) { await to.say(e.message); return; }
       await zaloChat(message, to, owner.header);
@@ -503,6 +507,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['PUT', /^\/api\/zalo$/, (req) => zaloSet(req, ({ key }) => (key ? zalo.connect(key) : zalo.forget()))],
     ['POST', /^\/api\/zalo\/pair$/, (req) => zaloSet(req, ({ header }) => zalo.pair({ userId: req.user?.id ?? null, header: cleanMine(header) }))],
     ['PUT', /^\/api\/zalo\/header$/, (req) => zaloSet(req, ({ header }) => zalo.setHeader(cleanMine(header)))],
+    ['PUT', /^\/api\/zalo\/morning$/, (req) => zaloSet(req, ({ on }) => zalo.setMorning(on === true))],
     ['DELETE', /^\/api\/zalo\/pair$/, (req) => { if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.'); zalo.unpair(); return zalo.status(); }],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],

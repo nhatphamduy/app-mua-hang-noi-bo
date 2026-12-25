@@ -8,6 +8,7 @@ import ExcelJS from 'exceljs';
 import { createApp } from '../server.js';
 import { splitText } from '../lib/zalo.js';
 import { readPicks } from '../lib/zalo-chat.js';
+import { readAsk } from '../lib/zalo-ask.js';
 
 const TOKEN = '123456:khoa-bot-rat-bi-mat';
 const ME = { id: 'zalo-cua-toi', display_name: 'Nhất' };
@@ -57,7 +58,7 @@ async function fakeZalo() {
   return z;
 }
 
-async function open({ dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-zalo-')) } = {}) {
+async function open({ clock, dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-zalo-')) } = {}) {
   const z = await fakeZalo();
   const ai = { inputs: [], answers: [] };
   const fetchImpl = async (url, init) => {
@@ -68,7 +69,7 @@ async function open({ dataDir = mkdtempSync(path.join(tmpdir(), 'dnmh-zalo-')) }
     if (next instanceof Response) return next.clone();
     return Response.json({ steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ reply: '', items: [], ask: [], plan: [], ...next }) }] }] });
   };
-  const app = createApp({ dataDir, fetchImpl, zaloOptions: { delays: { again: 5, first: 20, most: 50 } } });
+  const app = createApp({ dataDir, fetchImpl, zaloOptions: { delays: { again: 5, first: 20, most: 50, morning: 40 }, ...(clock && { clock }) } });
   await new Promise((r) => { app.listen(0, '127.0.0.1', r); });
   let cookie = '';
   const call = async (method, url, body) => {
@@ -287,6 +288,55 @@ test('Zalo: khóa bot không vào bản sao lưu; bật đăng nhập thì bot t
     const [log] = (await call('GET', '/api/ai/log')).data;
     assert.equal(log.by, 'Quản trị');
   } finally { await close(); }
+});
+
+test('Zalo: hỏi hàng đã về, trễ, chưa đặt thì app tự trả lời, không gửi gì sang AI; nhắc sáng mặc định tắt', async () => {
+  let now = new Date();
+  now.setHours(7, 0, 0, 0);
+  const { z, call, say, ai, join, close } = await open({ clock: () => now.getTime() });
+  try {
+    await call('PUT', '/api/ai', { key: 'khoa-ai-thu' });
+    say({ reply: 'AI trả lời.' });
+    await join();
+    assert.match(await z.tell('món nào trễ?'), /Không món nào trễ/);
+    const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE');
+    const { data: r } = await call('POST', '/api/requests', { header: { project: 'Máy A', title: 'Tủ chính', deliveryDate: day(-4) }, lines: [
+      { name: 'Aptomat', brand: 'Schneider', code: 'APT-1', unit: 'Cái', qty: 5 }, { name: 'Cảm biến', brand: 'Omron', code: 'CB-2', unit: 'Cái', qty: 2, note: 'Đã đặt', deliveryDate: day(2) }, { name: 'Van khí', code: 'VK-3', qty: 4, issued: 3, actualDate: day(-1), deliveryDate: day(30) }] });
+    assert.match(await z.tell('phiếu nào chưa đặt'), /Có 1 phiếu đang soạn/);
+    await call('POST', `/api/requests/${r.id}/send`, { on: true, version: r.version });
+    const late = await z.tell('Món nào trễ?');
+    assert.match(late, /Đang trễ hẹn \(1\):\n• Aptomat · Schneider · APT-1: thiếu 5 Cái, hẹn .* \(trễ 4 ngày\), phiếu #\d+, chưa đặt/);
+    assert.match(late, /Đến hẹn trong 3 ngày \(1\):\n• Cảm biến · Omron · CB-2/);
+    assert.match(await z.tell('dự án Máy A trễ gì'), /Đang trễ hẹn \(1\)/);
+    assert.match(await z.tell('dự án Máy B trễ gì'), /Không thấy món nào khớp "may b"/);
+    assert.match(await z.tell('hàng nào đã về'), /Đã về trong 14 ngày qua \(1\):\n• Van khí · VK-3: về 3\/4 ngày/);
+    assert.match(await z.tell('cảm biến omron về chưa'), /^Đang chờ về \(1\):\n• Cảm biến/);
+    assert.match(await z.tell('aptomat về chưa'), /^Chưa đặt \(1\)/);
+    assert.match(await z.tell('phiếu nào chưa đặt'), /Phiếu còn món chưa đặt \(1\):\n• Phiếu Tủ chính \(#\d+\), Máy A: 1 món/);
+    assert.match(await z.tell('biến tần về chưa'), /Không thấy món nào khớp "bien tan"/);
+    assert.equal(ai.inputs.length, 0);
+    // Bật cho AI đọc dữ liệu thì câu app không tìm ra mới chuyển sang AI.
+    await call('PUT', '/api/ai/data', { on: true });
+    assert.equal(await z.tell('biến tần về chưa'), 'AI trả lời.');
+    const count = z.sent.length;
+    await wait(150);
+    assert.equal(z.sent.length, count, 'chưa bật thì không tự nhắn');
+    assert.equal((await call('PUT', '/api/zalo/morning', { on: true })).data.morning, true);
+    await wait(150);
+    assert.equal(z.sent.length, count, 'chưa tới 8 giờ');
+    now = new Date(now.getTime() + 2 * 36e5);
+    await wait(250);
+    assert.equal(z.sent.length, count + 1, 'mỗi ngày một tin');
+    assert.match(z.sent.at(-1).text, /Nhắc hàng hôm nay.*Aptomat/s);
+  } finally { await close(); }
+});
+
+test('Zalo: phân biệt câu hỏi với câu đặt hàng', () => {
+  for (const x of ['đặt 2 aptomat hàng chưa về', 'thêm 2 van vì chưa đặt', 'mua 5 rơ le', 'dự án Máy A: 2 aptomat']) assert.equal(readAsk(x), null, x);
+  assert.deepEqual([readAsk('phiếu 12 về chưa').request, readAsk('phiếu 12 về chưa').words], [12, []]);
+  assert.deepEqual(readAsk('Dự án Máy A trễ gì').words, ['may', 'a']);
+  assert.deepEqual(readAsk('hàng nào trễ ạ').words, []);
+  assert.deepEqual(readAsk('hàng Omron trễ không?').words, ['omron']);
 });
 
 test('Zalo: chia tin dài theo dòng, đọc lựa chọn', () => {

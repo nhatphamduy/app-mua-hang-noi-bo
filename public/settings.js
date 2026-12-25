@@ -220,13 +220,15 @@ async function zaloSection() {
     z.ready && h('button', { type: 'button', class: 'btn', onclick: forget }, 'Ngắt Zalo'),
     h('div', { class: 'set-list' },
       z.error && h('p', { class: 'warn-text' }, icon('alert'), z.error),
-      step(z.ready, z.ready ? `Bot: ${z.bot}` : '1. Tạo bot và dán khóa', z.ready ? h('small', {}, z.running ? 'Đang chờ tin nhắn' : 'Đang dừng') : h('small', {}, 'Trong Zalo, tìm "Zalo Bot Manager", chọn Tạo bot, đặt tên bắt đầu bằng chữ Bot. Zalo gửi khóa qua tin nhắn, chép khóa đó vào đây.'),
+      step(z.ready, z.ready ? `Bot: ${z.bot}` : '1. Tạo bot và dán khóa', z.ready ? h('small', {}, z.running ? 'Đang chờ tin nhắn' : 'Đang dừng') : h('small', {}, 'Trong Zalo, tìm mini app "Zalo Bot Creator", bấm "Tạo tài khoản Zalo Bot", đặt tên bắt đầu bằng chữ Bot. Zalo gửi khóa qua tin nhắn, chép khóa đó vào đây.'),
         h('button', { type: 'button', class: `btn${z.ready ? '' : ' primary'}`, onclick: setKey }, icon('key'), z.ready ? 'Đổi khóa' : 'Dán khóa')),
       z.ready && step(z.owner, z.owner ? `Chỉ nghe: ${z.owner.name || 'tài khoản đã ghép'}` : '2. Ghép tài khoản Zalo của bạn', z.owner ? h('small', {}, `Ghép lúc ${when(z.owner.at)}${z.lastAt ? ` · tin gần nhất ${when(z.lastAt)}` : ''}`) : h('small', {}, 'Người khác nhắn cho bot thì app bỏ qua.'),
         z.owner && h('button', { type: 'button', class: 'btn', onclick: unpair }, 'Bỏ ghép'),
         !z.pairing && h('button', { type: 'button', class: `btn${z.owner ? '' : ' primary'}`, onclick: pair }, z.owner ? 'Ghép lại' : 'Lấy mã ghép')),
       z.pairing && h('div', { class: 'zalo-code', role: 'status' }, h('span', {}, `Từ điện thoại, nhắn mã này cho ${z.bot}`), h('b', {}, z.pairing.code), h('small', {}, `Dùng được tới ${when(z.pairing.until)}. Đừng đưa mã cho người khác.`)),
       z.owner && h('div', { class: 'set-row' }, h('span', { class: 'dot on' }), h('div', { class: 'grow' }, h('b', {}, 'Ghi trên phiếu'), h('small', {}, [z.owner.header.requester || 'chưa có người đề nghị', z.owner.header.department].filter(Boolean).join(' · '))), h('button', { type: 'button', class: 'btn', onclick: names }, icon('edit'), 'Sửa')),
+      z.owner && h('div', { class: 'set-row' }, h('span', { class: `dot${z.morning ? ' on' : ''}` }), h('div', { class: 'grow' }, h('b', {}, 'Nhắc hàng trễ mỗi sáng'), h('small', {}, z.morning ? 'Sau 8 giờ, lúc app đang mở, bot nhắn các món trễ và sắp đến hẹn. Không có thì không nhắn.' : 'Đang tắt')),
+        h('button', { type: 'button', class: 'btn', 'aria-pressed': String(z.morning), onclick: guard(() => save('PUT', '/api/zalo/morning', { on: !z.morning })) }, z.morning ? 'Tắt' : 'Bật')),
       h('p', { class: 'muted' }, 'Tin nhắn và file Excel đi qua Zalo. Câu nhắn được gửi sang Google để AI hiểu, như khung Chat AI.'))));
   draw();
   watch();
