@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, copyText, buyLink, toast, confirmBox, dmy, openDialog } from './util.js';
+import { h, icon, iconBtn, api, copyText, buyLink, toast, confirmBox, dmy, openDialog, download } from './util.js';
 import { requestName } from './status.js';
 import { deviceDialog, findDevice, loadCatalog } from './catalog.js';
 import { setChatReading } from './ai.js';
@@ -126,6 +126,10 @@ async function syncSection() {
       h('li', {}, 'Chép Web app URL (kết thúc bằng /exec), dán vào ô link kết nối trong app rồi bấm Lưu.')),
     area, h('button', { type: 'button', class: 'btn primary', onclick: () => copyText(code, 'Đã chép mã') }, 'Chép mã'));
   });
+  const installer = async (os) => {
+    if (!await confirmBox('Tải file cài?', `File này chứa khóa sửa danh sách chung. Chỉ gửi cho người trong công ty, không đưa lên mạng.${os === 'windows' ? ' Ở máy kia, bấm đúp file để cài.' : ' Ở máy kia, mở Terminal, gõ bash và một dấu cách, kéo file vào rồi bấm Enter.'}`, 'Tải file', { danger: false })) return;
+    download(`/api/sync/installer/${os}`, 'Đang tải file cài về máy');
+  };
   const draw = () => box.replaceChildren(section('Danh sách chung',
     h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua Google Drive. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,
     h('div', { class: 'set-list' },
@@ -134,7 +138,11 @@ async function syncSection() {
         data.folder && h('button', { type: 'button', class: 'btn', onclick: act('POST', {}, 'Đã đồng bộ') }, 'Đồng bộ ngay')),
       data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
       data.folder && data.at && h('p', { class: 'muted' }, `Đồng bộ lúc ${when(data.at)}. Nhận ${data.received} mã, gửi ${data.sent} mã.`),
-      data.web && h('p', { class: 'muted' }, 'Máy khác chỉ cần dán đúng link ở ô trên. Ai có link này đều sửa được danh sách, nên đừng gửi ra ngoài công ty.'),
+      data.web && h('div', { class: 'set-row' },
+        h('div', { class: 'grow' }, h('b', {}, 'Cài app cho máy khác'), h('small', {}, 'File cài có sẵn link này: chạy xong là máy đó tự nối danh sách chung. Máy đã có app thì chạy cũng được, dữ liệu giữ nguyên.')),
+        h('button', { type: 'button', class: 'btn', onclick: () => installer('windows') }, icon('down'), 'Windows'),
+        h('button', { type: 'button', class: 'btn', onclick: () => installer('mac-linux') }, icon('down'), 'Mac, Linux')),
+      data.web && h('p', { class: 'muted' }, 'Máy đã cài app cũng có thể dán link ở ô trên. Ai có link hoặc file cài này đều sửa được danh sách, nên đừng gửi ra ngoài công ty.'),
       !data.folder && h('p', { class: 'muted' }, 'Chưa kết nối. Người tạo cầu nối làm một lần ở dưới, máy khác chỉ dán link.'),
       !data.folder && h('div', { class: 'set-row' }, folder, h('button', { type: 'button', class: 'btn', onclick: script }, 'Lấy mã Apps Script')))));
   draw();

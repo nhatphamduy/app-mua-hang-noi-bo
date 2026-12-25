@@ -139,10 +139,18 @@ chinh() {
     [ -z "$(ls -A "$APP_DIR" 2>/dev/null)" ] || dung "Thư mục $APP_DIR đã có thứ khác bên trong. Hãy đổi tên thư mục đó rồi chạy lại."
     noi "[3/4] Đang tải app..."
     GIT_TERMINAL_PROMPT=0 git clone --quiet --branch main "$REPO" "$APP_DIR" || dung "Tải app không thành công. Kiểm tra mạng rồi chạy lại file này."
-  elif [ ! -e "$APP_DIR/mo-app.sh" ]; then
-    git -C "$APP_DIR" pull --quiet --ff-only || dung "Không cập nhật được app cũ trong $APP_DIR."
+    da_co=''
+  else
+    da_co=1
+    noi "[3/4] Máy đã có app: lấy bản mới, dữ liệu giữ nguyên..."
+    if ! GIT_TERMINAL_PROMPT=0 git -C "$APP_DIR" pull --quiet --ff-only; then
+      [ -e "$APP_DIR/mo-app.sh" ] || dung "Không cập nhật được app cũ trong $APP_DIR."
+      noi "Chưa lấy được bản mới, dùng tiếp bản đang có."
+    fi
   fi
   cd "$APP_DIR" || exit 1
+  # App đang chạy thì tắt để mở lại bằng bản mới và nhận link danh sách chung. Bản cũ chưa có lệnh này thì thôi.
+  if [ -n "$da_co" ] && grep -q "tat: async" lib/uninstall.js 2>/dev/null; then node lib/uninstall.js tat < /dev/null || exit 1; fi
   if [ ! -e node_modules/exceljs/package.json ]; then
     noi "[4/4] Đang cài thư viện..."
     npm ci --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error || dung "Cài thư viện không thành công. Kiểm tra mạng rồi chạy lại file này."
