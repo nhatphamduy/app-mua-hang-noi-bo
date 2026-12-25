@@ -73,6 +73,7 @@ const PATHS = {
   move: 'M4 6h6l2 2h8v11H4zM9 13.5h7m0 0-2.5-2.5m2.5 2.5L13.5 16',
   up: 'm6 15 6-6 6 6',
   note: 'M5 4h14v11l-5 5H5zM14 20v-5h5',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2',
   // Hình minh họa theo loại, dùng khi món chưa có ảnh.
   'm-wire': 'M12 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 7.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM12 18h9M21 16v4',
   'm-lamp': 'M3 9h18v5H3zM6 14v2M12 14v3M18 14v2M7 11.5h10M8 5v1M12 4v2M16 5v1',

@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, fold, openDialog } from './util.js';
+import { h, icon, iconBtn, api, dmy, toast, fold, openDialog } from './util.js';
 import { checkPick, codeKey, matchLine, nameOf, sameItem } from './match.js';
 import { total } from './status.js';
 import { catalog, findVariant, loadCatalog } from './catalog.js';
@@ -233,7 +233,7 @@ const needsList = (p) => p.type === 'request' || p.type === 'add';
 const pending = (m) => m === state.messages.findLast((x) => x.role === 'ai') && m.plan?.length > 0 && !m.done && !m.dropped;
 const PLAN_TEXT = {
   project: (p) => (p.exists ? `Dự án "${p.project}" đã có sẵn` : `Tạo dự án "${p.project}"`),
-  request: (p, n) => `Tạo phiếu ${p.title ? `"${p.title}"` : 'mới'}${p.project ? ` trong dự án "${p.project}"${p.fresh ? ' (dự án mới)' : ''}` : ', chưa ghi dự án'}${p.department ? `, bộ phận ${p.department}` : ''}${n ? `, ${n} món` : ''}`,
+  request: (p, n) => `Tạo phiếu ${p.title ? `"${p.title}"` : 'mới'}${p.project ? ` trong dự án "${p.project}"${p.fresh ? ' (dự án mới)' : ''}` : ', chưa ghi dự án'}${p.department ? `, bộ phận ${p.department}` : ''}${p.due ? `, cần ngày ${dmy(p.due)}` : ''}${p.contract ? `, mã PO ${p.contract}` : ''}${n ? `, ${n} món` : ''}`,
   add: (p, n) => `Thêm ${n || ''} món vào ${p.label}`.replace('  ', ' '),
   device: (p) => `${p.exists ? 'Danh mục đã có' : 'Thêm vào danh mục'}: ${[p.name, p.brand, p.code, p.spec, p.department].filter(Boolean).join(' · ')}`,
 };

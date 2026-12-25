@@ -187,6 +187,52 @@ async function aiSection() {
   return box;
 }
 
+/** Nối app với Zalo Bot: dán khóa bot, ghép tài khoản Zalo bằng mã hiện ở đây. Khóa không bao giờ quay lại trình duyệt. */
+async function zaloSection() {
+  let z = await api('GET', '/api/zalo');
+  const box = h('div', { id: 'zalo' });
+  const save = async (method, url, body) => { z = await api(method, url, body); draw(); watch(); };
+  // Đang chờ người dùng nhắn mã từ điện thoại thì hỏi lại liên tục để hiện ngay khi ghép xong.
+  let timer = null;
+  function watch() {
+    clearTimeout(timer);
+    if (!z.pairing) return;
+    timer = setTimeout(async () => {
+      if (!box.isConnected) return;
+      const before = z;
+      try { z = await api('GET', '/api/zalo'); } catch { /* lần sau hỏi lại */ }
+      if (z.pairing?.code !== before.pairing?.code || z.error !== before.error || z.owner?.at !== before.owner?.at) draw();
+      if (before.pairing && !z.pairing && z.owner && z.owner.at !== before.owner?.at) toast('Đã ghép tài khoản Zalo');
+      watch();
+    }, 2000);
+  }
+  let mine = {};
+  try { mine = JSON.parse(localStorage.getItem('dnmh-me')) || {}; } catch { /* chưa lập phiếu nào */ }
+  const setKey = () => askForm(z.ready ? 'Đổi khóa bot' : 'Dán khóa bot', 'Lưu', [['key', 'Khóa (Bot Token) Zalo gửi cho bạn sau khi tạo bot', { type: 'password', autocomplete: 'off', required: true }]], async ({ key }) => { await save('PUT', '/api/zalo', { key }); toast(`Đã nối với ${z.bot}`); });
+  const pair = guard(() => save('POST', '/api/zalo/pair', { header: z.owner?.header || mine }));
+  const names = () => askForm('Thông tin ghi vào phiếu lập qua Zalo', 'Lưu', [['requester', 'Người đề nghị', { maxlength: 200, value: z.owner.header.requester || '' }], ['department', 'Bộ phận', { maxlength: 200, value: z.owner.header.department || '' }]],
+    (x) => save('PUT', '/api/zalo/header', { header: { ...z.owner.header, ...x } }));
+  const unpair = guard(async () => { if (await confirmBox('Bỏ ghép tài khoản này?', `Bot không trả lời ${z.owner.name || 'tài khoản này'} nữa. Phiếu đã lập vẫn còn.`, 'Bỏ ghép')) await save('DELETE', '/api/zalo/pair'); });
+  const forget = guard(async () => { if (await confirmBox('Ngắt Zalo?', 'App xóa khóa bot và tài khoản đã ghép. Muốn dùng lại thì dán khóa và ghép lại.', 'Ngắt')) await save('PUT', '/api/zalo', { key: '' }); });
+  const step = (done, title, note, ...acts) => h('div', { class: 'set-row' }, h('span', { class: `dot${done ? ' on' : ''}` }), h('div', { class: 'grow' }, h('b', {}, title), note), ...acts);
+  const draw = () => box.replaceChildren(section('Đặt hàng qua Zalo',
+    h('p', {}, 'Nhắn các món cần đặt cho bot, xem bản nháp, trả lời "đồng ý" thì app ghi phiếu và gửi lại file Excel. Bot chỉ trả lời khi app đang mở trên máy này.'),
+    z.ready && h('button', { type: 'button', class: 'btn', onclick: forget }, 'Ngắt Zalo'),
+    h('div', { class: 'set-list' },
+      z.error && h('p', { class: 'warn-text' }, icon('alert'), z.error),
+      step(z.ready, z.ready ? `Bot: ${z.bot}` : '1. Tạo bot và dán khóa', z.ready ? h('small', {}, z.running ? 'Đang chờ tin nhắn' : 'Đang dừng') : h('small', {}, 'Trong Zalo, tìm "Zalo Bot Manager", chọn Tạo bot, đặt tên bắt đầu bằng chữ Bot. Zalo gửi khóa qua tin nhắn, chép khóa đó vào đây.'),
+        h('button', { type: 'button', class: `btn${z.ready ? '' : ' primary'}`, onclick: setKey }, icon('key'), z.ready ? 'Đổi khóa' : 'Dán khóa')),
+      z.ready && step(z.owner, z.owner ? `Chỉ nghe: ${z.owner.name || 'tài khoản đã ghép'}` : '2. Ghép tài khoản Zalo của bạn', z.owner ? h('small', {}, `Ghép lúc ${when(z.owner.at)}${z.lastAt ? ` · tin gần nhất ${when(z.lastAt)}` : ''}`) : h('small', {}, 'Người khác nhắn cho bot thì app bỏ qua.'),
+        z.owner && h('button', { type: 'button', class: 'btn', onclick: unpair }, 'Bỏ ghép'),
+        !z.pairing && h('button', { type: 'button', class: `btn${z.owner ? '' : ' primary'}`, onclick: pair }, z.owner ? 'Ghép lại' : 'Lấy mã ghép')),
+      z.pairing && h('div', { class: 'zalo-code', role: 'status' }, h('span', {}, `Từ điện thoại, nhắn mã này cho ${z.bot}`), h('b', {}, z.pairing.code), h('small', {}, `Dùng được tới ${when(z.pairing.until)}. Đừng đưa mã cho người khác.`)),
+      z.owner && h('div', { class: 'set-row' }, h('span', { class: 'dot on' }), h('div', { class: 'grow' }, h('b', {}, 'Ghi trên phiếu'), h('small', {}, [z.owner.header.requester || 'chưa có người đề nghị', z.owner.header.department].filter(Boolean).join(' · '))), h('button', { type: 'button', class: 'btn', onclick: names }, icon('edit'), 'Sửa')),
+      h('p', { class: 'muted' }, 'Tin nhắn và file Excel đi qua Zalo. Câu nhắn được gửi sang Google để AI hiểu, như khung Chat AI.'))));
+  draw();
+  watch();
+  return box;
+}
+
 /** Chỗ dữ liệu còn thiếu hoặc nghi trùng. Chỉ liệt kê, người dùng tự sửa. */
 async function checkSection() {
   const box = h('div');
@@ -257,7 +303,7 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
 export async function settingsView(root, focus) {
   const parts = [
     ['tai-khoan', 'user', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
-    ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
+    ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
     ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);
   const sections = await Promise.all(parts.map((x) => x[3]()));

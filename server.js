@@ -12,6 +12,8 @@ import { createUpdater } from './lib/update.js';
 import { makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat } from './lib/ai.js';
+import { createZalo } from './lib/zalo.js';
+import { ZALO_RULES, createZaloChat } from './lib/zalo-chat.js';
 import { createLookup } from './lib/ai-data.js';
 import { checkData } from './lib/data-check.js';
 import { projectKey, requestName } from './public/status.js';
@@ -21,7 +23,8 @@ import { buildReport } from './lib/report.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { filterBuying, groupItems } from './public/group-items.js';
-import { matchLine } from './public/match.js';
+import { isDuplicate, matchLine, mergeLine } from './public/match.js';
+import { sameSlot } from './public/sets.js';
 import { depKey, filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
@@ -115,7 +118,7 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const OPEN = new Set(['GET /api/app', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply|zalo)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
@@ -127,7 +130,7 @@ function may({ roles }, need) {
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT }) } = {}) {
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT }), zaloOptions = {} } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir, fetchImpl });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
@@ -193,33 +196,45 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     },
     department: (name) => (depKey(name) ? store.departments.list().find((d) => !d.hidden && depKey(d.name) === depKey(name))?.name || '' : ''),
   };
-  async function aiChat(req) {
-    const { messages, open } = await readJson(req);
+  /** Một lượt AI. adjust: sửa kết quả trước khi ghi nhật ký; by: nơi hỏi, ghi vào nhật ký. */
+  async function aiTurn({ user, messages, open, more = '', by = '', adjust = (x) => x }) {
     const lookup = aiReads() ? createLookup({
       store, requests: () => withApprovals(store.listRequests(), (r) => r.id), getStock: () => stock.get(), today: localDay,
-      allowed: (path) => !auth.enabled() || may(req.user, needOf('GET', path)),
+      allowed: (path) => !auth.enabled() || may(user, needOf('GET', path)),
     }) : null;
     const sent = [];
     let out;
     try {
-      out = await chat({
-        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, fetchImpl, logOf: store.aiLog.get,
+      out = adjust(await chat({
+        key: store.getMeta('aiKey'), messages, devices: store.catalog(), lookup, known, sent, more, day: `${localDay()} (${new Date().toLocaleDateString('vi-VN', { weekday: 'long' })})`, fetchImpl, logOf: store.aiLog.get,
         open: { project: known.project(open?.project), request: known.request(Number(open?.request)) ? Number(open.request) : 0 },
-      });
+      }));
     } finally {
       // Đã gửi đi thì phải có trong nhật ký, kể cả khi AI trả lời lỗi.
-      if (sent.length) out = { ...out, log: store.aiLog.ask({ user: req.user, sent, plan: out?.plan, note: out ? '' : 'AI không trả lời được' }) };
+      if (sent.length) out = { ...out, log: store.aiLog.ask({ user, sent, plan: out?.plan, note: [by, !out && 'AI không trả lời được'].filter(Boolean).join('. ') }) };
     }
     return { ...out, read: sent.slice(1).map((s) => s.label) };
   }
-  /** Người dùng đồng ý bản nháp: app làm theo bản đã lưu ở nhật ký, bằng quyền của người bấm. Món của phiếu do màn hình phiếu ghi sau khi người dùng xem lại. */
-  async function aiAgree(req) {
-    const input = await readJson(req);
+  const aiChat = async (req) => { const { messages, open } = await readJson(req); return aiTurn({ user: req.user, messages, open }); };
+  /** Thêm các dòng vào phiếu đã có, món trùng thì cộng dồn như khi thêm trong màn hình phiếu. */
+  function addLines(id, added) {
+    const r = store.getRequest(id);
+    for (const l of added) {
+      const twin = r.lines.find((x) => sameSlot(x, l) && ((l.variantId && x.variantId === l.variantId) || isDuplicate(x, l, true)));
+      if (twin) mergeLine(twin, l); else r.lines.push(l);
+    }
+    store.updateRequest(id, r);
+  }
+  /**
+   * Người dùng đồng ý bản nháp: app làm theo bản đã lưu ở nhật ký, bằng quyền của người đồng ý.
+   * lines: các món người dùng đã xem lại (qua Zalo). Không có thì màn hình phiếu ghi món sau khi người dùng xem lại, count là số món đó.
+   */
+  function agreePlan({ user, input, lines = null }) {
     const log = store.aiLog.get(input.log);
     if (!log?.plan.length) throw new HttpError(404, 'Không tìm thấy bản nháp này. Hãy nhờ AI soạn lại.');
-    if (auth.enabled() && log.userId !== req.user.id) throw new HttpError(403, 'Bản nháp này của người khác.');
+    if (auth.enabled() && log.userId !== user.id) throw new HttpError(403, 'Bản nháp này của người khác.');
     if (log.done.length >= log.plan.length) throw new HttpError(409, 'Bản nháp này đã làm xong rồi.');
-    const count = Math.max(0, Math.min(2000, Math.trunc(Number(input.count)) || 0));
+    const count = lines ? lines.length : Math.max(0, Math.min(2000, Math.trunc(Number(input.count)) || 0));
     const { done } = log;
     let requestId = null;
     const step = {
@@ -236,13 +251,14 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
         } catch (e) { if (e.status !== 409) throw e; return { text: `Danh mục đã có ${[name, code].filter(Boolean).join(' ')}` }; }
         return { text: `Đã thêm vào danh mục: ${[name, brand, code].filter(Boolean).join(' · ')}` };
       },
-      request({ project, title, department }) {
-        requestId = store.createRequest({ header: { ...(input.header && typeof input.header === 'object' ? input.header : {}), project, title, ...(department && { department }) }, lines: [] }).id;
+      request({ project, title, department, due, contract }) {
+        requestId = store.createRequest({ header: { ...(input.header && typeof input.header === 'object' ? input.header : {}), project, title, ...(department && { department }), ...(due && { deliveryDate: due }), ...(contract && { contract }) }, lines: lines || [] }).id;
         return { text: `Đã tạo phiếu #${requestId}${count ? ` với ${count} món` : ''}, đang soạn`, request: requestId };
       },
       add({ request }) {
         requestId = store.getRequest(request).id;
-        return { text: `Thêm ${count} món vào phiếu #${request}`, request };
+        if (lines) addLines(request, lines);
+        return { text: `${lines ? 'Đã thêm' : 'Thêm'} ${count} món vào phiếu #${request}`, request };
       },
     };
     // Tạo dự án và thiết bị trước, phiếu sau cùng. Việc đã làm ở lần bấm trước thì bỏ qua.
@@ -250,10 +266,54 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     for (const { p, i } of order) {
       if (done.some((d) => d.i === i)) continue;
       done.push({ i, ...step[p.type](p) });
-      store.aiLog.did(log.id, done, req.user);
+      store.aiLog.did(log.id, done, user);
     }
     return { done, requestId };
   }
+  const aiAgree = async (req) => agreePlan({ user: req.user, input: await readJson(req) });
+
+  /** File Excel của phiếu theo form chung. Ô "Người duyệt" còn trống thì ghi tên người đã duyệt đúng nội dung này. */
+  async function requestExcel(id, withPrice = false) {
+    const request = store.getRequest(id);
+    const { state, by } = auth.enabled() ? approval.of(request) : {};
+    const wb = await buildWorkbook(state === 'approved' && !request.header.approver ? { ...request, header: { ...request.header, approver: by } } : request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice });
+    return { wb, name: fileName(request) };
+  }
+
+  /** Người đang dùng app qua Zalo. Đã bật đăng nhập thì phải là tài khoản đã ghép, còn hoạt động và còn quyền sửa. */
+  function zaloUser(owner) {
+    if (!auth.enabled()) return null;
+    const user = auth.users().find((u) => u.id === owner.userId && u.active);
+    if (!user) throw new HttpError(403, 'App đã bật đăng nhập. Hãy mở Cài đặt > Zalo trong app và ghép lại tài khoản này.');
+    if (!may(user, 'edit')) throw new HttpError(403, 'Tài khoản của bạn trong app không có quyền lập phiếu.');
+    return user;
+  }
+  let zaloNow = null;
+  const zaloChat = createZaloChat({
+    turn: (x) => aiTurn({ ...x, user: zaloNow, more: ZALO_RULES, by: 'Qua Zalo' }),
+    agree({ log, header, lines }) {
+      const out = agreePlan({ user: zaloNow, input: { log, header: { ...header, date: localDay(), type: REQUEST_TYPES[0] } }, lines });
+      pushSoon();
+      return out;
+    },
+    async excelOf(id) { const { wb, name } = await requestExcel(id); return { name, data: Buffer.from(await wb.xlsx.writeBuffer()) }; },
+    catalog: store.catalog, project: known.project, request: (id) => store.allRequests().find((r) => r.id === id) || null,
+  });
+  const zalo = createZalo({
+    getMeta: store.getMeta, setMeta: store.setMeta, fetchImpl, ...zaloOptions,
+    async onMessage(message, to, owner) {
+      try { zaloNow = zaloUser(owner); } catch (e) { await to.say(e.message); return; }
+      await zaloChat(message, to, owner.header);
+    },
+  });
+  const cleanMine = (x) => Object.fromEntries(['requester', 'position', 'department', 'checker', 'approver'].map((k) => [k, String(x?.[k] ?? '').trim().slice(0, 200)]).filter(([, v]) => v));
+  /** Nối Zalo cho phép điều khiển app từ xa: chưa bật đăng nhập thì chỉ làm được trên chính máy đang chạy app. */
+  const zaloSet = async (req, work) => {
+    const input = await readJson(req);
+    if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.');
+    await work(input);
+    return zalo.status();
+  };
 
   const routes = [
     // Để lần mở sau biết cổng này đang là app này hay phần mềm khác. Không trả về dữ liệu gì.
@@ -439,6 +499,11 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     }],
     ['POST', /^\/api\/ai\/chat$/, aiChat],
     ['POST', /^\/api\/ai\/agree$/, aiAgree],
+    ['GET', /^\/api\/zalo$/, (req) => { const { pairing, ...x } = zalo.status(); return { ...x, pairing: auth.enabled() || isLocal(req) ? pairing : null }; }],
+    ['PUT', /^\/api\/zalo$/, (req) => zaloSet(req, ({ key }) => (key ? zalo.connect(key) : zalo.forget()))],
+    ['POST', /^\/api\/zalo\/pair$/, (req) => zaloSet(req, ({ header }) => zalo.pair({ userId: req.user?.id ?? null, header: cleanMine(header) }))],
+    ['PUT', /^\/api\/zalo\/header$/, (req) => zaloSet(req, ({ header }) => zalo.setHeader(cleanMine(header)))],
+    ['DELETE', /^\/api\/zalo\/pair$/, (req) => { if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.'); zalo.unpair(); return zalo.status(); }],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],
     ['POST', /^\/api\/kits$/, async (req) => { store.createKit(await readJson(req)); return store.kits(); }],
@@ -517,11 +582,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
       if (req.method === 'GET' && excel) {
-        const request = store.getRequest(Number(excel[1]));
-        // Ô "Người duyệt" còn trống thì ghi tên người đã duyệt đúng nội dung này.
-        const { state, by } = auth.enabled() ? approval.of(request) : {};
-        const wb = await buildWorkbook(state === 'approved' && !request.header.approver ? { ...request, header: { ...request.header, approver: by } } : request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice: URL.parse(req.url, 'http://x').searchParams.has('price') });
-        await sendExcel(res, wb, fileName(request));
+        const { wb, name } = await requestExcel(Number(excel[1]), URL.parse(req.url, 'http://x').searchParams.has('price'));
+        await sendExcel(res, wb, name);
         return;
       }
       for (const [method, pattern, handler] of routes) {
@@ -553,7 +615,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       sendJson(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'App gặp lỗi. Xem chi tiết ở cửa sổ đang chạy app.', ...(e.needPassword && { needPassword: true }) });
     }
   });
-  server.on('close', () => { clearTimeout(pushTimer); store.close(); });
+  server.on('listening', () => zalo.start());
+  server.on('close', () => { clearTimeout(pushTimer); zalo.stop(); store.close(); });
   server.backup = store.backup;
   server.sync = store.sync;
   /** Bộ cài kèm sẵn link kết nối trong ket-noi.txt: máy mới nối một lần, ngắt rồi thì không tự nối lại. */
