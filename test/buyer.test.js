@@ -174,3 +174,18 @@ test('hàng về nhiều đợt: đơn hiện đủ các đợt, sửa phiếu k
   assert.equal(store.getRequest(r.id).lines[0].arrivals, undefined);
   assert.equal(store.getRequest(r.id).lines[0].actualDate, '2026-12-20');
 });
+
+test('ghi chú của người mua: ghi vào nhiều phiếu một lần, không đụng ghi chú của người đề nghị, không vào đơn gửi nhà cung cấp', async () => {
+  const [a, b] = [await sent({ project: 'GC1' }, [line('Van', 'GC-1', 10, { note: 'gấp' }), line('Dây', 'GC-2', 4)]), await sent({ project: 'GC2' }, [line('Van', 'GC-1', 5)])];
+  const lines = [{ requestId: a.id, uid: a.lines[0].uid }, { requestId: b.id, uid: b.lines[0].uid }];
+  assert.equal((await api('POST', '/api/to-buy/note', { lines, note: ' chờ báo giá ' })).status, 200);
+  const read = async (r) => (await api('GET', `/api/requests/${r.id}`)).data.lines.map((l) => [l.note, l.buyNote]);
+  assert.deepEqual([await read(a), await read(b)], [[['gấp', 'chờ báo giá'], ['', '']], [['', 'chờ báo giá']]]);
+  assert.equal((await api('GET', '/api/to-buy')).data.find((l) => l.requestId === a.id && l.code === 'GC-1').buyNote, 'chờ báo giá');
+  // Một dòng không còn thì không ghi dòng nào.
+  assert.equal((await api('POST', '/api/to-buy/note', { lines: [...lines, { requestId: a.id, uid: 'mat' }], note: 'x' })).status, 409);
+  assert.deepEqual(await read(b), [['', 'chờ báo giá']]);
+  const { data: order } = await api('POST', '/api/orders', { date: DAY, supplier: 'NCC', lines: [{ requestId: a.id, uid: a.lines[0].uid, qty: 10, price: 100 }] });
+  assert.doesNotMatch(JSON.stringify(order), /chờ báo giá/);
+  assert.deepEqual((await read(a))[0], ['gấp. Đã đặt', 'chờ báo giá']);
+});

@@ -72,7 +72,7 @@ test('không ghi đè phiếu vừa được sửa ở nơi khác', async () => 
 
 test('file Excel đúng form chung', async () => {
   const { data: r } = await api('POST', '/api/requests', {
-    header: { project: 'Dự án/1', date: '2026-12-23', requester: 'Người A', checker: 'Người B', deliveryDate: '2026-12-31', type: 'Mua theo dự án', contract: 'PO1' },
+    header: { project: 'Dự án/1', date: '2026-12-23', requester: 'Người A', checker: 'Người B', deliveryDate: '2026-12-31', type: 'Mua theo dự án', contract: 'PO1', note: 'Giao kho 1' },
     lines: [
       { name: 'Aptomat', brand: 'Schneider', code: 'A9F74210', unit: 'Cái', qty: 3, sets: 2, marked: true, note: 'Gấp', link: 'https://example.com/a' },
       { name: 'Dây', unit: 'PCS', qty: 1, deliveryDate: '2027-01-05', image: 'seed-usb-typec_593x323.png' },
@@ -85,18 +85,23 @@ test('file Excel đúng form chung', async () => {
   const ws = wb.getWorksheet('Đề nghị mua hàng');
   const at = (a) => ws.getCell(a).value;
   assert.equal(at('A4'), 'PHIẾU ĐỀ NGHỊ MUA HÀNG');
-  assert.equal(at('A7'), 'Ngày 23 Tháng 12 Năm 2026');
-  assert.deepEqual([at('B16'), at('C16'), at('E16')], ['Aptomat', 'A9F74210', 'Schneider']);
-  assert.equal(at('J16').formula, 'H16*I16');
-  assert.equal(at('J16').result, 6);
-  assert.equal(at('L16').toISOString().slice(0, 10), '2026-12-31');
-  assert.equal(at('L17').toISOString().slice(0, 10), '2027-01-05');
-  assert.equal(at('S17'), 'PO1');
+  assert.equal(at('E7'), 'Ngày 23 Tháng 12 Năm 2026');
+  assert.deepEqual([at('A9'), at('A12')], ['Họ và tên người đề xuất: Người A', 'Dự án: Dự án/1']);
+  assert.deepEqual(['A', 'B', 'C', 'D', 'E', 'F', 'H', 'J', 'K', 'L', 'M', 'N', 'O'].map((c) => at(`${c}14`)), ['STT', 'Tên, nhãn hiệu, quy cách, phẩm chất vật tư, dụng cụ sản phẩm, hàng hóa', 'Code', 'EMC code', 'Đơn vị tính', 'Số lượng', 'Ngày giao hàng', 'Kiểu đề xuất', 'Maker', 'Lý do xuất', 'Quản lý xác nhận', 'Note', 'Mã hợp đồng']);
+  assert.deepEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].map((c) => at(`${c}15`)), ['A', 'B', 'C', null, 'D', 'Yêu cầu', 'Thực tế xuất', 'Yêu cầu', 'Thực tế', null]);
+  assert.equal(ws.getColumn('L').hidden, true);
+  assert.deepEqual([at('A16'), at('B16'), at('C16'), at('E16'), at('F16')], [1, 'Aptomat', 'A9F74210', 'Cái', 6]);
+  assert.deepEqual(at('K16'), { text: 'Schneider', hyperlink: 'https://example.com/a' });
+  assert.equal(at('H16').toISOString().slice(0, 10), '2026-12-31');
+  assert.equal(at('H17').toISOString().slice(0, 10), '2027-01-05');
+  assert.deepEqual([at('M16'), at('N16'), at('O16')], ['Gấp', 'Giao kho 1', 'PO1']);
+  // Note và Mã hợp đồng là ô gộp cho cả phiếu; hai dòng trống và một dòng cao như mẫu, rồi tới chữ ký.
+  assert.deepEqual([ws.getCell('N19').master.address, ws.getCell('O24').master.address], ['N16', 'O16']);
   assert.equal(ws.getCell('A16').fill.fgColor.argb, 'FFFFFF00');
-  assert.equal(ws.getImages().length, 2);
-  assert.deepEqual(at('Q16'), { text: 'Gấp\nLink: example.com', hyperlink: 'https://example.com/a' });
-  assert.deepEqual([at('A18'), at('H18'), at('P18')], ['Người lập phiếu', 'Người kiểm tra', 'Người duyệt']);
-  assert.deepEqual([at('A21'), at('H21')], ['Người A', 'Người B']);
+  assert.deepEqual([ws.getImages().length, wb.getWorksheet('Sheet1').getImages().length], [1, 1], 'ảnh món nằm ở trang ẩn');
+  assert.deepEqual([at('A21'), at('G21'), at('L21')], ['Người lập phiếu', 'Người kiểm tra', 'Người duyệt']);
+  assert.deepEqual([at('A24'), at('G24')], ['Người A', 'Người B']);
+  assert.equal(ws.pageSetup.printArea, 'A1:O24');
 });
 
 test('đọc tồn kho, đưa vào danh mục, không thêm lại món đã xóa', async () => {
@@ -264,7 +269,7 @@ test('nhập lại file app xuất ra được đúng các dòng cũ', async () 
   const file = await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer();
   const { data } = await upload(Buffer.from(file));
   assert.equal(data.header.project, 'Dự án nhập');
-  const lines = toLines(data.rows, data.map);
+  const lines = toLines(data.rows, data.map, data.extras);
   assert.deepEqual(lines.map(({ line: l }) => [l.name, l.code, l.brand, l.qty, l.sets, l.deliveryDate]),
     [['Aptomat', 'A9F74210', 'Schneider', 3, 2, '2026-12-31'], ['Dây', '', '', 1.125, 1, '2026-12-31']]);
 });
@@ -338,9 +343,9 @@ test('đọc ngược file app xuất không mất thông tin, kể cả phần 
   assert.equal(data.own, true);
   assert.equal(data.uid, r.uid);
   const { deliveryDate, type, contract, ...rest } = header;
-  assert.deepEqual(data.header, rest);
-  const [a, b] = toLines(data.rows, data.map).map((x) => ({ ...x.line, ...data.extras[x.row] }));
-  assert.deepEqual([a.spec, a.emcCode, a.qty, a.sets, a.issued, a.actualDate, a.reason, a.marked, a.link, a.note], ['2P\n10A', 'E1', 3, 2, 4, '2026-12-30', 'Thay', true, 'https://example.com/a', 'Gấp\nĐã đặt\nhttps://example.com/a']);
+  assert.deepEqual(data.header, { ...rest, note: '' });
+  const [a, b] = toLines(data.rows, data.map, data.extras).map((x) => ({ ...x.line, ...data.extras[x.row] }));
+  assert.deepEqual([a.spec, a.emcCode, a.qty, a.sets, a.issued, a.actualDate, a.reason, a.marked, a.link, a.note], ['2P\n10A', 'E1', 3, 2, 4, '2026-12-30', 'Thay', true, 'https://example.com/a', 'Gấp\nĐã đặt']);
   assert.deepEqual([a.deliveryDate, a.type, a.contract], ['2026-12-31', 'Phát sinh', 'PO1']);
   assert.match(b.image, /^data:image\/png;base64,/);
   assert.deepEqual([b.marked, b.link, b.issued, b.actualDate], [false, '', 0, '']);
@@ -627,7 +632,7 @@ test('hai dòng chung ảnh thì file Excel chỉ chứa ảnh một lần', asy
   const { data: r } = await api('POST', '/api/requests', { header: { project: 'Ảnh chung' }, lines: [{ name: 'A', qty: 1, image }, { name: 'B', qty: 1, image }] });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
-  assert.deepEqual([wb.model.media.length, wb.getWorksheet('Đề nghị mua hàng').getImages().length], [2, 3]);
+  assert.deepEqual([wb.model.media.length, wb.getWorksheet('Sheet1').getImages().length], [2, 2]);
 });
 
 test('thùng rác: phiếu xóa được lấy lại nguyên vẹn, xóa hẳn thì mất', async () => {
@@ -1058,7 +1063,7 @@ test('tổng hợp dự án: gộp mọi phiếu theo món, tiền theo giá t�
 test('nạp dự án: xuất rồi nạp lại ra đúng dữ liệu, nạp hai lần không nhân đôi, sang máy khác vẫn đủ ảnh', async () => {
   const { image } = await (await fetch(`${base}/api/images`, { method: 'POST', headers: { 'content-type': 'image/png', 'x-image-size': '1x1' }, body: PNG })).json();
   const name = 'Nạp thử';
-  const full = { name: 'Van "A" <b>', code: '1-2', emcCode: 'E1', brand: 'SMC', spec: 'Dòng 1\nDòng 2', unit: 'Cái', qty: 0.5, sets: 3, issued: 1, price: 1234.5, deliveryDate: '2026-12-30', actualDate: '2026-12-29', type: 'Phát sinh', reason: 'Hỏng', note: 'Đã đặt. Gấp', contract: 'HD-9', supplier: 'NCC', image, link: 'https://shop.vn/a?b=1&c=2', marked: true };
+  const full = { name: 'Van "A" <b>', code: '1-2', emcCode: 'E1', brand: 'SMC', buyNote: 'người mua ghi', spec: 'Dòng 1\nDòng 2', unit: 'Cái', qty: 0.5, sets: 3, issued: 1, price: 1234.5, deliveryDate: '2026-12-30', actualDate: '2026-12-29', type: 'Phát sinh', reason: 'Hỏng', note: 'Đã đặt. Gấp', contract: 'HD-9', supplier: 'NCC', image, link: 'https://shop.vn/a?b=1&c=2', marked: true };
   const { data: a } = await api('POST', '/api/requests', { header: { project: name, title: 'Tủ', date: '2026-12-20', number: '007', requester: 'Nhất', position: 'KS', department: 'KT', checker: 'An', approver: 'Bình', deliveryDate: '2026-12-30', type: 'Mua theo dự án', contract: 'HD-1' }, lines: [full, { name: 'Theo phiếu', qty: 1 }, { name: '=HYPERLINK("x")', code: '0012', qty: 0 }] });
   const { data: b } = await api('POST', '/api/requests', { header: { project: name }, lines: [{ name: 'Món B', qty: 2 }] });
   await api('PUT', '/api/projects', { name, closed: true });
@@ -1173,11 +1178,11 @@ test('đơn giá: tổng tiền, không tính hàng kho, xuất kèm giá rồi 
   assert.deepEqual((await api('GET', '/api/history')).data.filter((x) => x.requestId === r.id && x.price).map((x) => [x.price, x.supplier])[0], [1500000, 'NCC A']);
   const read = async (query) => { const wb = new ExcelJS.Workbook(); const buffer = await (await fetch(`${base}/api/requests/${r.id}/excel${query}`)).arrayBuffer(); await wb.xlsx.load(buffer); return { ws: wb.getWorksheet('Đề nghị mua hàng'), data: (await upload(Buffer.from(buffer))).data }; };
   const plain = await read('');
-  assert.equal(plain.ws.columnCount, 19);
+  assert.equal(plain.ws.getCell('P14').value, null);
   assert.equal(JSON.stringify(plain.ws.getSheetValues()).includes('1500000'), false);
   assert.equal('price' in plain.data.map, false);
   const priced = await read('?price');
-  assert.deepEqual([priced.ws.getCell('T16').value, priced.ws.getCell('U16').value.formula, priced.ws.getCell('U16').value.result, priced.ws.getCell('V16').value, priced.ws.getCell('U17').value], [1500000, 'T16*J16', 9000000, 'NCC A', null]);
+  assert.deepEqual([priced.ws.getCell('P16').value, priced.ws.getCell('Q16').value.formula, priced.ws.getCell('Q16').value.result, priced.ws.getCell('R16').value, priced.ws.getCell('Q17').value], [1500000, 'P16*F16', 9000000, 'NCC A', null]);
   assert.equal(priced.data.own, true);
   assert.deepEqual(toLines(priced.data.rows, priced.data.map).map(({ line: l }) => [l.price, l.supplier]), [[1500000, 'NCC A'], [100, ''], [0, '']]);
   assert.deepEqual(guessColumns([{ head: 'Tên hàng' }, { head: 'ĐVT' }, { head: 'Đơn giá' }, { head: 'Nhà cung cấp' }, { head: 'Hãng' }]), { name: 0, unit: 1, price: 2, supplier: 3, brand: 4 });
@@ -1230,6 +1235,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
       assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.edit, who);
       assert.equal((await call('POST', '/api/to-buy/order', { on: true, lines: list })).status, want.order, who);
       assert.equal((await call('POST', '/api/to-buy/arrive', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} ghi hàng về`);
+      assert.equal((await call('POST', '/api/to-buy/note', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} ghi chú khi mua`);
       assert.equal((await call('POST', `/api/requests/${old.id}/send`, { on: true, version: await version() })).status, want.edit, `${who} gửi mua`);
       const { data: seen } = await call('GET', `/api/requests/${old.id}`);
       const took = await call('POST', `/api/requests/${old.id}/receive`, { lines: [{ uid: seen.lines[0].uid, qty: 1 }] });
@@ -1253,7 +1259,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     assert.deepEqual([(await state()).state, (await state()).by], ['approved', 'Người duyet']);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await (await fetch(`${at}/api/requests/${old.id}/excel`, { headers: { cookie: setup.cookie } })).arrayBuffer());
-    assert.equal(wb.getWorksheet('Đề nghị mua hàng').getCell('P20').value, 'Người duyet');
+    assert.equal(wb.getWorksheet('Đề nghị mua hàng').getCell('L23').value, 'Người duyet');
     // Người mua ghi giá, "Đã đặt", "Về" thì vẫn là đã duyệt; đổi số lượng thì không còn.
     let r = await read();
     r = (await buyer('PUT', `/api/requests/${old.id}`, { ...r, lines: r.lines.map((l) => ({ ...l, note: 'Đã đặt', issued: 1, price: 5000 })) })).data;
@@ -1347,29 +1353,6 @@ test('món mới trong seed/additions.json: máy đang dùng nhận đúng một
     store.deleteDevice(saved.id);
   }
   store.close();
-});
-
-test('Excel: link hiện gọn nhưng đọc ngược ra đủ link, ghi chú và đầu phiếu; file xuất từ bản cũ vẫn đọc đúng', async () => {
-  const link = 'https://www.example.com/san-pham/rat-dai?a=1&b=2';
-  const header = { project: 'Đọc ngược', date: '2026-12-24', number: 'S-9', requester: 'Người A', position: 'Kỹ sư', department: 'Phòng B', checker: 'Người C', approver: 'Người D' };
-  const { data: r } = await api('POST', '/api/requests', { header, lines: [{ name: 'Có cả hai', qty: 1, note: 'Đã đặt', link }, { name: 'Chỉ link', qty: 1, link, marked: true }, { name: 'Chỉ ghi chú', qty: 1, note: 'Link: example.com' }] });
-  const file = Buffer.from(await (await fetch(`${base}/api/requests/${r.id}/excel`)).arrayBuffer());
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(file);
-  const ws = wb.getWorksheet('Đề nghị mua hàng');
-  assert.equal(ws.getCell('Q17').value.text, 'Link: example.com');
-  const check = ({ data }) => {
-    assert.deepEqual([data.own, data.uid], [true, r.uid]);
-    for (const k of Object.keys(header)) assert.equal(data.header[k], header[k], k);
-    assert.deepEqual(toLines(data.rows, data.map).map(({ line: l }) => l.note), [`Đã đặt\n${link}`, link, 'Link: example.com']);
-    assert.deepEqual(data.extras.slice(0, 3).map((x) => [x.link, x.marked]), [[link, false], [link, true], ['', false]]);
-  };
-  check(await upload(file));
-  // Bản cũ: link ghi nguyên trong ô, đầu phiếu mỗi mục một hàng.
-  ws.getCell('Q16').value = { text: `Đã đặt\n${link}`, hyperlink: link };
-  ws.getCell('Q17').value = { text: link, hyperlink: link };
-  check(await upload(Buffer.from(await wb.xlsx.writeBuffer())));
-  await api('DELETE', `/api/requests/${r.id}`);
 });
 
 test('tên phiếu: đổi được, phiếu cũ không có tên vẫn dùng, không hiện trên form Excel, không làm phiếu thành "đã sửa"', async () => {

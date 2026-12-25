@@ -4,10 +4,11 @@ import { arriveDialog } from './arrive.js';
 import { findVariant, loadCatalog } from './catalog.js';
 import { nameOf } from './match.js';
 import { loadStock, stockDialog, stockOf, stockTag } from './stock.js';
-import { lateness, projectKey, SOON_DAYS } from './status.js';
+import { lateness, projectKey, SOON_DAYS, withoutOrdered } from './status.js';
 import { can } from './session.js';
 import { departmentFilter, inDepartment } from './departments.js';
 import { orderDialog } from './orders.js';
+import { noteField } from './buy-note.js';
 
 const UNAPPROVED = { none: 'chưa gửi duyệt', sent: 'chờ duyệt', returned: 'bị trả lại', changed: 'đã sửa sau khi duyệt' };
 
@@ -66,6 +67,24 @@ export async function toBuyView(root, { openFile }) {
   const reload = async () => { lines = await api('GET', '/api/to-buy'); draw(); };
   /** Món có ở quá nhiều phiếu thì chỉ hiện vài phiếu cần sớm nhất. */
   const short = (pills) => (pills.length <= PILLS + 1 ? pills : [...pills.slice(0, PILLS), h('button', { type: 'button', class: 'pill act', onclick: (e) => e.currentTarget.replaceWith(...pills.slice(PILLS)) }, `và ${pills.length - PILLS} phiếu nữa`)]);
+  const saveNote = async (picked, v) => {
+    try {
+      await api('POST', '/api/to-buy/note', { lines: picked.map(({ requestId, uid }) => ({ requestId, uid })), note: v });
+      const keys = new Set(picked.map(keyOf));
+      for (const l of lines) if (keys.has(keyOf(l))) l.buyNote = v;
+      toast('Đã lưu ghi chú');
+    } catch (e) { toast(e.message, { bad: true }); }
+  };
+  /** Người đề nghị ghi gì thì chỉ xem, người mua ghi ở ô bên dưới. Món gộp nhiều phiếu mà ghi chú khác nhau thì mỗi phiếu một ô, để không đè mất. */
+  const notes = (x) => {
+    const own = [...new Map(x.lines.map((l) => [keyOf(l), l])).values()];
+    const said = own.map((l) => [l, withoutOrdered(l.note).join('. ')]).filter(([, text]) => text);
+    const same = new Set(own.map((l) => l.buyNote)).size === 1;
+    const input = (picked, label) => (can.buy ? noteField(x.name, picked[0].buyNote, null, { label, onchange: (v) => saveNote(picked, v) })
+      : picked[0].buyNote && h('p', { class: 'said' }, icon('note'), h('b', {}, `${label || 'Người mua'}:`), ` ${picked[0].buyNote}`));
+    return [...said.map(([l, text]) => h('p', { class: 'said' }, icon('user'), h('b', {}, `${l.requester || `Phiếu #${l.requestId}`}:`), ` ${text}`)),
+      ...(same ? [input(own)] : own.map((l) => input([l], `#${l.requestId} ${l.requester || ''}`.trim())))].filter(Boolean);
+  };
   const row = (x) => {
     // Dòng nằm trong đơn thì đặt thêm hay bỏ đặt đều làm ở đơn, không bấm "Đặt" ở đây.
     const quick = !x.lines.some((l) => l.partly || l.orders.length);
@@ -86,7 +105,8 @@ export async function toBuyView(root, { openFile }) {
         h('div', { class: 'pills' }, stockTag(inStock, () => stockDialog(inStock)), short(x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: ['Mở phiếu', isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
           `${fromOf(l)}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`))),
           arrived > 0 && h('span', { class: 'pill' }, icon('truck'), `Đã về ${arrived}`),
-          [...new Map(x.lines.flatMap((l) => l.orders).map((o) => [o.id, o])).values()].map((o) => h('a', { class: 'pill', href: `#/order/${o.id}`, title: 'Mở đơn đặt hàng' }, icon('sheet'), o.number)))),
+          [...new Map(x.lines.flatMap((l) => l.orders).map((o) => [o.id, o])).values()].map((o) => h('a', { class: 'pill', href: `#/order/${o.id}`, title: 'Mở đơn đặt hàng' }, icon('sheet'), o.number))),
+        notes(x)),
       h('div', { class: 'need-qty' }, h('b', {}, x.left), h('small', {}, x.unit)),
       h('div', { class: 'buy-acts' }, /^https?:/.test(x.link || '') && buyLink(x.link),
         can.buy && (waiting || ordered) && h('button', { type: 'button', class: `state${ordered ? ' on' : ''}`, 'aria-pressed': String(ordered), onclick: mark(x, waiting) }, icon('cart'), 'Đặt'),

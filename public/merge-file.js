@@ -4,7 +4,7 @@ import { dueOf, fromStock, markOrdered, noteParts, statusOf, total, withoutOrder
 
 // Các ô khác của dòng: chỉ nói là đổi, không liệt kê từng chữ.
 const REST = [['name', 'tên'], ['spec', 'quy cách'], ['brand', 'hãng'], ['unit', 'đơn vị tính'], ['emcCode', 'EMC code'], ['reason', 'lý do'], ['link', 'link mua']];
-const HEADER = [['project', 'Dự án'], ['date', 'Ngày lập'], ['number', 'Số'], ['requester', 'Người đề nghị'], ['position', 'Chức vụ'], ['department', 'Bộ phận'], ['checker', 'Người kiểm tra'], ['approver', 'Người duyệt']];
+const HEADER = [['project', 'Dự án'], ['date', 'Ngày lập'], ['number', 'Số'], ['requester', 'Người đề nghị'], ['position', 'Chức vụ'], ['department', 'Bộ phận'], ['checker', 'Người kiểm tra'], ['approver', 'Người duyệt'], ['note', 'Note chung']];
 const plain = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const show = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').reverse().join('/') : v || 'trống');
 const isOrdered = (note) => noteParts(note).some((x) => x.toLowerCase() === ORDERED.toLowerCase());
@@ -45,6 +45,8 @@ export function mergeFile(old, { header, lines }, { buying = false, hasPrice = f
     if (!hasPrice || !(l.price > 0)) l.price = o.price || 0;
     if (!hasPrice || !l.supplier) l.supplier = o.supplier || '';
     const bought = statusOf(o);
+    // Ghi chú của người mua là của người mua: họ mở file thì giữ bản trong app, người đề nghị mở thì lấy theo file.
+    if (l.buyNote === undefined || (buying && o.buyNote)) l.buyNote = o.buyNote || '';
     if (buying) {
       l.issued = o.issued || 0;
       l.actualDate = o.actualDate || '';
@@ -64,6 +66,7 @@ export function mergeFile(old, { header, lines }, { buying = false, hasPrice = f
     }
     if (ownNote(l.note) !== ownNote(o.note)) say(`${nameOf(l)}: đổi ghi chú`);
     if (!buying) {
+      if (plain(l.buyNote) !== plain(o.buyNote)) say(`${nameOf(l)}: người mua ghi ${l.buyNote ? `"${plain(l.buyNote)}"` : 'trống'}`);
       if ((l.issued || 0) !== (o.issued || 0)) say(`${nameOf(l)}: đã về ${o.issued || 0} thành ${l.issued || 0}`, (l.issued || 0) < (o.issued || 0));
       else if (isOrdered(l.note) !== isOrdered(o.note)) say(`${nameOf(l)}: ${isOrdered(l.note) ? 'đã đặt' : 'bỏ dấu đã đặt'}`, !isOrdered(l.note));
       if (hasPrice && (l.price || 0) !== (o.price || 0)) say(`${nameOf(l)}: đổi đơn giá`);

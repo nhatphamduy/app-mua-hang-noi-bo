@@ -48,7 +48,7 @@ Nút "Người đề nghị | Người mua hàng" ở thanh bên trái đổi m�
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
-- **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào cột Ghi chú; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
+- **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
 
 ## Gửi mua hàng
 
@@ -66,6 +66,12 @@ Khi chưa bật đăng nhập, app hiểu là mỗi người dùng một máy v�
 4. Người đề nghị mở Theo dõi, bấm "Cập nhật từ Excel".
 
 Sửa phiếu sau khi đã gửi thì app nhắc gửi lại file, mỗi lần mở phiếu một lần. Sổ "Đã nhận" chỉ có ở máy người đề nghị, nên máy người mua không báo "chưa nhận". Bật đăng nhập (cả nhóm dùng chung một app) thì các lời nhắc này không hiện.
+
+### Ghi chú của người mua
+
+Mỗi món ở Cần mua và trong phiếu có ô "Ghi chú của người mua", ví dụ "chờ báo giá, hẹn 30/12". Ô này tách với ghi chú của người đề nghị, nên không ai ghi đè lên ai. Món gộp từ nhiều phiếu thì ghi một lần vào mọi phiếu; ghi chú đang khác nhau thì mỗi phiếu một ô.
+
+Người đề nghị đọc ghi chú này ở Theo dõi và trong phiếu. File Excel của phiếu cũng có, và mở lại file vẫn giữ. File đơn đặt hàng gửi nhà cung cấp thì không ghi.
 
 ## Theo dõi và Đã nhận
 
@@ -278,9 +284,19 @@ Bấm vào một món (trong phiếu, danh mục hoặc màn hình mua hàng) đ
 
 Hai món là một khi cùng mã và quy cách không khác nhau, nên cùng mã nhưng khác màu vẫn là hai món. Món không có mã thì so tên, hãng và quy cách. Thêm món đã có vào phiếu thì cộng số lượng vào dòng cũ. Sửa mã của một dòng sang mã khác thì dòng đó không còn nối với món cũ trong danh mục.
 
-## Sửa form Excel
+## Form Excel của phiếu đề nghị
 
-Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục phần đầu phiếu và chữ ký ở `lib/excel.js`. Link mua trong cột Ghi chú hiện gọn bằng tên trang, bấm vào vẫn mở đúng link; app đọc ngược ra link đầy đủ. Bảng phải bắt đầu ở hàng 14 thì app mới nhận ra file của mình.
+File gửi cho người mua theo đúng form "Phiếu đề nghị mua hàng" của công ty: cùng thứ tự cột, độ rộng, cỡ chữ, màu và chỗ ký. Phiếu dài thì đầu bảng lặp lại ở mỗi trang.
+
+- **Tên:** món có mã chỉ ghi tên; món không có mã ghi thêm quy cách ở dòng dưới, để người mua biết là món gì.
+- **Maker:** là hãng. Món có link mua thì bấm vào hãng là mở link.
+- **Quản lý xác nhận:** ghi chú riêng của từng món. Ghi chú của người mua đứng sau chữ "Người mua:".
+- **Note** và **Mã hợp đồng:** ô gộp cho cả phiếu. Các món khác hợp đồng nhau thì mỗi món một ô.
+- **Lý do xuất:** cột ẩn, như file mẫu.
+
+Quy cách, số bộ, ảnh và link không có chỗ trên form nằm ở cột T ẩn và trang `Sheet1` ẩn, nên mở lại file bằng app không mất gì. Ô nào sửa trong Excel thì app lấy theo Excel. File xuất theo form cũ vẫn mở được. Máy còn bản app cũ thì không nhận ra form này là phiếu của app, nên cả hai máy cần bấm "Cập nhật".
+
+Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục phần đầu phiếu và chữ ký ở `lib/excel.js`.
 
 ## Cho máy khác dùng chung
 

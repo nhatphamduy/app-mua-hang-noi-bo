@@ -22,7 +22,7 @@ export async function openOwnFile(file, requests, { buying = false } = {}) {
 
   await loadCatalog();
   const lines = [];
-  for (const { line, row } of toLines(data.rows, data.map)) {
+  for (const { line, row } of toLines(data.rows, data.map, data.extras)) {
     const extra = data.extras[row];
     // Chỉ nối với danh mục khi chắc chắn; chữ và số luôn lấy đúng như trong file.
     const m = matchLine(line, catalog.devices);
@@ -37,6 +37,8 @@ export async function openOwnFile(file, requests, { buying = false } = {}) {
     const old = await api('GET', `/api/requests/${known.id}`);
     // Tên phiếu đã đặt trong app thì giữ.
     header.title = old.header.title || header.title;
+    // File của form cũ không có ghi chú chung thì giữ ghi chú đang có.
+    header.note ??= old.header.note;
     const changes = mergeFile(old, { header, lines }, { buying, hasPrice: 'price' in data.map });
     if (!changes.length) { toast('File không có gì mới so với phiếu trong app'); return known.id; }
     const body = h('div', {}, h('p', {}, `${requestName(known.id, old.header.title)}, ${old.header.project || 'chưa ghi dự án'}. File khác với bản trong app ${changes.length} chỗ:`),

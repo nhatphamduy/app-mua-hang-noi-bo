@@ -614,6 +614,12 @@ dialog .dlg-body form{max-height:none}
 a.pill{text-decoration:none;overflow:hidden;text-overflow:ellipsis}
 a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media (max-width:700px){.buy-price{grid-template-columns:1fr 1fr}}
+.buy-note{display:flex;align-items:center;gap:8px;margin-top:8px;max-width:520px;font-size:13px;color:var(--ink2)}
+.buy-note svg{width:15px;height:15px;flex:none}
+.buy-note span{white-space:nowrap}
+.buy-note .in{height:32px;flex:1;min-width:0}
+.said{margin:6px 0 0;font-size:13px;color:var(--ink2);overflow-wrap:anywhere}
+.said svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 
 /* Tài khoản, duyệt phiếu */
 #nav-waiting{margin-left:6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;line-height:20px;text-align:center}

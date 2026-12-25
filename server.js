@@ -119,7 +119,7 @@ function needOf(method, pathname) {
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
-  return /^\/api\/to-buy\/(order|arrive)$/.test(pathname) || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
+  return /^\/api\/to-buy\/(order|arrive|note)$/.test(pathname) || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
@@ -387,6 +387,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['DELETE', /^\/api\/requests\/(\d+)$/, (req, id) => { store.deleteRequest(Number(id)); return {}; }],
     ['GET', /^\/api\/to-buy$/, () => withApprovals(store.toBuy(), (l) => l.requestId)],
     ['POST', /^\/api\/to-buy\/arrive$/, async (req) => { store.arriveLines(await readJson(req)); return { ok: true }; }],
+    ['POST', /^\/api\/to-buy\/note$/, async (req) => { store.noteLines(await readJson(req)); return { ok: true }; }],
     ['POST', /^\/api\/to-buy\/order$/, async (req) => { store.orderLines(await readJson(req)); return withApprovals(store.toBuy(), (l) => l.requestId); }],
     // Đơn đặt hàng. App chỉ tạo file, không gửi gì cho nhà cung cấp.
     ['GET', /^\/api\/orders$/, () => store.orders.list()],

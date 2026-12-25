@@ -32,7 +32,7 @@ export function importDialog(start, onDone) {
   read(start);
 
   function review(data) {
-    const match = () => list.set(toLines(data.rows, data.map).map(({ line, skip }) => {
+    const match = () => list.set(toLines(data.rows, data.map, data.extras).map(({ line, skip }) => {
       line.brand = brandName(line.brand);
       const m = matchLine(line, catalog.devices);
       return { line, skip, ...m, pick: m.state === 'ok' ? m.options[0] : m.state === 'new' ? null : undefined };

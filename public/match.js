@@ -92,8 +92,8 @@ const toDate = (v) => {
   return m && m[2] <= 12 && m[1] <= 31 ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
 };
 
-/** Đổi các dòng của bảng thành dòng phiếu. Dòng chỉ có tên, không mã không số lượng thì thường là tiêu đề nhóm: skip. */
-export function toLines(rows, map) {
+/** extras: thông tin kèm từng dòng của file app xuất, ưu tiên hơn chữ trong ô. Đổi các dòng của bảng thành dòng phiếu. Dòng chỉ có tên, không mã không số lượng thì thường là tiêu đề nhóm: skip. */
+export function toLines(rows, map, extras = []) {
   return rows.flatMap((r, row) => {
     const get = (k) => (k in map ? r[map[k]] ?? '' : '');
     const str = (k) => String(get(k)).replace(/\s*\n\s*/g, '\n').trim();
@@ -107,6 +107,7 @@ export function toLines(rows, map) {
     line.actualDate = toDate(get('actualDate'));
     line.issued = toNumber(get('issued'));
     line.price = toNumber(get('price'));
+    for (const [k, v] of Object.entries(extras[row]?.line || {})) if (k !== 'name' || v) line[k] = v;
     return [{ line, row, skip: !line.qty && !line.code }];
   });
 }
@@ -206,6 +207,7 @@ export function mergeLine(a, b) {
   const notes = String(a.note || '').split('\n');
   for (const x of [b.note, own.length && `${added} ${b.unit || 'món'}: ${own.join(', ')}`]) if (x && !notes.includes(x)) notes.push(x);
   a.note = notes.filter(Boolean).join('\n');
+  a.buyNote = [...new Set([a.buyNote, b.buyNote].filter(Boolean))].join('\n');
 }
 
 /** Sửa mã (hoặc tên, quy cách của món không có mã) xong, dòng này còn là món đang nối trong danh mục không. */

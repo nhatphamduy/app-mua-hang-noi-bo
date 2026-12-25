@@ -11,6 +11,7 @@ import { batchText, costOf, total, receiptGap, receivedOf, statusOf, markOrdered
 import { byFile } from './session.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
+import { noteField } from './buy-note.js';
 
 const STATUS = [['all', 'Tất cả'], ...Object.entries(LINE_STATUS)];
 
@@ -68,7 +69,8 @@ export function buyerView(root, topActions, request) {
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
         shared && receiptGap(l, got) && h('p', { class: 'gap' }, icon('alert'), receiptGap(l, got)),
         status !== 'stock' && h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
-          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost)),
+          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost),
+        noteField(l.name, l.buyNote, (v) => { l.buyNote = v; changed(); })),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, buyLink(l.link), ...(!request.sentAt ? [] : [
         // Món nằm trong đơn thì đặt thêm hay bỏ đặt làm ở đơn.
@@ -103,6 +105,7 @@ export function buyerView(root, topActions, request) {
       h('p', { class: 'sum' }, h('span', {}, requestName(request.id, header.title)), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
     h('div', { class: 'right done-count' }, icon('truck'), count)),
     !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu chưa vào Cần mua. Bấm "Đưa vào Cần mua" ở trên thì mới đánh dấu đặt, về được.'),
+    header.note && h('p', { class: 'muted hand-note' }, icon('note'), ` Note của phiếu: ${header.note}`),
     bar, chips, list));
   enterMovesDown(list);
   draw();

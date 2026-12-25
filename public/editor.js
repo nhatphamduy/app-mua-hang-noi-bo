@@ -23,7 +23,7 @@ import { productDialog, opensProduct } from './product.js';
 const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
 const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: d.unit, deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
-const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null };
+const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', buyNote: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null };
 /** start: việc làm ngay khi vào phiếu: { rows } là món từ chat AI cần thêm, file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
@@ -214,6 +214,7 @@ export function editorView(root, topActions, request, config, start) {
     if (!lines.length) {
       liftCommon(list, header);
       if (!header.project) header.project = from?.project || '';
+      if (!header.note) header.note = from?.note || '';
       drawInfo();
     } else liftCommon(list, { ...header });
     const merged = addMany(list);
@@ -273,7 +274,7 @@ export function editorView(root, topActions, request, config, start) {
       group('Đơn giá (đ)', priceField(l, request.id, (all) => { changed(); if (all) draw(); else { refresh(); drawCount(); } })),
       field('Nhà cung cấp', text(l, 'supplier', { list: 'dl-supplier' })),
       field('Quy cách', text(l, 'spec', { rows: 2, onchange }, refresh), 'wide'),
-      field('Ghi chú', text(l, 'note', { rows: 2 }, refresh), 'wide'),
+      field('Ghi chú riêng của món', text(l, 'note', { rows: 2 }, refresh), 'wide'),
       group('Số bộ', stepper(() => Number(l.sets) || 1, (n) => { l.sets = n > 0 ? n : 1; changed(); refresh(); }, `số bộ, dòng ${i + 1}`)),
       h('details', { class: 'more full', open: Boolean(l.deliveryDate || l.type || l.contract || l.reason || l.emcCode) }, h('summary', {}, 'Thêm'), h('div', { class: 'grid' },
         field('Ngày giao riêng', text(l, 'deliveryDate', { type: 'date' }, refresh)),
@@ -347,6 +348,7 @@ export function editorView(root, topActions, request, config, start) {
           ...orderPills(l, header, request.orders?.[l.uid]),
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note),
+          l.buyNote && h('span', { class: 'pill note', title: `Người mua ghi: ${l.buyNote}` }, icon('cart'), l.buyNote),
         ].filter(Boolean)));
       sum.replaceChildren(Number(l.sets) > 1 ? h('b', {}, `× ${l.sets} bộ = ${total(l)}`) : '', ' ', l.unit, costOf(l) > 0 ? h('div', {}, money(costOf(l))) : '');
       drawCount();
@@ -407,6 +409,7 @@ export function editorView(root, topActions, request, config, start) {
           field('Ngày giao', head('deliveryDate', { type: 'date' })),
           field('Kiểu đề xuất', typeSelect(header, '–', drawSummary)),
           field('Mã hợp đồng', head('contract')),
+          field('Note chung của phiếu', head('note', { placeholder: 'Ví dụ: giao về kho nào' }), 'wide'),
           h('details', { class: 'more full' }, h('summary', {}, 'Thêm'), h('div', { class: 'grid' },
             field('Chức vụ', head('position', { list: 'dl-position' })),
             field('Người kiểm tra', head('checker', { list: 'dl-person' })),

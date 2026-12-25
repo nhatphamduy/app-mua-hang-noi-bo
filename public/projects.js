@@ -105,7 +105,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   const copy = guard(async (r) => {
     const full = await api('GET', `/api/requests/${r.id}`);
     // Bản sao là một lần mua mới, nên bỏ ngày giao và mọi dấu đã đặt, đã về.
-    const lines = full.lines.map((l) => ({ ...l, deliveryDate: '', actualDate: '', issued: 0, price: 0, note: withoutOrdered(l.note).join('. ') }));
+    const lines = full.lines.map((l) => ({ ...l, deliveryDate: '', actualDate: '', issued: 0, price: 0, buyNote: '', note: withoutOrdered(l.note).join('. ') }));
     const made = await api('POST', '/api/requests', { header: { ...full.header, title: full.header.title && `${full.header.title} (bản sao)`, date: today(), number: '', deliveryDate: '' }, lines });
     location.hash = `#/request/${made.id}`;
     toast('Đã tạo bản sao, hãy chọn lại ngày giao');

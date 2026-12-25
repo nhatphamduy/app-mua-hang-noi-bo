@@ -79,6 +79,7 @@ export async function trackView(root, topActions, id, { refresh }) {
           batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
           isPending(l) && due && h('span', { class: `pill${late ? ' bad' : ''}`, title: late ? 'Đã quá ngày cần' : 'Ngày cần hàng' }, icon('calendar'), `Cần ${day(due)}`),
           ...orderPills(l, header, placed)].filter(Boolean)),
+        l.buyNote && h('p', { class: 'said' }, icon('note'), h('b', {}, 'Người mua ghi:'), ` ${l.buyNote}`),
         gap),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, h('label', { class: 'tick' }, tick, 'Đã nhận', count), amount, by));

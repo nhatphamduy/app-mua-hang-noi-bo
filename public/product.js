@@ -19,6 +19,6 @@ export function productDialog({ name, brand, code, spec, image, link }) {
 
 /** Bấm vào vùng thông tin thì mở popup; nút, ô chọn, link bên trong vẫn chạy như cũ, và vẫn bôi đen chép chữ được. */
 export const opensProduct = (item) => (e) => {
-  if (e.target.closest('button, a, select, input') || String(getSelection())) return;
+  if (e.target.closest('button, a, select, input, label') || String(getSelection())) return;
   productDialog(item());
 };
