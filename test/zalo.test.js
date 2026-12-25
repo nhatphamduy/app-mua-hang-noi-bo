@@ -377,7 +377,7 @@ test('Zalo: đọc ảnh tem rồi luôn hỏi lại; mã lạ thì ghi đúng m
 });
 
 test('Zalo: chưa có khóa AI hoặc hết lượt thì app tự đọc được danh sách đơn giản', async () => {
-  const { z, call, join, close } = await open();
+  const { z, call, say, ai, join, close } = await open();
   try {
     await join();
     const ask = await z.tell('Dự án Máy A: 2 aptomat 2 cuc 10a, 5 nut nhan do');
@@ -389,6 +389,11 @@ test('Zalo: chưa có khóa AI hoặc hết lượt thì app tự đọc đượ
     assert.match(await z.tell('nghĩ giúp tôi cần gì cho tủ điện'), /dán khóa.*2 aptomat 2 cực 10A/s);
     const [log] = (await call('GET', '/api/ai/log')).data;
     assert.deepEqual([log.sent, log.note], [[], 'Qua Zalo, app tự đọc']);
+    // Google từ chối khuôn trả lời chi tiết thì app hỏi lại bằng khuôn thường.
+    await call('PUT', '/api/ai', { key: 'khoa-ai-thu' });
+    say(new Response('{}', { status: 400 }), { items: [item({ want: '3 rơ le', name: 'Rơ le', qty: 3 })] });
+    assert.match(await z.tell('cho tôi 3 rơ le'), /^"rơ le" có 2 loại/);
+    assert.equal(ai.inputs.length, 2);
   } finally { await close(); }
 });
 
