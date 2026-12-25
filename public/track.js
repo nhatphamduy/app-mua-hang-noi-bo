@@ -5,6 +5,7 @@ import { openOwnFile, pickExcel } from './open-file.js';
 import { opensProduct } from './product.js';
 import { isLateLine, orderPills } from './orders.js';
 import { backToProject } from './projects.js';
+import { followBar, followPill } from './follow-ui.js';
 import { batchText, dueOf, isPending, isUnreceived, receiptGap, receivedOf, requestName, requestStatus, statusOf, total, LINE_STATUS } from './status.js';
 
 const SAVE_MS = 500;
@@ -78,7 +79,7 @@ export async function trackView(root, topActions, id, { refresh }) {
           h('span', { class: `pill line-${status}` }, LINE_STATUS[status], l.issued > 0 && status === 'part' && ` ${l.issued} / ${total(l)}`, l.issued > 0 && l.actualDate && ` · ${day(l.actualDate)}`),
           batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
           isPending(l) && due && h('span', { class: `pill${late ? ' bad' : ''}`, title: late ? 'Đã quá ngày cần' : 'Ngày cần hàng' }, icon('calendar'), `Cần ${day(due)}`),
-          ...orderPills(l, header, placed)].filter(Boolean)),
+          followPill(l), ...orderPills(l, header, placed)].filter(Boolean)),
         l.buyNote && h('p', { class: 'said' }, icon('note'), h('b', {}, 'Người mua ghi:'), ` ${l.buyNote}`),
         gap),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
@@ -145,6 +146,7 @@ export async function trackView(root, topActions, id, { refresh }) {
     h('div', { class: 'right' }, all)),
     !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đang soạn, chưa gửi mua hàng. Bấm Sửa để xem lại và gửi.'),
     Boolean(request.sentAt) && byFile() && h('p', { class: 'muted hand-note' }, 'Người mua dùng máy khác: gửi họ file "Xuất Excel". Khi họ gửi file về, bấm "Cập nhật từ Excel" để biết hàng tới đâu.'),
+    Boolean(request.sentAt) && followBar(lines, { byFile: byFile(), excel: () => downloadExcel(id) }),
     bars, chips, list));
   draw();
   return async (force) => { clearTimeout(timer); if (force) waiting.clear(); else await flush(); };

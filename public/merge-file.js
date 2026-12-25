@@ -3,7 +3,7 @@ import { isDuplicate } from './match.js';
 import { dueOf, fromStock, markOrdered, noteParts, statusOf, total, withoutOrdered, ORDERED, LINE_STATUS } from './status.js';
 
 // Các ô khác của dòng: chỉ nói là đổi, không liệt kê từng chữ.
-const REST = [['name', 'tên'], ['spec', 'quy cách'], ['brand', 'hãng'], ['unit', 'đơn vị tính'], ['emcCode', 'EMC code'], ['reason', 'lý do'], ['link', 'link mua']];
+const REST = [['name', 'tên'], ['code', 'mã hàng'], ['spec', 'quy cách'], ['brand', 'hãng'], ['unit', 'đơn vị tính'], ['emcCode', 'EMC code'], ['reason', 'lý do'], ['link', 'link mua']];
 const HEADER = [['project', 'Dự án'], ['date', 'Ngày lập'], ['number', 'Số'], ['requester', 'Người đề nghị'], ['position', 'Chức vụ'], ['department', 'Bộ phận'], ['checker', 'Người kiểm tra'], ['approver', 'Người duyệt'], ['note', 'Note chung']];
 const plain = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 const show = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').reverse().join('/') : v || 'trống');
@@ -15,7 +15,9 @@ const ownNote = (note) => withoutOrdered(note).join('. ');
 function pair(old, lines) {
   const left = new Set(old);
   const found = new Map();
-  for (const same of [(a, b) => isDuplicate(a, b, true) && total(a) === total(b), (a, b) => isDuplicate(a, b, true), (a, b) => isDuplicate(a, b)]) {
+  // Cùng mã ẩn là cùng món, dù mã hàng hay tên vừa đổi ở máy kia.
+  const sure = (a, b) => Boolean(a.sid) && a.sid === b.sid;
+  for (const same of [(a, b) => sure(a, b) && total(a) === total(b), sure, (a, b) => isDuplicate(a, b, true) && total(a) === total(b), (a, b) => isDuplicate(a, b, true), (a, b) => isDuplicate(a, b)]) {
     for (const l of lines) {
       if (found.has(l)) continue;
       const hit = [...left].find((o) => same(o, l));

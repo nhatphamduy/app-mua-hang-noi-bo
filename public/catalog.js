@@ -106,7 +106,13 @@ const plain = (d) => ({ version: d.version, name: d.name, category: d.category, 
 
 export async function saveDevice(id, data) {
   try {
-    return await api(id ? 'PUT' : 'POST', id ? `/api/devices/${id}` : '/api/devices', data);
+    const { requests = [], ...saved } = await api(id ? 'PUT' : 'POST', id ? `/api/devices/${id}` : '/api/devices', data);
+    if (requests.length) {
+      const sent = requests.filter((r) => r.sent).length;
+      toast(`Đã cập nhật ${requests.length} phiếu có món này${sent ? `, trong đó ${sent} phiếu đã gửi mua. File Excel đã gửi là bản cũ` : ''}`,
+        requests.length === 1 ? { action: 'Mở phiếu', onAction: () => { location.hash = `#/request/${requests[0].id}`; } } : {});
+    }
+    return saved;
   } finally {
     // Lưu không được vì nơi khác vừa sửa thì cũng nạp lại, để lần thử sau dùng bản mới.
     await loadCatalog().catch(() => {});

@@ -191,6 +191,12 @@ export async function orderView(root, topActions, id) {
       else toast('Đã lưu đơn');
     } catch (e) { toast(e.message, { bad: true }); }
   };
+  const renew = async () => {
+    try {
+      await put({ refresh: true });
+      toast('Đã cập nhật đơn theo phiếu. File đã gửi nhà cung cấp trước đó là bản cũ.', { action: 'Xuất file mới', onAction: () => download(`/api/orders/${id}/excel`) });
+    } catch (e) { toast(e.message, { bad: true }); }
+  };
   const cancel = async () => {
     if (!await confirmBox(`Hủy đơn ${order.number}?`, 'Các món chưa về trở lại "Chưa mua". App không báo cho nhà cung cấp, bạn cần tự báo.', 'Hủy đơn', { cancel: 'Giữ đơn' })) return;
     try { order = await api('POST', `/api/orders/${id}/cancel`, { version: order.version }); toast('Đã hủy đơn'); draw(); } catch (e) { toast(e.message, { bad: true }); }
@@ -215,7 +221,8 @@ export async function orderView(root, topActions, id) {
     page.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', {}, h('a', { class: 'back', href: '#/orders' }, icon('back'), 'Đơn đặt hàng'), h('h1', {}, `${order.number} · ${order.supplier}`),
         h('p', { class: 'sum' }, pill(order), h('span', {}, `Đặt ${dmy(order.date)}`), h('span', {}, icon('calendar'), order.due ? `Hẹn giao ${dmy(order.due)}` : 'Chưa hẹn ngày giao'), order.createdBy && h('span', {}, icon('user'), order.createdBy)))),
-      troubles(order) > 0 && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đã đổi sau khi đặt. Đơn giữ nguyên nội dung lúc đặt, hãy xem các dòng có cảnh báo rồi bấm "Sửa đơn" nếu cần.'),
+      troubles(order) > 0 && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đã đổi sau khi đặt. Đơn giữ nguyên nội dung lúc đặt, hãy xem các dòng có cảnh báo rồi bấm "Sửa đơn" nếu cần.',
+        can.buy && order.status === 'waiting' && order.lines.some((x) => x.stale) && h('button', { type: 'button', class: 'btn', onclick: renew }, icon('refresh'), 'Cập nhật đơn theo phiếu')),
       order.note && h('p', {}, h('b', {}, 'Ghi chú gửi nhà cung cấp: '), order.note),
       h('div', { class: 'g-table review' }, h('table', {}, h('thead', {}, h('tr', {}, ['', 'Thiết bị', 'Phiếu', 'Số lượng', 'Đã về', 'Đơn giá', 'Thành tiền'].map((x) => h('th', {}, x)))), h('tbody', {}, order.lines.map(row)))),
       h('p', { class: 'order-sum' }, order.cost > 0 ? h('b', {}, money(order.cost)) : 'Chưa có đơn giá', order.cost > 0 && ` · ${TAX.toLowerCase()}${order.unpriced ? `, ${order.unpriced} dòng chưa có giá` : ''}`),

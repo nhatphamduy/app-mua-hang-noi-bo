@@ -283,6 +283,17 @@ Danh sách bộ phận (ban đầu là Điện, Cơ khí, Vision) sửa ở Cài
 - Bộ phận của phiếu là ô chọn. Chữ gõ tay ở phiếu cũ giữ nguyên; khác hoa thường hay dấu vẫn tính là một bộ phận.
 - Trang dự án, Cần mua và thẻ Tổng hợp lọc theo bộ phận của phiếu. Đang lọc thì tổng tiền ở Tổng hợp và file xuất ghi rõ là của riêng bộ phận đó.
 
+## Phiếu đi theo mục Thiết bị
+
+Mỗi mã hàng có một mã ẩn chỉ app dùng, không đổi suốt đời. Món trong phiếu và trong file Excel của phiếu nối với thiết bị bằng mã này, nên sửa tên, mã hàng, hãng, gộp hay tách thẻ đều không đứt.
+
+- Sửa thiết bị thì món đó trong mọi phiếu đổi theo: tên, hãng, mã hàng, quy cách, đơn vị, EMC code, ảnh, link. Số lượng, giá, ghi chú, ngày và chỗ tự sửa trong phiếu thì giữ nguyên.
+- Phiếu đã gửi mua cũng đổi. Món đó có nhãn "Đã đổi", bấm để xem thông tin cũ; app nhắc gửi lại file Excel. Phiếu đã duyệt mà đổi thì báo "đã sửa sau khi duyệt".
+- Đơn đặt hàng giữ nội dung lúc đặt và báo chỗ khác. Bấm "Cập nhật đơn theo phiếu" để lấy thông tin mới rồi xuất lại file cho nhà cung cấp.
+- Máy khác mở file Excel thì nhận ra đúng món nhờ mã ẩn; nội dung phiếu lấy như trong file.
+- Xóa thiết bị thì món vẫn nằm nguyên trong phiếu.
+- Phiếu lập từ bản app trước mà đang ghi khác thiết bị thì app hỏi một lần: lấy theo thiết bị hay giữ như phiếu.
+
 ## Đơn vị tính
 
 "pcs", "pc", "ea" tính là "Cái"; "Set" tính là "Bộ"; "m" tính là "Mét". Cần mua, Tổng hợp, đơn đặt hàng, lịch sử mua và các file Excel của chúng chỉ dùng một cách ghi này. Món thêm từ danh mục cũng được ghi như vậy. Phiếu đã lập, file của phiếu và file người khác gửi tới giữ đúng chữ đã ghi. Đơn vị lạ thì app để nguyên và không gộp.

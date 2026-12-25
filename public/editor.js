@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, dmy, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
+import { h, icon, iconBtn, api, toast, dmy, today, imageField, money, thumb, buyLink, stepper, tile, groupTile, openDialog, downloadExcel } from './util.js';
 import { withLink } from './stock-match.js';
 import { orderPills } from './orders.js';
 import { departmentSelect } from './departments.js';
@@ -9,7 +9,7 @@ import { autosave } from './autosave.js';
 import { liftCommon, firstProblem, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
 import { showProblem } from './send.js';
 import { byFile } from './session.js';
-import { costOf, requestName, requestStatus, total } from './status.js';
+import { costOf, isPending, requestName, requestStatus, total } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
 import { combobox } from './combo.js';
@@ -19,12 +19,15 @@ import { setChatTarget } from './ai.js';
 import { kitsDialog } from './kits.js';
 import { scanDialog } from './scan.js';
 import { productDialog, opensProduct } from './product.js';
-import { unitOf } from './units.js';
+import { factsOf, followLine, settleLine, unsureOf } from './follow.js';
+import { followBar, followPill, unsureBar } from './follow-ui.js';
 
 const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
-const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: unitOf(d.unit), deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
-const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', buyNote: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null };
+/** sid là mã ẩn của mã hàng, base là thông tin thiết bị lúc chép vào phiếu: nhờ đó sửa thiết bị thì phiếu đổi theo, xem follow.js. */
+const fromVariant = (d, v) => ({ ...factsOf(d, v), deviceId: d.id, variantId: v.id, sid: v.sid, base: factsOf(d, v) });
+const UNLINKED = { deviceId: null, variantId: null, sid: '', base: undefined, was: undefined };
+const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', buyNote: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null, sid: '' };
 /** start: việc làm ngay khi vào phiếu: { rows } là món từ chat AI cần thêm, file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
   const { header, lines } = request;
@@ -203,7 +206,7 @@ export function editorView(root, topActions, request, config, start) {
   /** Món trong bộ mẫu lấy thông tin mới nhất từ danh mục, trừ khi đã bị xóa khỏi danh mục. */
   const addKit = (list) => addMany(list.map((l) => {
     const { device, variant } = deviceOf(l);
-    return variant ? { ...l, ...fromVariant(device, variant) } : { ...l, deviceId: null, variantId: null };
+    return variant ? { ...l, ...fromVariant(device, variant) } : { ...l, ...UNLINKED };
   }));
   const addRows = ({ header: from, rows }) => {
     const list = rows.map(({ line, hit }) => {
@@ -235,7 +238,7 @@ export function editorView(root, topActions, request, config, start) {
       if (!l.name.trim()) { toast('Hãy nhập tên thiết bị trước.', { bad: true }); return; }
       const known = catalog.devices.flatMap((d) => d.variants.map((v) => ({ d, v }))).find(({ d, v }) => isDuplicate({ ...v, name: nameOf(d, v) }, l, true));
       if (known) {
-        Object.assign(l, { deviceId: known.d.id, variantId: known.v.id, image: l.image || known.v.image, link: l.link || known.v.link });
+        Object.assign(l, { deviceId: known.d.id, variantId: known.v.id, sid: known.v.sid, base: factsOf(known.d, known.v), image: l.image || known.v.image, link: l.link || known.v.link });
         changed();
         draw();
         toast('Món này đã có trong danh mục');
@@ -248,7 +251,8 @@ export function editorView(root, topActions, request, config, start) {
           ? await saveDevice(same.id, { ...same, variants: [...same.variants, variant] })
           : await saveDevice(null, { name: l.name, unit: l.unit, category: '', purpose: '', variants: [variant] });
         l.deviceId = d.id;
-        l.variantId = d.variants.at(-1).id;
+        const v = d.variants.at(-1);
+        Object.assign(l, { variantId: v.id, sid: v.sid, base: factsOf(d, v) });
         changed();
         draw();
         toast('Đã lưu vào danh mục');
@@ -259,7 +263,7 @@ export function editorView(root, topActions, request, config, start) {
     const onchange = () => {
       const { device, variant } = deviceOf(l);
       if (!variant || stillLinked(l, nameOf(device, variant), variant)) return;
-      Object.assign(l, { deviceId: null, variantId: null });
+      Object.assign(l, UNLINKED);
       storeBtn.hidden = false;
       changed();
       refresh();
@@ -326,7 +330,7 @@ export function editorView(root, topActions, request, config, start) {
     const row = h('tr', { class: 'line' });
     const swapPill = (device, variant) => device?.variants.length > 1 && h('button', { type: 'button', class: 'pill act', title: 'So sánh và đổi sang mã khác', onclick: () => groupDialog(device, {
       current: variant.id, inList: new Map(lines.filter((x) => x.variantId).map((x) => [x.variantId, total(x)])),
-      onPick: (v) => { Object.assign(l, fromVariant(device, v), { price: 0, supplier: '' }); changed(); draw(); },
+      onPick: (v) => { Object.assign(l, fromVariant(device, v), { price: 0, supplier: '', was: undefined }); changed(); draw(); },
     }) }, icon('refresh'), `Đổi mã (${device.variants.length})`);
     const merge = (at) => {
       mergeLine(lines[at], l);
@@ -344,7 +348,7 @@ export function editorView(root, topActions, request, config, start) {
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           twin >= 0 && h('button', { type: 'button', class: 'pill bad', title: `Trùng với dòng ${twin + 1}, bấm để gộp`, onclick: () => merge(twin) }, icon('alert'), `Trùng dòng ${twin + 1} · Gộp`),
-          swapPill(device, variant), repeatTag(l, request.id), ...stockHint(l, device, variant),
+          followPill(l, () => { delete l.was; changed(); draw(); }), swapPill(device, variant), repeatTag(l, request.id), ...stockHint(l, device, variant),
           l.deliveryDate && h('span', { class: 'pill' }, icon('calendar'), dmy(l.deliveryDate).slice(0, 5)),
           ...orderPills(l, header, request.orders?.[l.uid]),
           l.contract && h('span', { class: 'pill' }, l.contract),
@@ -374,9 +378,26 @@ export function editorView(root, topActions, request, config, start) {
   }
 
   const step = (name, label, n) => h('li', {}, h('span', {}, icon(name)), h('b', {}, `${n}. ${label}`));
+  /** Món đi theo thiết bị khi danh mục vừa được nạp lại. Phiếu đã có người làm theo thì để lại dấu, giống lib/follow.js. */
+  function catchUp() {
+    const day = request.sentAt || ['sent', 'approved', 'changed'].includes(request.approval?.state) ? today() : '';
+    const moved = lines.filter((l) => { const { device, variant } = deviceOf(l); return variant && followLine(l, factsOf(device, variant), day).changed.length; });
+    if (!moved.length) return;
+    changed();
+    toast(moved.length === 1 ? `"${moved[0].name}" vừa đổi theo mục Thiết bị` : `${moved.length} món vừa đổi theo mục Thiết bị`);
+  }
+  const notice = h('div');
+  function drawNotice() {
+    const unsure = lines.flatMap((l) => { const { device, variant } = deviceOf(l); const now = variant && factsOf(device, variant); return now && isPending(l) && unsureOf(l, now).length ? [{ l, now }] : []; });
+    notice.replaceChildren(...[
+      unsureBar(unsure, (take) => { for (const { l, now } of unsure) settleLine(l, now, take); changed(); draw(); toast(take ? 'Đã lấy theo mục Thiết bị' : 'Đã giữ như phiếu'); }),
+      request.sentAt && followBar(lines, { byFile: byFile(), excel: exportExcel, seen: () => { for (const l of lines) delete l.was; changed(); draw(); } }),
+    ].filter(Boolean));
+  }
   const drawCount = () => { lineCount.textContent = [`#${request.id}`, lines.length && `${lines.length} món`, costText(requestStatus(lines, header))].filter(Boolean).join(' · '); };
   function draw(flash = -1) {
     drawCount();
+    drawNotice();
     if (lines.length) {
       tbody.replaceChildren(...lines.flatMap(lineRow));
       linesBox.replaceChildren(h('table', {}, tbody));
@@ -433,20 +454,26 @@ export function editorView(root, topActions, request, config, start) {
         tool('sheet', 'Nhập Excel', openImport),
         tool('kit', 'Bộ mẫu', () => kitsDialog(lines, addKit).catch((e) => toast(e.message, { bad: true }))),
         tool('pen', 'Tự nhập', () => addBlank()))),
-      linesBox)));
+      notice, linesBox)));
   draw();
   (header.project ? search : infoBox.querySelector('.project')).focus();
   if (start?.rows) addRows(start); else if (start) openImport(start);
   setChatTarget({ id: request.id, label: `phiếu #${request.id}`, lines: () => lines, add: (x) => { addRows(x); return request.id; } });
 
   // Đọc lại kho định kỳ. Không vẽ lại bảng khi người dùng đang gõ trong đó.
+  const busy = () => tbody.contains(document.activeElement) || document.querySelector('dialog[open]');
+  const reload = async () => {
+    if (busy()) return;
+    await Promise.all([loadCatalog().catch(() => {}), loadHistory()]);
+    if (!busy()) { catchUp(); draw(); }
+  };
   const poll = setInterval(async () => {
     await loadStock();
     kho.draw();
-    if (tbody.contains(document.activeElement) || document.querySelector('dialog[open]')) return;
-    await Promise.all([loadCatalog().catch(() => {}), loadHistory()]);
-    if (!tbody.contains(document.activeElement)) draw();
+    await reload();
   }, REFRESH_MS);
+  // Vừa sửa thiết bị ở cửa sổ khác rồi quay lại đây thì cập nhật ngay, không chờ tới lượt.
+  addEventListener('focus', reload);
 
   const unwatch = watch();
   const slash = (e) => {
@@ -459,5 +486,6 @@ export function editorView(root, topActions, request, config, start) {
     clearInterval(poll);
     unwatch();
     removeEventListener('keydown', slash);
+    removeEventListener('focus', reload);
   };
 }

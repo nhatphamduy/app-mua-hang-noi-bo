@@ -311,12 +311,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       const kept = new Set((Array.isArray(input.variants) ? input.variants : []).map((v) => v?.id));
       const device = store.catalog().find((d) => d.id === Number(id));
       const gone = device?.variants.filter((v) => !kept.has(v.id)).map((v) => v.id) || [];
-      if (!gone.length) return store.saveDevice(Number(id), input);
+      if (!gone.length) { const saved = store.saveDevice(Number(id), input); return { ...saved, requests: store.followed() }; }
       requireDelete(req);
       const confirmDeleted = store.sync.markDeleted(gone);
       const saved = store.saveDevice(Number(id), input);
       confirmDeleted();
-      return saved;
+      return { ...saved, requests: store.followed() };
     }],
     ['GET', /^\/api\/brands$/, () => store.brandAliases()],
     ['PUT', /^\/api\/brands$/, async (req) => { store.renameBrand(await readJson(req)); return store.brandAliases(); }],
@@ -372,7 +372,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       for (const l of lines) {
         if (lost(l)) l.image = '';
         // Chỉ nối với danh mục khi chắc chắn; nội dung luôn lấy đúng như trong file, không thêm gì vào danh mục.
-        const key = JSON.stringify([l.name, l.code, l.brand, l.spec]);
+        l.sid = store.sidOf(l.sid);
+        const key = JSON.stringify([l.name, l.code, l.brand, l.spec, l.sid]);
         if (!known.has(key)) { const m = matchLine(l, devices); known.set(key, m.state === 'ok' ? { deviceId: m.options[0].d.id, variantId: m.options[0].v.id } : {}); }
         Object.assign(l, known.get(key));
       }
@@ -444,7 +445,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['DELETE', /^\/api\/kits\/(\d+)$/, (req, id) => { store.deleteKit(Number(id)); return store.kits(); }],
     ['POST', /^\/api\/import$/, async (req) => {
       if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Cần gửi file.');
-      return readTable(await readBody(req));
+      const table = await readTable(await readBody(req));
+      // Đổi mã ẩn trong file về mã ẩn của món tương ứng ở máy này, nếu đã biết là một món.
+      for (const x of table.extras || []) if (x.line?.sid) x.line.sid = store.sidOf(x.line.sid);
+      return table;
     }],
     ['POST', /^\/api\/images$/, async (req) => {
       const type = req.headers['content-type'];

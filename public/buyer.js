@@ -12,6 +12,7 @@ import { byFile } from './session.js';
 import { backToProject } from './projects.js';
 import { priceField, oldPrice, costText } from './price.js';
 import { foldedNote } from './buy-note.js';
+import { followPill } from './follow-ui.js';
 
 const STATUS = [['all', 'Tất cả'], ...Object.entries(LINE_STATUS)];
 
@@ -61,7 +62,7 @@ export function buyerView(root, topActions, request) {
         l.spec && h('div', { class: 'sub', title: l.spec }, l.spec),
         h('div', { class: 'pills' }, [
           need && status !== 'done' && h('span', { class: `pill${isLateLine(l, header) ? ' warn' : ''}` }, icon('calendar'), dmy(need).slice(0, 5)),
-          stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
+          followPill(l, () => { delete l.was; changed(); draw(); }), stockTag(kept, () => stockDialog(kept)), repeatTag(l, request.id),
           ...orderPills(l, header, placed),
           batchText(l) && h('span', { class: 'pill' }, icon('truck'), batchText(l)),
           got > 0 && h('span', { class: `pill${got >= total(l) ? ' good' : ''}`, title: ['Người đề nghị ghi', request.receipts[l.uid].by, `ngày ${dmy(request.receipts[l.uid].day)}`].filter(Boolean).join(' ') }, `Đã nhận ${got} / ${total(l)}`),

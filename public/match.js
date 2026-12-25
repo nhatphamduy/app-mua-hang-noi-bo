@@ -126,6 +126,9 @@ const pairs = (devices) => devices.flatMap((d) => d.variants.map((v) => ({ d, v 
  */
 export function matchLine(line, devices) {
   const all = pairs(devices);
+  // File do app xuất có mã ẩn của món: đúng món đó dù tên, mã hàng hay hãng đã đổi.
+  const own = line.sid && all.find(({ v }) => v.sid === line.sid);
+  if (own) return { state: 'ok', options: [own] };
   const key = codeKey(line.code || line.name);
   const same = all.filter(({ v }) => v.code && codeKey(v.code) === key);
   const otherBrand = ({ v }) => line.brand && v.brand && !sameBrand(line.brand, v.brand);
@@ -201,7 +204,7 @@ export function mergeLine(a, b) {
   a.marked = Boolean(a.marked || b.marked);
   // Ô nào dòng giữ lại còn trống thì lấy của dòng bị gộp.
   for (const k of ['spec', 'brand', 'unit', 'emcCode', 'image', 'link', 'actualDate', 'price', 'supplier']) if (!a[k] && b[k]) a[k] = b[k];
-  if (!a.variantId && b.variantId) Object.assign(a, { variantId: b.variantId, deviceId: b.deviceId });
+  if (!a.variantId && b.variantId) Object.assign(a, { variantId: b.variantId, deviceId: b.deviceId, sid: b.sid || '', base: undefined });
   const day = (v) => v.split('-').reverse().join('/');
   if (a.price > 0 && b.price > 0 && a.price !== b.price) priceNote = `đơn giá ${Number(b.price).toLocaleString('vi-VN')} đ`;
   let own = [['deliveryDate', 'giao', day], ['contract', 'hợp đồng', String], ['type', 'kiểu', String], ['reason', 'lý do', String]]
