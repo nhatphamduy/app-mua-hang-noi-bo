@@ -108,7 +108,7 @@ Thẻ phiếu có hai nút: "Sửa" mở phiếu để soạn, "Theo dõi" mở 
 
 ## Cần mua
 
-Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng, nhà cung cấp, ngày cần hoặc dự án. Vai người mua mở app là vào thẳng mục này. "Mở phiếu Excel" chọn được nhiều file một lần. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng. Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
+Mục "Cần mua" gom món chưa mua và đang chờ về của mọi dự án đang làm, theo hãng, nhà cung cấp, ngày cần hoặc dự án. Vai người mua mở app là vào thẳng mục này. "Mở phiếu Excel" chọn được nhiều file một lần. Cùng món ở nhiều phiếu thì cộng số lượng; khác đơn vị tính thì để riêng, còn "pcs" tính là "Cái", "Set" tính là "Bộ" (xem Đơn vị tính). Bấm "Đặt" là đánh dấu ở mọi phiếu có món đó. File Excel của danh sách này không ghi tên dự án và giá.
 
 - Mở nhiều file phiếu xong, người mua bấm "Đưa … phiếu vào Cần mua" một lần cho mọi phiếu vừa mở.
 - Món đã đặt hoặc về thiếu có nút "Về" để ghi số đã về ngay tại đây.
@@ -146,7 +146,7 @@ Món chưa về đủ mà đã qua ngày giao, hoặc qua ngày nhà cung cấp 
 
 ## Đơn giá và nhà cung cấp
 
-Ghi được trong chi tiết từng dòng hoặc ở màn hình mua hàng. Đơn giá tính bằng đồng cho một đơn vị tính; app không tự cộng thuế. Món từng có giá ở phiếu trước thì app gợi ý, bấm mới lấy. Tổng tiền không tính món lấy kho và ghi rõ còn mấy món chưa có giá.
+Ghi được trong chi tiết từng dòng hoặc ở màn hình mua hàng. Đơn giá tính bằng đồng cho một đơn vị tính; app không tự cộng thuế. Món từng có giá ở phiếu trước thì app gợi ý, bấm mới lấy. Ở màn hình mua hàng, giá, nhà cung cấp và ghi chú còn trống thì thu thành nút, bấm mới hiện ô; phím Enter ở ô giá xuống thẳng món dưới. Tổng tiền không tính món lấy kho và ghi rõ còn mấy món chưa có giá.
 
 File Excel theo form chung không có giá. Nút "Excel kèm giá" ở màn hình mua hàng thêm ba cột vào cuối bảng. Mở lại file không có cột giá thì app giữ giá đang có.
 
@@ -283,9 +283,13 @@ Danh sách bộ phận (ban đầu là Điện, Cơ khí, Vision) sửa ở Cài
 - Bộ phận của phiếu là ô chọn. Chữ gõ tay ở phiếu cũ giữ nguyên; khác hoa thường hay dấu vẫn tính là một bộ phận.
 - Trang dự án, Cần mua và thẻ Tổng hợp lọc theo bộ phận của phiếu. Đang lọc thì tổng tiền ở Tổng hợp và file xuất ghi rõ là của riêng bộ phận đó.
 
+## Đơn vị tính
+
+"pcs", "pc", "ea" tính là "Cái"; "Set" tính là "Bộ"; "m" tính là "Mét". Cần mua, Tổng hợp, đơn đặt hàng, lịch sử mua và các file Excel của chúng chỉ dùng một cách ghi này. Món thêm từ danh mục cũng được ghi như vậy. Phiếu đã lập, file của phiếu và file người khác gửi tới giữ đúng chữ đã ghi. Đơn vị lạ thì app để nguyên và không gộp.
+
 ## Tên phiếu
 
-Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở danh sách phiếu hoặc ô "Tên phiếu" trong Thông tin phiếu; để trống thì hiện số phiếu. Tên này không hiện trên form Excel; app ghi nó ở ô ẩn để người mở file thấy đúng tên phiếu. Thẻ phiếu chỉ hiện thông tin phiếu, bấm vào mới thấy thiết bị; ô Tìm vẫn tìm được theo thiết bị.
+Mỗi phiếu đặt được tên riêng, bằng nút "Đổi tên phiếu" ở danh sách phiếu hoặc gõ thẳng vào dòng tên lớn ở đầu phiếu (tên dự án nằm ngay dưới); để trống thì hiện số phiếu. Tên này không hiện trên form Excel; app ghi nó ở ô ẩn để người mở file thấy đúng tên phiếu. Thẻ phiếu chỉ hiện thông tin phiếu, bấm vào mới thấy thiết bị; ô Tìm vẫn tìm được theo thiết bị.
 
 ## Nhiều mã cùng loại
 

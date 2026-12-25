@@ -4,6 +4,7 @@ import { total } from './status.js';
 import { catalog, findVariant, loadCatalog } from './catalog.js';
 import { reviewList } from './import.js';
 import { me, can } from './session.js';
+import { unitOf } from './units.js';
 
 const KEY_PAGE = 'https://aistudio.google.com/apikey';
 const OPEN = 'dnmh-chat-open';
@@ -166,7 +167,7 @@ async function ask(again = false) {
 /** Món có trong danh mục thì hiện đúng tên, hãng, mã của danh mục. */
 function named(x) {
   const { device, variant } = findVariant(x.variantId);
-  return variant ? { ...x, name: nameOf(device, variant), brand: variant.brand, code: variant.code, spec: variant.spec, unit: device.unit || x.unit } : { ...x, variantId: null };
+  return variant ? { ...x, name: nameOf(device, variant), brand: variant.brand, code: variant.code, spec: variant.spec, unit: unitOf(device.unit || x.unit) } : { ...x, variantId: null };
 }
 
 const keyOf = (x) => (x.variantId ? `#${x.variantId}` : codeKey(x.code) || fold(x.name).trim());

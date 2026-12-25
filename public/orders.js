@@ -1,11 +1,12 @@
 // Đơn đặt hàng theo nhà cung cấp. App chỉ tạo file Excel, không gửi gì ra ngoài.
 import { arriveDialog } from './arrive.js';
-import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download } from './util.js';
+import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download, moreMenu, textBtn } from './util.js';
 import { fromOf, groupItems } from './group-items.js';
 import { alertDay, batchText, dueOf } from './status.js';
 import { priceField, costText } from './price.js';
 import { lastPrice } from './history.js';
 import { askForm, byFile, can } from './session.js';
+import { unitOf } from './units.js';
 
 const TAX = 'Chưa gồm thuế';
 const FOUND = 20;
@@ -77,7 +78,7 @@ function orderForm({ title, action, info, items, pending = null, warn, foot, sav
       const mine = (x) => x.lines.some((l) => l.supplier && fold(l.supplier).trim() === fold(inputs.supplier.value).trim());
       all.sort((a, b) => mine(b) - mine(a));
       found.replaceChildren(...all.slice(0, FOUND).map((x) => h('div', { class: 'order-add' }, h('div', { class: 'info' }, itemName(x), h('small', {}, x.lines.map((l) => `${fromOf(l)}: ${l.left}`).join(', '))),
-        h('span', {}, `${x.left} ${x.unit}`), h('button', { type: 'button', class: 'btn', 'aria-label': `Thêm ${x.name} ${x.code} vào đơn`, onclick: () => {
+        h('span', {}, `${x.left} ${unitOf(x.unit)}`), h('button', { type: 'button', class: 'btn', 'aria-label': `Thêm ${x.name} ${x.code} vào đơn`, onclick: () => {
           for (const l of x.lines) pending.splice(pending.findIndex((p) => p.requestId === l.requestId && p.uid === l.uid), 1);
           items.push(x);
           draw();
@@ -197,7 +198,7 @@ export async function orderView(root, topActions, id) {
   const row = (x, i) => h('tr', { class: x.changes.length ? 'warn' : '' }, h('td', {}, i + 1),
     h('td', {}, h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.changes.map((c) => h('p', { class: 'gap' }, icon('alert'), c))),
     h('td', {}, x.gone ? `#${x.requestId}` : h('a', { href: `#/request/${x.requestId}` }, `#${x.requestId}`), ` ${[x.project, x.requester].filter(Boolean).join(' · ')}`),
-    h('td', { class: 'val' }, `${x.qty} ${x.unit}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`,
+    h('td', { class: 'val' }, `${x.qty} ${unitOf(x.unit)}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`,
       // Dòng còn nằm ở đơn khác thì các đợt là của cả dòng, nên nói rõ.
       order.status !== 'cancelled' && batchText(x) && h('small', { class: 'batches' }, `${x.issued === x.arrived ? '' : 'Cả dòng: '}${batchText(x)}`)),
     h('td', { class: 'val' }, x.price > 0 ? money(x.price) : '–'), h('td', { class: 'val' }, x.price > 0 ? money(Math.round(x.price * x.qty)) : '–'));
@@ -207,10 +208,10 @@ export async function orderView(root, topActions, id) {
     const coming = order.lines.filter((x) => !x.gone && x.arrived < x.qty).map((x) => ({ ...x, uid: x.line, left: Math.round((x.qty - x.arrived) * 1e6) / 1e6, hint: x.ahead.length > 0 && `Đơn ${x.ahead.join(', ')} đặt trước còn thiếu, hàng về tính cho đơn đó trước` }));
     topActions.replaceChildren(...[
       live && coming.length > 0 && h('button', { type: 'button', class: 'btn primary', onclick: () => arriveDialog(`Hàng về của đơn ${order.number}`, coming, async () => { order = await api('GET', `/api/orders/${id}`); draw(); }) }, icon('truck'), 'Hàng về'),
-      live && h('button', { type: 'button', class: 'btn', onclick: () => askForm('Đổi ngày hẹn giao', 'Lưu', [['due', 'Ngày hẹn giao', { type: 'date', value: order.due }]], (x) => put(x)) }, icon('calendar'), 'Đổi ngày hẹn'),
       live && h('button', { type: 'button', class: 'btn', onclick: edit }, icon('edit'), 'Sửa đơn'),
-      live && order.status === 'waiting' && h('button', { type: 'button', class: 'btn', onclick: cancel }, 'Hủy đơn'),
-      h('button', { type: 'button', class: 'btn excel', title: 'File gửi nhà cung cấp, không ghi tên dự án và người đề nghị', onclick: () => download(`/api/orders/${id}/excel`) }, icon('file'), 'Xuất Excel')].filter(Boolean));
+      h('button', { type: 'button', class: 'btn excel', title: 'File gửi nhà cung cấp, không ghi tên dự án và người đề nghị', onclick: () => download(`/api/orders/${id}/excel`) }, icon('file'), 'Xuất Excel'),
+      live && moreMenu([textBtn('calendar', 'Đổi ngày hẹn', 'Đổi ngày hẹn giao', () => askForm('Đổi ngày hẹn giao', 'Lưu', [['due', 'Ngày hẹn giao', { type: 'date', value: order.due }]], (x) => put(x))),
+        order.status === 'waiting' && textBtn('trash', 'Hủy đơn', 'Hủy đơn, có hỏi lại', cancel, 'del')], { cls: 'btn', title: 'Đổi ngày hẹn, hủy đơn' })].filter(Boolean));
     page.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', {}, h('a', { class: 'back', href: '#/orders' }, icon('back'), 'Đơn đặt hàng'), h('h1', {}, `${order.number} · ${order.supplier}`),
         h('p', { class: 'sum' }, pill(order), h('span', {}, `Đặt ${dmy(order.date)}`), h('span', {}, icon('calendar'), order.due ? `Hẹn giao ${dmy(order.due)}` : 'Chưa hẹn ngày giao'), order.createdBy && h('span', {}, icon('user'), order.createdBy)))),

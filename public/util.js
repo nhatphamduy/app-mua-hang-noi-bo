@@ -250,6 +250,24 @@ export function download(href, message = 'Đang tải file Excel về máy') {
   toast(message);
 }
 
+const FOLD_MS = 300;
+/**
+ * Nhóm ô ít khi phải điền: còn trống thì thu thành một nút có chữ, bấm mới hiện ô, bỏ trống rồi rời đi thì thu lại.
+ * cols: tên cột các ô bên trong, để phím Enter nhảy xuống đúng ô. make: tạo các ô. extra: thứ đứng cạnh nút khi đang thu.
+ */
+export function folded({ label, name, cols, filled, make, extra }) {
+  const box = h('div', { class: 'folded' });
+  const open = () => { box.replaceChildren(...[make()].flat().filter(Boolean)); box.classList.add('open'); };
+  const shut = () => {
+    box.classList.remove('open');
+    box.replaceChildren(...[h('button', { type: 'button', class: 'pill act', 'data-cols': cols.join(' '), 'aria-label': `${label} cho ${name}`, onclick: () => { open(); box.querySelector('input').focus(); } }, icon('plus'), label), extra?.()].filter(Boolean));
+  };
+  // Chờ một nhịp mới thu, để cú bấm vào nút bên cạnh không trượt vì hàng vừa ngắn lại.
+  box.addEventListener('focusout', () => setTimeout(() => { if (box.classList.contains('open') && !filled() && !box.contains(document.activeElement)) shut(); }, FOLD_MS));
+  if (filled()) open(); else shut();
+  return box;
+}
+
 /**
  * Phím Enter trong bảng nhiều dòng: xuống ô cùng cột ở dòng dưới như trong Excel, hết cột thì tới nút lưu.
  * Không gửi cả biểu mẫu khi mới gõ xong một ô. Ô cùng cột có cùng data-col; ô khác thì sang ô kế tiếp.
@@ -260,8 +278,11 @@ export function enterMovesDown(box) {
     if (e.key !== 'Enter' || e.isComposing || from.tagName !== 'INPUT') return;
     e.preventDefault();
     const { col } = from.dataset;
-    const list = [...box.querySelectorAll(col ? `input[data-col="${col}"]` : 'input')];
-    const next = list[list.indexOf(from) + 1] || box.querySelector('.ask-foot .btn.primary');
+    // Ô còn trống có thể đang thu thành nút: bấm nút cho ô hiện ra rồi mới nhảy tới.
+    const all = () => [...box.querySelectorAll(col ? `input[data-col="${col}"],button[data-cols~="${col}"]` : 'input')];
+    const at = all().indexOf(from) + 1;
+    if (all()[at]?.dataset.cols) all()[at].click();
+    const next = (at && all()[at]) || box.querySelector('.ask-foot .btn.primary');
     if (!next) { from.blur(); return; }
     next.focus();
     next.select?.();

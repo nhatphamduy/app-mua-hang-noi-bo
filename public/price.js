@@ -15,11 +15,20 @@ export function readPrice(text) {
   return n === null ? null : Math.round(n * (!unit ? 1 : unit.startsWith('tr') ? 1e6 : 1e3) * 100) / 100;
 }
 
+/** Nút lấy lại giá và nhà cung cấp của phiếu gần nhất, false nếu đã có giá hoặc chưa mua lần nào. Bấm mới lấy. */
+export function oldPrice(l, exceptRequest, taken) {
+  const old = !(l.price > 0) && lastPrice(l, exceptRequest);
+  return old ? h('button', { type: 'button', class: 'pill act', title: `Phiếu #${old.requestId}${old.supplier ? `, ${old.supplier}` : ''}`, onclick: () => {
+    l.price = old.price;
+    if (!l.supplier) l.supplier = old.supplier;
+    taken();
+  } }, `Lần trước ${money(old.price)}`) : false;
+}
+
 /** Ô đơn giá (đồng, cho một đơn vị tính). Có giá ở phiếu trước thì gợi ý, người dùng bấm mới lấy. */
 export function priceField(l, exceptRequest, changed) {
   const box = h('div', { class: 'price' });
   const draw = () => {
-    const old = !(l.price > 0) && lastPrice(l, exceptRequest);
     box.replaceChildren(h('input', {
       class: 'in', inputmode: 'decimal', 'data-col': 'price', value: show(l.price), placeholder: 'Đơn giá (đ)', 'aria-label': `Đơn giá của ${l.name}`,
       onchange: (e) => {
@@ -29,12 +38,7 @@ export function priceField(l, exceptRequest, changed) {
         changed();
         draw();
       },
-    }), old ? h('button', { type: 'button', class: 'pill act', title: `Phiếu #${old.requestId}${old.supplier ? `, ${old.supplier}` : ''}`, onclick: () => {
-      l.price = old.price;
-      if (!l.supplier) l.supplier = old.supplier;
-      changed(true);
-      draw();
-    } }, `Lần trước ${money(old.price)}`) : '');
+    }), oldPrice(l, exceptRequest, () => { changed(true); draw(); }) || '');
   };
   draw();
   return box;

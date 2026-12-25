@@ -7,6 +7,7 @@ import { productDialog, opensProduct } from './product.js';
 import { useBrands } from './brands.js';
 import { nameOf, purposeOf } from './match.js';
 import { departments } from './departments.js';
+import { unitOf } from './units.js';
 import { assignDialog, unassigned } from './assign.js';
 import { arrangeDialog, planOf } from './arrange.js';
 import { groupDialog, mergeDialog, valuesOf } from './group.js';
@@ -40,7 +41,7 @@ function refreshLists() {
   const d = catalog.devices;
   options('dl-category', d.map((x) => x.category));
   options('dl-purpose', d.map((x) => x.purpose));
-  options('dl-unit', d.map((x) => x.unit));
+  options('dl-unit', d.map((x) => unitOf(x.unit)));
   options('dl-brand', d.flatMap((x) => x.variants.map((v) => v.brand)));
 }
 
@@ -221,6 +222,14 @@ export function catalogView(root) {
     },
   });
 
+  /** Loại, công dụng: đã ghi thì chỉ hiện chữ, còn thiếu mới hiện ô để điền ngay. Muốn đổi thì bấm "Sửa". */
+  const kinds = (full, list) => {
+    const purposes = [...new Set(list.flatMap((v) => purposeOf(full, v).split(/\s*,\s*/)).filter(Boolean))];
+    const said = [full.category, purposes.join(', ')].filter(Boolean).join(' · ');
+    const missing = can.edit ? [!full.category && quick(full, 'category', 'Loại'), !purposes.length && quick(full, 'purpose', 'Công dụng')].filter(Boolean) : [];
+    return [said && h('p', { class: 'sub kinds', title: said }, said), missing.length > 0 && h('div', { class: 'product-foot' }, missing)];
+  };
+
   const depTags = (d) => d.departments.length > 0 && h('div', { class: 'pills' }, d.departments.map((x) => h('span', { class: 'pill dep' }, x)));
 
   const removeProduct = async (full, v) => {
@@ -246,7 +255,7 @@ export function catalogView(root) {
         frequentTag(isFrequent(v)), h('h2', {}, d.name),
         h('p', { class: 'ident' }, v.brand && h('b', {}, v.brand), v.code && h('span', { class: 'code' }, v.code)),
         v.spec && h('p', { class: 'sub', title: v.spec }, v.spec), depTags(full)),
-      h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
+      ...kinds(full, [v]),
       h('div', { class: 'acts' },
         past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
         h('span', { class: 'grow' }), buyLink(v.link), can.edit && frequentButton(v, draw),
@@ -272,7 +281,7 @@ export function catalogView(root) {
         frequentTag(full.variants.some(isFrequent)), h('h2', {}, d.name),
         h('p', { class: 'ident' }, h('b', {}, `${full.variants.length} mã`), h('span', {}, [...new Set(full.variants.map((v) => v.brand).filter(Boolean))].join(', '))),
         h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', ')), depTags(full)),
-      h('div', { class: 'product-foot' }, quick(full, 'category', 'Loại'), quick(full, 'purpose', 'Công dụng')),
+      ...kinds(full, full.variants),
       h('div', { class: 'acts' }, h('span', { class: 'grow' }),
         textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
         moreMenu([textBtn('merge', 'Gộp thêm', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),

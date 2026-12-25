@@ -4,6 +4,7 @@ import { codeKey, isDuplicate } from './match.js';
 import { brandKey } from './brands.js';
 import { costOf, fromStock, statusOf, total } from './status.js';
 import { inDepartment } from './departments.js';
+import { unitKey, unitOf } from './units.js';
 
 /** Món này của ai: "#3 Máy cấp phôi · Minh". Số phiếu mỗi máy một khác nên luôn kèm tên người đề nghị. */
 export const fromOf = (l) => [`#${l.requestId} ${l.project || 'Chưa ghi dự án'}`, l.requester].filter(Boolean).join(' · ');
@@ -20,7 +21,7 @@ export function filterBuying(lines, { status = '', department = '', late = false
 
 /**
  * by: 'brand', 'supplier', 'due' (ngày cần), 'project', hoặc 'all' là không chia nhóm. Trả về [{ title, items: [{ name, code, brand, spec, unit, image, link, left, due, lines }] }].
- * Cùng món mà khác đơn vị tính thì để riêng, vì số lượng không cộng được.
+ * Cùng món mà khác đơn vị tính thì để riêng, vì số lượng không cộng được. "pcs" và "Cái" là một đơn vị; dòng của phiếu trong lines giữ chữ gốc.
  */
 export function groupItems(lines, by = 'brand') {
   const groups = new Map();
@@ -30,9 +31,9 @@ export function groupItems(lines, by = 'brand') {
     const g = groups.get(key);
     const slot = codeKey(l.code) || `tên ${fold(l.name).trim()}`;
     if (!g.near.has(slot)) g.near.set(slot, []);
-    let item = g.near.get(slot).find((x) => isDuplicate(x, l) && fold(x.unit).trim() === fold(l.unit).trim());
+    let item = g.near.get(slot).find((x) => isDuplicate(x, l) && unitKey(x.unit) === unitKey(l.unit));
     if (!item) {
-      item = { ...l, left: 0, due: '', lines: [] };
+      item = { ...l, unit: unitOf(l.unit), left: 0, due: '', lines: [] };
       g.near.get(slot).push(item);
       g.items.push(item);
     }

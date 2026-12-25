@@ -1,4 +1,4 @@
-import { textBtn, h, icon, enterMovesDown, dmy, today, toast, copyText, money, thumb, buyLink, stepper, downloadExcel } from './util.js';
+import { textBtn, h, icon, enterMovesDown, dmy, today, toast, copyText, money, thumb, buyLink, stepper, downloadExcel, folded } from './util.js';
 import { autosave } from './autosave.js';
 import { findVariant } from './catalog.js';
 import { brandName } from './brands.js';
@@ -10,8 +10,8 @@ import { orderPills, isLateLine } from './orders.js';
 import { batchText, costOf, total, receiptGap, receivedOf, statusOf, markOrdered, requestName, requestStatus, LINE_STATUS } from './status.js';
 import { byFile } from './session.js';
 import { backToProject } from './projects.js';
-import { priceField, costText } from './price.js';
-import { noteField } from './buy-note.js';
+import { priceField, oldPrice, costText } from './price.js';
+import { foldedNote } from './buy-note.js';
 
 const STATUS = [['all', 'Tất cả'], ...Object.entries(LINE_STATUS)];
 
@@ -68,9 +68,10 @@ export function buyerView(root, topActions, request) {
           l.contract && h('span', { class: 'pill' }, l.contract),
           l.note && h('span', { class: 'pill note', title: l.note }, icon('note'), l.note)].filter(Boolean)),
         shared && receiptGap(l, got) && h('p', { class: 'gap' }, icon('alert'), receiptGap(l, got)),
-        status !== 'stock' && h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
-          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost),
-        noteField(l.name, l.buyNote, (v) => { l.buyNote = v; changed(); })),
+        h('div', { class: 'buy-fields' }, status !== 'stock' && folded({ label: 'Giá, nhà cung cấp', name: l.name, cols: ['price', 'supplier'], filled: () => l.price > 0 || Boolean(l.supplier),
+          extra: () => oldPrice(l, request.id, () => { changed(); draw(); }), make: () => h('div', { class: 'buy-price' }, priceField(l, request.id, (all) => { changed(); if (all) draw(); else { drawTop(); drawCost(); } }),
+          h('input', { class: 'in', value: l.supplier || '', list: 'dl-supplier', 'data-col': 'supplier', placeholder: 'Nhà cung cấp', 'aria-label': `Nhà cung cấp của ${l.name}`, oninput: (e) => { l.supplier = e.target.value; changed(); } }), cost) }),
+        foldedNote(l.name, () => l.buyNote, (v) => { l.buyNote = v; changed(); }))),
       h('div', { class: 'need-qty' }, h('b', {}, total(l)), h('small', {}, l.unit)),
       h('div', { class: 'buy-acts' }, buyLink(l.link), ...(!request.sentAt ? [] : [
         // Món nằm trong đơn thì đặt thêm hay bỏ đặt làm ở đơn.
@@ -101,8 +102,8 @@ export function buyerView(root, topActions, request) {
   }
 
   root.replaceChildren(h('div', { class: 'page buyer' },
-    h('div', { class: 'page-head' }, h('div', {}, backToProject(header), h('h1', {}, header.project || 'Chưa đặt tên'),
-      h('p', { class: 'sum' }, h('span', {}, requestName(request.id, header.title)), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
+    h('div', { class: 'page-head' }, h('div', {}, backToProject(header), h('h1', {}, requestName(request.id, header.title)),
+      h('p', { class: 'sum' }, h('span', {}, header.project || 'Chưa ghi dự án'), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), dmy(header.deliveryDate)), header.contract && h('span', {}, header.contract), sum)),
     h('div', { class: 'right done-count' }, icon('truck'), count)),
     !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu chưa vào Cần mua. Bấm "Đưa vào Cần mua" ở trên thì mới đánh dấu đặt, về được.'),
     header.note && h('p', { class: 'muted hand-note' }, icon('note'), ` Note của phiếu: ${header.note}`),

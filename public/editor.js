@@ -19,10 +19,11 @@ import { setChatTarget } from './ai.js';
 import { kitsDialog } from './kits.js';
 import { scanDialog } from './scan.js';
 import { productDialog, opensProduct } from './product.js';
+import { unitOf } from './units.js';
 
 const MINE = ['requester', 'position', 'department', 'checker', 'approver'];
 const REFRESH_MS = 180_000;
-const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: d.unit, deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
+const fromVariant = (d, v) => ({ name: nameOf(d, v), unit: unitOf(d.unit), deviceId: d.id, variantId: v.id, brand: v.brand, code: v.code, spec: v.spec, emcCode: v.emcCode, image: v.image, link: v.link });
 const LINE = { qty: 1, sets: 1, issued: 0, actualDate: '', name: '', code: '', emcCode: '', brand: '', spec: '', unit: '', deliveryDate: '', type: '', reason: '', note: '', buyNote: '', contract: '', image: '', link: '', supplier: '', price: 0, marked: false, deviceId: null, variantId: null };
 /** start: việc làm ngay khi vào phiếu: { rows } là món từ chat AI cần thêm, file Excel cần nhập, hoặc không có gì. */
 export function editorView(root, topActions, request, config, start) {
@@ -373,7 +374,7 @@ export function editorView(root, topActions, request, config, start) {
   }
 
   const step = (name, label, n) => h('li', {}, h('span', {}, icon(name)), h('b', {}, `${n}. ${label}`));
-  const drawCount = () => { lineCount.textContent = [requestName(request.id, header.title), header.title && `#${request.id}`, lines.length && `${lines.length} món`, costText(requestStatus(lines, header))].filter(Boolean).join(' · '); };
+  const drawCount = () => { lineCount.textContent = [`#${request.id}`, lines.length && `${lines.length} món`, costText(requestStatus(lines, header))].filter(Boolean).join(' · '); };
   function draw(flash = -1) {
     drawCount();
     if (lines.length) {
@@ -399,11 +400,12 @@ export function editorView(root, topActions, request, config, start) {
     const head = (key, props) => text(header, key, props, drawSummary);
     drawSummary();
     infoBox.replaceChildren(
-      head('project', { class: 'project', placeholder: 'Tên dự án', 'aria-label': 'Tên dự án', list: 'dl-project' }),
+      // Tên phiếu đứng đầu như ở Theo dõi và phiếu của người mua, dự án nằm ngay dưới.
+      text(header, 'title', { class: 'req-title', placeholder: requestName(request.id), 'aria-label': 'Tên phiếu', maxlength: 200 }, drawCount),
+      h('label', { class: 'req-project' }, h('span', {}, 'Dự án'), head('project', { class: 'project', placeholder: 'Tên dự án', 'aria-label': 'Tên dự án', list: 'dl-project' })),
       h('details', { class: 'panel', open: !header.requester || !header.deliveryDate },
         h('summary', { 'aria-label': 'Thông tin phiếu' }, summary, h('span', { class: 'chev' }, icon('down'))),
         h('div', { class: 'grid' },
-          field('Tên phiếu', text(header, 'title', { placeholder: `Phiếu #${request.id}`, maxlength: 200 }, drawCount), 'wide'),
           field('Người đề xuất', head('requester', { list: 'dl-person' })),
           field('Bộ phận', departmentSelect(header, () => { drawSummary(); changed(); })),
           field('Ngày giao', head('deliveryDate', { type: 'date' })),

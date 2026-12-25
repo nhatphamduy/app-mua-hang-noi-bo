@@ -1,6 +1,7 @@
 // Ghép món trong danh mục với hàng của từng kho và cộng số tồn. Không đụng tới giao diện nên kiểm thử được bằng Node.
 import { fold } from './util.js';
 import { codeKey } from './match.js';
+import { unitKey } from './units.js';
 
 /**
  * Mối ghép người dùng đã xác nhận, ghi trong stockId của mã: mỗi kho một dòng "kho2=<id hàng>".
@@ -41,7 +42,7 @@ export const unsure = (i) => (i.parts ? i.mixed || i.parts.some(unsureItem) : un
  */
 export function combine(parts, missing = []) {
   if (!parts.length) return null;
-  const mixed = new Set(parts.map((i) => fold(i.unit).trim()).filter(Boolean)).size > 1;
+  const mixed = new Set(parts.map((i) => unitKey(i.unit)).filter(Boolean)).size > 1;
   const known = parts.filter((i) => i.qty !== null);
   return {
     qty: mixed || !known.length ? null : Math.round(known.reduce((n, i) => n + i.qty, 0) * 1e6) / 1e6,

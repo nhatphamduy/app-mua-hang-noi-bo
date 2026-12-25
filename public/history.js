@@ -1,6 +1,7 @@
 import { h, icon, iconBtn, api, dmy, today, money, openDialog, toast } from './util.js';
 import { codeKey, sameItem } from './match.js';
 import { fromStock } from './status.js';
+import { unitKey, unitOf } from './units.js';
 
 /** Nhãn "Hay dùng" tự có khi mã nằm trong ít nhất ngần này phiếu, trong ngần này tháng gần nhất. */
 export const FREQUENT_REQUESTS = 3;
@@ -77,16 +78,16 @@ export function repeatTag(item, exceptRequest) {
 
 export function historyDialog(item, exceptRequest) {
   const list = historyOf(item, exceptRequest);
-  const units = new Set(list.map((r) => r.unit.toLowerCase()).filter(Boolean));
+  const units = new Set(list.map((r) => unitKey(r.unit)).filter(Boolean));
   const sum = Math.round(list.reduce((n, r) => n + r.total, 0) * 1e6) / 1e6;
   const dlg = openDialog(item.name, 'mid',
     list.length ? [
       h('div', { class: 'stats' },
         h('div', {}, h('b', {}, list.length), h('span', {}, 'lần')),
-        units.size < 2 && h('div', {}, h('b', {}, sum), h('span', {}, list[0].unit || 'tổng')),
+        units.size < 2 && h('div', {}, h('b', {}, sum), h('span', {}, unitOf(list[0].unit) || 'tổng')),
         h('div', {}, h('b', {}, dmy(list[0].date).slice(0, 5)), h('span', {}, 'gần nhất'))),
       h('div', { class: 'hist' }, list.map((r) => h('a', { href: `#/request/${r.requestId}`, onclick: () => dlg.close() },
         h('time', {}, dmy(r.date)), h('span', { class: 'grow' }, h('b', {}, r.project || 'Chưa đặt tên'), h('small', {}, [r.requester, r.price > 0 && `${money(r.price)}${r.supplier ? `, ${r.supplier}` : ''}`, r.note].filter(Boolean).join(' · '))),
-        h('strong', {}, r.total), h('small', {}, r.unit)))),
+        h('strong', {}, r.total), h('small', {}, unitOf(r.unit))))),
     ] : h('div', { class: 'empty' }, icon('history'), h('p', {}, 'Chưa có trong phiếu nào')));
 }

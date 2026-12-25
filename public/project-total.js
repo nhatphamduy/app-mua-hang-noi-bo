@@ -4,6 +4,7 @@ import { projectItems } from './group-items.js';
 import { requestName, LINE_STATUS } from './status.js';
 import { costText } from './price.js';
 import { filterLabel } from './departments.js';
+import { unitOf } from './units.js';
 
 const qty = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 6 });
 const priceRange = ({ prices }) => (prices.length ? [...new Set([prices[0], prices.at(-1)])].map((p) => money(p)).join(' – ') : '');
@@ -21,7 +22,7 @@ export function projectTotal({ name, requests, department, values, query, by, se
     const key = JSON.stringify([x.name, x.code, x.spec, x.unit, by === 'supplier' && x.suppliers]);
     const more = h('tr', { class: 'sum-more', hidden: !opened.has(key) }, h('td', { colspan: 7 }, h('ul', {}, x.lines.map((l) => h('li', {},
       h('a', { href: `#/request/${l.requestId}` }, l.title ? `${requestName(l.requestId, l.title)} (#${l.requestId})` : requestName(l.requestId)),
-      h('span', {}, [`${qty(l.left)} ${l.unit}`.trim(), LINE_STATUS[l.status], !l.stock && (l.price > 0 ? `${money(l.price)}, thành ${money(l.cost)}` : 'chưa có giá'), l.supplier].filter(Boolean).join(' · ')))))));
+      h('span', {}, [`${qty(l.left)} ${unitOf(l.unit)}`.trim(), LINE_STATUS[l.status], !l.stock && (l.price > 0 ? `${money(l.price)}, thành ${money(l.cost)}` : 'chưa có giá'), l.supplier].filter(Boolean).join(' · ')))))));
     const toggle = h('button', { type: 'button', class: 'icon', title: 'Xem món này ở phiếu nào', 'aria-label': `Xem ${x.name} ở phiếu nào`, 'aria-expanded': String(opened.has(key)) }, icon('down'));
     const flip = () => { if (opened.has(key)) opened.delete(key); else opened.add(key); more.hidden = !opened.has(key); toggle.setAttribute('aria-expanded', String(opened.has(key))); };
     return [h('tr', { class: 'sum-row', onclick: () => { if (!String(getSelection())) flip(); } },
