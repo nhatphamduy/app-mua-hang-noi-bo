@@ -52,7 +52,9 @@
  {
   "code": "GTB2F-E1131",
   "link": "https://motionworld.com/products/215675",
-  "file": "dong-gtb2f_264x600.jpg"
+  "file": "dong-gtb2f_264x600.jpg",
+  "brand": "SICK",
+  "detail": "Khử nền, đèn LED PinPoint, ngõ ra NPN tác động khi tối, cáp 3 dây 2m"
  },
  {
   "code": "WLL180T-N432",
@@ -62,61 +64,85 @@
  {
   "code": "YF8U14-020VA3XLEAX",
   "link": "https://www.motionworld.com/products/251021",
-  "file": "anh-yf8u14_600x507.jpg"
+  "file": "anh-yf8u14_600x507.jpg",
+  "brand": "SICK",
+  "detail": "Đầu cái M8 thẳng 4 chân, đầu kia để hở, vỏ PVC, dài 2m"
  },
  {
   "code": "CSM-WN1B1C2P",
   "link": "https://www.motionworld.com/products/223426",
-  "file": "anh-csm-wn1b1c2p_341x600.jpg"
+  "file": "anh-csm-wn1b1c2p_341x600.jpg",
+  "brand": "SICK",
+  "detail": "Khoảng phát hiện 15mm, ngõ ra NPN, cáp đầu M12 4 chân"
  },
  {
   "code": "MV-CS050-10GC",
   "link": "https://www.roboticscenter.ai/store/product/hikrobot-mv-cs050-10gc/",
-  "file": "anh-mv-cs050-10gc_600x600.jpg"
+  "file": "anh-mv-cs050-10gc_600x600.jpg",
+  "brand": "Hikrobot",
+  "detail": "5MP, cảm biến Sony IMX264, 24fps, GigE, ngàm C"
  },
  {
   "code": "LRS-450-48",
-  "link": "https://www.jameco.com/z/LRS-450-48-MEAN-WELL-451W-Single-Output-48V-9-4A-Enclosed-Switching-Power-Supply_2337463.html"
+  "link": "https://www.jameco.com/z/LRS-450-48-MEAN-WELL-451W-Single-Output-48V-9-4A-Enclosed-Switching-Power-Supply_2337463.html",
+  "file": "anh-lrs-450-48_500x500.jpg",
+  "brand": "Mean Well",
+  "detail": "Nguồn tổ ong 48VDC 9.4A 451W, vào 90-132 / 180-264VAC gạt chọn, có quạt"
  },
  {
   "code": "NDR 120 - 24",
   "link": "https://www.buerklin.com/en/p/mean-well/din-rail-power-supplies/ndr-120-24/62C1549",
-  "file": "anh-ndr-120-24_500x500.jpg"
+  "file": "anh-ndr-120-24_500x500.jpg",
+  "brand": "Mean Well",
+  "detail": "Gá DIN RAIL, vào 90-264VAC, ra 24VDC 5A 120W"
  },
  {
   "code": "SFAB-600U-HQ10-2SV-M12",
   "link": "https://sg.rs-online.com/web/p/flow-sensors/1752139",
-  "file": "anh-sfab-600u_269x400.jpg"
+  "file": "anh-sfab-600u_269x400.jpg",
+  "brand": "Festo"
  },
  {
   "code": "USB-4751",
   "link": "https://buy.advantech.com/I-O-Devices-Communication/USB-IO-Modules-Digital-I-O-USB-Modules/model-USB-4751-BE.htm",
-  "file": "anh-usb-4751_600x336.jpg"
+  "file": "anh-usb-4751_600x336.jpg",
+  "brand": "Advantech",
+  "detail": "48 kênh vào ra số TTL qua cổng USB, đầu nối 50 chân kiểu Opto-22"
  },
  {
   "code": "HG-KN73BJ-S100",
   "link": "https://www.dosupply.com/automation/mitsubishi/hg-series/HG-KN73BJ-S100",
-  "file": "anh-hg-kn73bj-s100_496x453.jpg"
+  "file": "anh-hg-kn73bj-s100_496x453.jpg",
+  "brand": "Mitsubishi",
+  "detail": "750W, nguồn cấp 200VAC, 2.4Nm, 3000rpm (tối đa 5000rpm), encoder 17-bit, có phanh, trục thẳng"
  },
  {
   "code": "MSMF012L1V2M",
   "link": "https://www.dosupply.com/automation/panasonic/ms-series/MSMF012L1V2M",
-  "image": ""
+  "file": "anh-msmf012l1v2m_404x404.jpg",
+  "brand": "Panasonic",
+  "detail": "MINAS A6 100W 200V, 3000rpm, 0.32Nm, encoder 23-bit, có phanh, trục có then, mặt bích 38mm"
  },
  {
   "code": "MFMCB0050GET",
   "link": "https://www.tme.eu/en/details/mfmcb0050get/servo-cables/panasonic/",
-  "image": ""
+  "file": "anh-mfmcb0050get_573x600.jpg",
+  "brand": "Panasonic",
+  "detail": "Cáp phanh servo dòng MINAS, dài 5m"
  },
  {
   "code": "MFMCA0050EED",
   "link": "https://www.digikey.sg/en/products/detail/panasonic-industry/MFMCA0050EED/3898483",
-  "file": "anh-mfmca0050eed_600x600.jpg"
+  "file": "anh-mfmca0050eed_600x600.jpg",
+  "brand": "Panasonic",
+  "detail": "Cáp nguồn động cơ dòng MINAS A5, dài 5m"
  },
  {
   "code": "10317",
   "link": "https://www.computermania.co.za/ugreen-usb-extention.html",
-  "image": ""
+  "file": "anh-ugreen-10317_600x600.jpg",
+  "brand": "Ugreen",
+  "detail": "Cáp nối dài USB 2.0, 480Mbps, màu đen, dài 3m"
  },
  {
   "code": "CW4E-30A-S",
@@ -126,22 +152,30 @@
  {
   "code": "ELM0H-0400FA60E",
   "link": "https://leadshinevietnam.com/shop/uncategorized/bo-ac-servo-400w-co-phanh-motor-elm0h-0400fa60e-drive-l5n-400-ethercat/",
-  "file": "anh-elm0h-0400fa60e_600x600.jpg"
+  "file": "anh-elm0h-0400fa60e_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "400W 220V, 1.27Nm (đỉnh 3.81Nm), 3000rpm (tối đa 5000rpm), encoder từ 17-bit, có phanh, IP67"
  },
  {
   "code": "ELM0H-0750FA80F",
   "link": "https://leadshinevietnam.com/shop/uncategorized/bo-ac-servo-750w-motor-elm0h-0750fa80f-drive-l5n-750-ethercat/",
-  "file": "anh-elm0h-0750fa80f_600x600.jpg"
+  "file": "anh-elm0h-0750fa80f_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "750W 220V, 2.39Nm (đỉnh 7.17Nm), 3000rpm (tối đa 5000rpm), encoder từ 17-bit, IP67"
  },
  {
   "code": "L5N-400",
   "link": "https://leadshinevietnam.com/shop/uncategorized/bo-ac-servo-400w-co-phanh-motor-elm0h-0400fa60e-drive-l5n-400-ethercat/",
-  "file": "anh-elm0h-0400fa60e_600x600.jpg"
+  "file": "anh-elm0h-0400fa60e_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "400W, nguồn 1 pha 220VAC, 3.5A (tối đa 9.5A), EtherCAT"
  },
  {
   "code": "L5N-750",
   "link": "https://leadshinevietnam.com/shop/uncategorized/bo-ac-servo-750w-motor-elm0h-0750fa80f-drive-l5n-750-ethercat/",
-  "file": "anh-elm0h-0750fa80f_600x600.jpg"
+  "file": "anh-elm0h-0750fa80f_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "750W, nguồn 1 pha 220VAC, 5.5A (tối đa 16.6A), EtherCAT"
  },
  {
   "code": "XPCIE1032H",
@@ -151,42 +185,58 @@
  {
   "code": "XPCIE1032H 6 axis",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 6 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H 8 axis",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 8 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H-AX06-M08",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 6 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H-AX08-M08",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 8 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H-AX12-M08",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 12 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H-AX06-MO8",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 6 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H-AX08-MO8",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 8 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "XPCIE1032H-AX12-MO8",
   "link": "https://www.zmotionglobal.com/pro_info_272.html",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 12 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "ELM0H-0750FA80E",
@@ -205,17 +255,23 @@
  {
   "code": "CABLE-BMH5M0-114-TS",
   "link": "https://leadshinevietnam.com/shop/he-thong-ac-servo/encoder-cable-leadshine-chinh-hang/",
-  "file": "anh-cable-bmh5m0_600x600.jpg"
+  "file": "anh-cable-bmh5m0_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "Cáp encoder, dài 5m"
  },
  {
   "code": "CABLE-RZH5M0-114-TS",
   "link": "https://www.ebmia.pl/akcesoria-do-serwonapedow/267439-przewod-cable-rzh5m0-114-ts.html",
-  "file": "anh-cable-rzh5m0_600x600.jpg"
+  "file": "anh-cable-rzh5m0_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "Cáp nguồn cho động cơ không phanh, dài 5m"
  },
  {
   "code": "CABLE-RZSH5M0-114-TS",
   "link": "https://www.ebmia.pl/akcesoria-do-serwonapedow/267440-kabel-zasilajacy-cable-rzsh5m0-114-ts-do-serwonapedow-leadshine-5mb.html",
-  "file": "anh-cable-rzsh5m0_600x600.jpg"
+  "file": "anh-cable-rzsh5m0_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "Cáp nguồn cho động cơ có phanh, dài 5m"
  },
  {
   "code": "ETH13-L10-800-BR-M40B-C4-P",
@@ -292,11 +348,368 @@
  },
  {
   "code": "XPCE1032H-AX08-MO8",
-  "file": "anh-xpcie1032h_566x379.jpg"
+  "file": "anh-xpcie1032h_566x379.jpg",
+  "brand": "Zmotion",
+  "detail": "Card PCIe EtherCAT, dùng tối đa 8 trục, 16 vào / 16 ra trên card"
  },
  {
   "code": "Y1082",
   "link": "https://phongvu.vn/cap-usb-2-0-rs422-rs485-unitek-y1082--s1701817",
   "image": "https://lh3.googleusercontent.com/z7fxm25Rl1gGGw_iuit_RizDUeXwKzTer0Rm-Dyt6GrvTz0HgQyKOyWuVBKUyo5uO0pezRP7r0GRkEh_-7M"
+ },
+ {
+  "code": "DK-QCE 12-20-220-2AA",
+  "link": "https://dadisick.com/comm22/General-Purpose-safety-light-curtain-QCE-series.htm",
+  "file": "dong-dk-qce_600x600.jpg",
+  "brand": "DADISICK",
+  "detail": "Màn sáng an toàn dòng QCE, Type 4, nguồn 12/24VDC, ngõ ra NPN/PNP, đáp ứng ≤15ms, IP65"
+ },
+ {
+  "code": "CT6M- 2P45",
+  "link": "https://www.tme.eu/en/details/ct6m-2p4/impulse-counters/autonics/",
+  "file": "dong-ct6m-2p4_600x450.jpg",
+  "brand": "Autonics",
+  "detail": "Bộ đếm / định thời dòng CT6M, hiển thị 6 số, mặt 72x72mm"
+ },
+ {
+  "code": "MV- ACP- H6P-open- HF- 5m",
+  "link": "https://www.omkarsystems.net/product/hikrobot-mv-acp-h6p-open-hf-5m/",
+  "file": "anh-mv-acp-h6p-open-hf-5m_500x500.jpg",
+  "brand": "Hikrobot",
+  "detail": "Cáp nguồn và I/O camera, đầu 6 chân P7, đầu kia để hở, loại uốn nhiều (HF), dài 5m"
+ },
+ {
+  "code": "MV-ACP-H6p-open-ST-5m",
+  "link": "https://www.alibaba.com/product-detail/HIKROBOT-MV-ACP-H6p-open-ST_1600922299347.html",
+  "file": "dong-mv-acp-h6p-open_500x500.jpg",
+  "brand": "Hikrobot",
+  "detail": "Cáp nguồn và I/O camera, đầu 6 chân P7, đầu kia để hở, loại đi cố định (ST), dài 5m"
+ },
+ {
+  "code": "MBDCN 25NE",
+  "link": "https://industry.panasonic.com/global/en/products/motor/fa-motor/ac-servo_driver/number/mbdln25ne",
+  "file": "dong-mbdln25ne_311x311.jpg",
+  "brand": "Panasonic"
+ },
+ {
+  "code": "60138",
+  "link": "https://www.phucanh.vn/cap-chuyen-ugreen-60138-usb-sang-micro-usb-2m.html",
+  "file": "anh-ugreen-60138_600x600.jpg",
+  "brand": "Ugreen",
+  "detail": "Cáp USB-A sang Micro USB, dài 2m"
+ },
+ {
+  "code": "20162",
+  "link": "https://www.anphatpc.com.vn/cap-du-lieu-noi-mang-cat6-utp-truyen-du-lieu-giua-cac-may-tinh-dai-5m-ugreen-20162.html",
+  "file": "anh-ugreen-20162_433x454.jpg",
+  "brand": "Ugreen",
+  "detail": "Cáp mạng đúc sẵn CAT6 U/UTP 250MHz, màu đen, dài 5m"
+ },
+ {
+  "code": "20210",
+  "link": "https://www.galaxus.de/en/s1/product/ugreen-usb-rs-232-adapter-1-m-interface-cable-20834699",
+  "file": "anh-ugreen-20210_600x600.jpg",
+  "brand": "Ugreen",
+  "detail": "Cáp USB sang RS232 (DB9), chip Prolific, dài 1m"
+ },
+ {
+  "code": "LLSE-A2010 111 020 B4",
+  "link": "https://www.schnap.com.au/fiber-optic-cable-llse-a2010111020b4-through-beam-stainless-steel-2000mm-sick-2115021.html",
+  "file": "anh-llse-a2010_600x310.jpg",
+  "brand": "SICK",
+  "detail": "Sợi quang thu phát rời, ống inox Ø1.5mm, dài 2m, lõi nhựa 0.5mm, bán kính uốn 15mm (mã đặt hàng 2115021)"
+ },
+ {
+  "code": "F15-1A",
+  "link": "https://baoanjsc.com.vn/products/din-rail-fuse-holder-hanyoung-HY-F15-1A_492041_en.aspx",
+  "file": "anh-hanyoung-f15-1a_160x160.jpg",
+  "brand": "Hanyoung",
+  "detail": "Đế cầu chì 1 cực 15A 250VAC, cầu chì 6x30mm, gá ray 35mm, có đèn LED"
+ },
+ {
+  "code": "DMSH- 020",
+  "link": "https://my.misumi-ec.com/vona2/detail/221005006286/",
+  "file": "dong-airtac-dmsh_250x250.jpg",
+  "brand": "AirTAC",
+  "detail": "Cảm biến từ xy lanh 2 dây, 10-28VDC, tải 2.5-100mA, cáp 2m, IP64"
+ },
+ {
+  "code": "CMSG- 020",
+  "link": "https://chokhinen.vn/cua-hang/cam-bien-cmsg-020-airtac-chinh-hang/",
+  "file": "dong-airtac-dmsg_250x250.jpg",
+  "brand": "AirTAC",
+  "detail": "Cảm biến từ xy lanh, cáp 2m"
+ },
+ {
+  "code": "CMSJ- 020",
+  "link": "https://attvietnam.com/product/cam-bien-cmsj-020/",
+  "file": "anh-cmsj-020_158x198.jpg",
+  "brand": "AirTAC",
+  "detail": "Cảm biến từ xy lanh loại tiếp điểm, 5-240V AC/DC, tối đa 100mA 10W, cáp 2m, IP64"
+ },
+ {
+  "code": "MVL-MF 1628M- 8MP",
+  "link": "https://www.omkarsystems.net/product/hikrobot-mvl-mf1628m-8mp/",
+  "file": "anh-mvl-mf1628m-8mp_500x500.jpg",
+  "brand": "Hikrobot",
+  "detail": "Tiêu cự 16mm, F2.8-F16, cảm biến 2/3\", 8MP, ngàm C, ren kính lọc M27x0.5"
+ },
+ {
+  "code": "MVL-KF 1228M- 12MPE",
+  "link": "https://omkarsystems.net/product/hikrobot-mvl-kf1228m-12mpe/",
+  "file": "anh-mvl-kf1228m-12mpe_500x500.jpg",
+  "brand": "Hikrobot",
+  "detail": "Tiêu cự 12mm, F2.8-F22, cảm biến 1.1\", 12MP, ngàm C, Ø48x71.32mm"
+ },
+ {
+  "code": "MV-ACG- RJ 45S- RJ45-HF-5m",
+  "link": "https://www.ztec.dk/shop/hikrobot-310101122-hikrobot-mv-acg-rj45s-rj45-hf-5m-40737",
+  "file": "anh-mv-acg-rj45s_600x509.jpg",
+  "brand": "Hikrobot",
+  "detail": "Cáp GigE RJ45 có vít khóa sang RJ45, CAT5e SFTP, loại uốn nhiều cho máng xích, dài 5m"
+ },
+ {
+  "code": "MV- ACU3- MBMS- AM-SF5M",
+  "link": "https://www.markyo.cn/MV-ACU3-MBMs-AM-SF-5m.html",
+  "file": "anh-mv-acu3-mbms_600x450.jpg",
+  "brand": "Hikrobot",
+  "detail": "Cáp quang USB3.0 (AOC), Micro-B có vít khóa sang USB-A, vỏ TPU Ø4.8mm, dài 5m"
+ },
+ {
+  "code": "MV-SC 7060M- 12S-WBN",
+  "link": "https://rtctechnology.com.vn/detail/mv-sc7060m-12s-wbn.html",
+  "file": "anh-mv-sc7060m_280x136.jpg",
+  "brand": "Hikrobot",
+  "detail": "Camera thông minh dòng SC7000"
+ },
+ {
+  "code": "MV-ACC-01-1201-3M",
+  "link": "https://www.bevisionsrl.it/en/product/mv-acc-01-1201-3m",
+  "file": "anh-mv-acc-01-1201_552x504.jpg",
+  "brand": "Hikrobot",
+  "detail": "Cáp USB3.0 Micro-B sang USB-A, dài 3m"
+ },
+ {
+  "code": "ZMC408CE",
+  "link": "https://www.aovision.com.tw/motion-control/motion-controller/zmotion/zmc4/zmc408ce/",
+  "file": "anh-zmc408ce_547x364.jpg",
+  "brand": "Zmotion",
+  "detail": "8 trục (mở rộng tới 32), EtherCAT và xung 10MHz, 24 vào / 16 ra, 2 AD / 2 DA, RS232/422/485, CAN, nguồn 24VDC, 221x144x50mm"
+ },
+ {
+  "code": "ZDH400X",
+  "link": "https://www.aovision.com.tw/motion-control/hmi/zmotion/zhd/zhd400x/",
+  "file": "anh-zhd400x_549x365.jpg",
+  "brand": "Zmotion",
+  "detail": "Màn hình 7\" 800x480, 18 phím, nút dừng khẩn cấp, nguồn 24VDC, 230x165x60mm (mã của hãng: ZHD400X)"
+ },
+ {
+  "code": "GTB6",
+  "link": "https://www.motionworld.com/products/216624/",
+  "file": "dong-gtb6_271x600.jpg",
+  "brand": "SICK",
+  "detail": "Cảm biến quang khử nền, khoảng phát hiện 5-250mm, nguồn 10-30VDC"
+ },
+ {
+  "code": "WLLL180T - N432",
+  "link": "https://www.motionworld.com/products/220465/sick-wll180t-n432-fiber-optic-sensor",
+  "file": "dong-wll180t_501x600.jpg",
+  "brand": "SICK",
+  "detail": "Bộ khuếch đại sợi quang, 1 ngõ ra, cáp 4 dây (mã của hãng: WLL180T-N432)"
+ },
+ {
+  "code": "MR-J3-500A",
+  "link": "https://www.aloinfousa.com/products/mitsubishi-mr-j3-500a-servo-driver",
+  "file": "anh-mr-j3-500a_600x450.jpg",
+  "brand": "Mitsubishi",
+  "detail": "Driver servo 5kW, nguồn 3 pha 200-230VAC 21.7A, ra 170VAC 28A, có phanh động, RS-422"
+ },
+ {
+  "code": "FX5-16ET | ES - H",
+  "link": "https://us.wiautomation.com/mitsubishi/plc-systems/fx516etesh",
+  "file": "anh-fx5-16et-es-h_551x600.jpg",
+  "brand": "Mitsubishi",
+  "detail": "Mô-đun vào ra tốc độ cao, 8 vào / 8 ra transistor sink, 2 kênh đếm 200kHz, 2 kênh phát xung 200kpps"
+ },
+ {
+  "code": "MR-BKS1CBL15M-A1-H",
+  "link": "https://atsauto.vn/products/cable-mr-bks1cbl15m-a1-h",
+  "file": "anh-mr-bks1cbl-a1-h_474x455.jpg",
+  "brand": "Mitsubishi",
+  "detail": "Cáp phanh cho HG-KR / HG-MR / HF-KP / HF-MP, loại uốn nhiều, IP65, dài 15m"
+ },
+ {
+  "code": "MR-J3FNCBL15M -A1-H",
+  "link": "https://www.viyork-tech.com/mitsubishi-mr-j3encbl15m-a1-h-cable-new-and-made-in-china-product/",
+  "file": "anh-mr-j3encbl-a1-h_600x579.jpg",
+  "brand": "Mitsubishi",
+  "detail": "Cáp encoder, loại uốn nhiều, dài 15m (mã của hãng: MR-J3ENCBL15M-A1-H)"
+ },
+ {
+  "code": "CSS-WBGAD4115AA10Z",
+  "link": "https://www.motionworld.com/products/223441/sick-css-wbgad4115aa10z-color-sensor",
+  "file": "anh-css-wbgad_373x600.jpg",
+  "brand": "SICK",
+  "detail": "Khoảng phát hiện 50-500mm, nguồn 10.8-28.8VDC, 2 ngõ ra PNP/NPN, 4kHz, IO-Link, đầu nối M12 5 chân, IP67"
+ },
+ {
+  "code": "M54S-23A0RD",
+  "link": "https://www.moonsindustries.com/p/m54s-series-universal-ac-input-servo-drives/m54s-23a0rd-000004696351006702",
+  "file": "dong-moons-m54s_375x375.jpg",
+  "brand": "MOONS",
+  "detail": "Driver servo 200-240VAC, 3A (đỉnh 12A), dùng cho động cơ SM3 50-400W, USB và Modbus RTU"
+ },
+ {
+  "code": "SM3L- 062AXBPV",
+  "link": "https://www.moonsindustries.com/series/sm3-series-servo-motors-a040104",
+  "file": "dong-moons-sm3l_374x373.jpg",
+  "brand": "MOONS",
+  "detail": "Động cơ servo dòng SM3 cỡ 60mm"
+ },
+ {
+  "code": "FF - 404",
+  "link": "https://www.fcsensor.com/show/101040104.html",
+  "file": "dong-ff-403_530x330.jpg",
+  "brand": "F&C",
+  "detail": "Bộ khuếch đại sợi quang hiển thị số"
+ },
+ {
+  "code": "FFRCC-610TZ",
+  "file": "dong-ffrc-610_600x600.jpg",
+  "brand": "F&C"
+ },
+ {
+  "code": "PPX- RI 15060-W",
+  "link": "https://www.ppxmv.com/PPX-RI15060-54",
+  "brand": "PPX",
+  "detail": "Đèn vòng 60°, cỡ 150, ánh sáng trắng, 24VDC"
+ },
+ {
+  "code": "PPX- RI 15045- UV 395- TP 3535",
+  "link": "https://ppxmv.com/products-cate/cid-8.html",
+  "brand": "PPX",
+  "detail": "Đèn vòng dòng RI, UV 395nm"
+ },
+ {
+  "code": "PPX- TR 405355-W",
+  "link": "https://ppxmv.com/products-cate/cid-11.html",
+  "brand": "PPX",
+  "detail": "Đèn thanh dòng TR, ánh sáng trắng, 24VDC"
+ },
+ {
+  "code": "P1J-S032DS - 0080",
+  "link": "https://cdn.kovaz.cz/data/user-content/katalogy/p1j-pneumaticke-kompaktni-valce-parker.pdf",
+  "file": "dong-parker-p1j_600x575.jpg",
+  "brand": "Parker",
+  "detail": "Xy lanh compact Ø32, hành trình 80mm, tác động kép, có từ, tối đa 10bar, cổng G1/8, ty 12mm ren trong M6"
+ },
+ {
+  "code": "39994",
+  "link": "https://www.moglix.com/anchor-penta-240v-white-uni-socket-39994/mp/msn8klpxm8wn5v",
+  "file": "anh-anchor-39994_300x365.jpg",
+  "brand": "Anchor",
+  "detail": "Ổ cắm Penta 3 chân tròn 6A/16A 240V, màu trắng"
+ },
+ {
+  "code": "C- SXYKN12",
+  "link": "https://vn.misumi-ec.com/vona2/detail/110310412379/",
+  "file": "dong-misumi-sxykn_250x250.jpg",
+  "brand": "Misumi",
+  "detail": "Chốt định vị có lò xo, cỡ 12, ren nhuyễn"
+ },
+ {
+  "code": "PU-MQ-B30N",
+  "link": "https://en.auz-fa.com/products-background-suppression-photoelectric-sensor.html",
+  "file": "anh-pu-mq-b30n_200x345.jpg",
+  "brand": "AUZ",
+  "detail": "Cảm biến quang khử nền"
+ },
+ {
+  "code": "PU- LS- LT 2N",
+  "link": "https://en.auz-fa.com/products-ultra-compact-laser-through-beam-photoelectric-sensor-pu-ls-lt2n.html",
+  "file": "anh-pu-ls-lt2n_269x600.jpg",
+  "brand": "AUZ",
+  "detail": "Cảm biến laser thu phát rời, khoảng cách tới 2m, điểm sáng 1mm, đáp ứng 250µs, bộ khuếch đại rời, IP67"
+ },
+ {
+  "code": "PL21-S250N-422",
+  "link": "https://en.auz-fa.com/products-laser-displacement-sensor-pl21.html",
+  "file": "dong-auz-pl21_458x600.jpg",
+  "brand": "AUZ",
+  "detail": "Cảm biến đo khoảng cách bằng laser dòng PL21, bản RS422"
+ },
+ {
+  "code": "FA3516A",
+  "link": "https://store.myntoptics.com/product/mo-fa-fa3516a/",
+  "file": "dong-chiopt-fa3516a_380x310.jpg",
+  "brand": "Chiopt",
+  "detail": "Tiêu cự 35mm, cảm biến 1.1\", 20MP, ngàm C"
+ },
+ {
+  "code": "MH27021D",
+  "link": "https://store.myntoptics.com/product/telecentric-lens-non-coaxial-mm-%EF%B9%A40-06-model-mh27021d/",
+  "detail": "Độ phóng 0.2x, khoảng làm việc 275mm, F8.8, cảm biến 1.1\", ngàm C, không đồng trục"
+ },
+ {
+  "code": "LA38/203",
+  "file": "dong-la38-203_500x450.jpg"
+ },
+ {
+  "code": "KSDL-64",
+  "file": "mau-hop-so-vuong-goc_400x400.jpg"
+ },
+ {
+  "code": "KSBL- 44- 10-PO",
+  "file": "mau-hop-so-vuong-goc_400x400.jpg"
+ },
+ {
+  "code": "",
+  "name": "Đèn LED thanh chiếu sáng máy",
+  "file": "mau-den-led-thanh_451x600.jpg"
+ },
+ {
+  "code": "",
+  "spec": "Mầu đỏ, tiết diện 0.3mm",
+  "file": "mau-day-do_286x340.jpg"
+ },
+ {
+  "code": "",
+  "spec": "Mầu lam, tiết diện 0.3mm",
+  "file": "mau-day-lam_310x328.jpg"
+ },
+ {
+  "code": "",
+  "spec": "Mầu đen, tiết diện 0.3mm",
+  "file": "mau-day-den_422x153.jpg"
+ },
+ {
+  "code": "",
+  "name": "Chốt chặn thanh ray 35mm",
+  "file": "mau-chot-chan-ray_600x600.jpg"
+ },
+ {
+  "code": "",
+  "name": "Cầu đấu cắm 2 tầng",
+  "file": "mau-cau-dau-2-tang_600x600.jpg"
+ },
+ {
+  "code": "",
+  "name": "Cầu đấu cắm 2 tầng FE",
+  "file": "mau-cau-dau-2-tang-fe_600x600.jpg"
+ },
+ {
+  "code": "",
+  "name": "Thanh ngắn mạch cầu đấu cắm",
+  "file": "mau-thanh-ngan-mach_600x600.jpg"
+ },
+ {
+  "code": "",
+  "name": "Nắp che cầu đấu",
+  "file": "mau-nap-che-cau-dau_600x600.jpg"
+ },
+ {
+  "code": "",
+  "name": "Nguồn adapter 12V",
+  "file": "mau-adapter-12v_200x200.jpg"
  }
 ]

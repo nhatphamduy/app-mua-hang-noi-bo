@@ -82,3 +82,25 @@ test('hai máy đồng bộ qua Apps Script: gửi, nhận, ảnh, sai khóa', a
   b.sync.configure(link.replace(/key=.*/, 'key=sai-khoa-sai-khoa-sai'));
   assert.match((await b.sync.cycle()).error, /Sai khóa/);
 });
+
+test('ảnh và thông tin app tra sẵn đi qua Google Drive tới máy khác', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cloud-'));
+  const stores = [];
+  t.after(() => { for (const s of stores) s.close(); rmSync(dir, { recursive: true, force: true }); });
+  const google = fakeGoogle();
+  const machine = (n) => { const s = openStore({ dataDir: path.join(dir, n), seedDir, fetchImpl: google.fetch }); stores.push(s); return s; };
+  const [a, b] = [machine('a'), machine('b')];
+  a.addStockItems([{ id: '60138|Dây', name: 'Dây', code: '60138', brand: '', unit: 'Sợi', category: '' }]);
+  google.deploy(a.sync.script(FOLDER));
+  a.sync.configure(LINK);
+  assert.equal((await a.sync.cycle()).error, '');
+  b.sync.configure(a.sync.status().folder);
+  assert.equal((await b.sync.cycle()).error, '');
+  const got = b.catalog().flatMap((d) => d.variants).filter((v) => v.code === '60138');
+  assert.equal(got.length, 1);
+  assert.equal(got[0].brand, 'Ugreen');
+  assert.match(got[0].spec, /Micro USB/);
+  assert.match(got[0].image, /^anh-ugreen-60138/);
+  const files = google.root.folders.find((f) => f.name === 'anh').files.map((f) => f.name);
+  assert.ok(files.includes(got[0].image) && existsSync(path.join(b.imageDir, got[0].image)));
+});
