@@ -167,7 +167,7 @@ chinh() {
     else noi "Xong, nhưng chưa tạo được biểu tượng. Lần sau mở app bằng lệnh: sh \"$APP_DIR/mo-app.sh\""; fi
   elif loi_tat_linux; then noi 'Xong. Lần sau mở "App mua hàng" trong danh sách ứng dụng.'
   else noi "Xong, nhưng chưa tạo được biểu tượng. Lần sau mở app bằng lệnh: sh \"$APP_DIR/mo-app.sh\""; fi
-  if [ -n "$LINK" ]; then noi "Lần đầu cần mạng khoảng 7 phút để nhận danh sách thiết bị, sau đó tải lại trang."
+  if [ -n "$LINK" ] || grep -q '^[[:space:]]*https://.*/exec?' link-chung.txt 2>/dev/null; then noi "Lần đầu cần mạng khoảng 7 phút để nhận danh sách thiết bị, sau đó tải lại trang."
   elif [ ! -e ket-noi.txt ]; then noi "Muốn dùng danh sách thiết bị chung thì chạy file cài tải từ máy đã nối, hoặc dán link kết nối trong Cài đặt > Danh sách chung."; fi
   noi "Muốn gỡ app: bash \"$APP_DIR/go-app.sh\""
   [ -n "${KHONG_MO:-}" ] || sh "$APP_DIR/mo-app.sh"

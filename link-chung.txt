@@ -1,0 +1,4 @@
+# Link danh sách thiết bị chung. Máy chưa nối sẽ tự nối theo link trong file này ở lần mở app sau.
+# Ai đọc được file này đều xem, sửa và xóa được danh sách chung.
+# Dán link kết nối đầy đủ (có phần ?key=) vào dòng cuối, không có dấu # ở đầu. Thay link ở đây thì các máy đang dùng nó chuyển theo.
+

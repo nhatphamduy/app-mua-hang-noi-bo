@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { openStore, HttpError, IMAGE_NAME } from './lib/db.js';
 import { autoOn, createUpdater } from './lib/update.js';
+import { sharedLinkIn } from './lib/cloud.js';
 import { installerFor, makeSetup } from './lib/setup.js';
 import { buildBuyList, buildOrder, buildWorkbook, fileName, safeName } from './lib/excel.js';
 import { chat, parseMessage, readLabel } from './lib/ai.js';
@@ -33,7 +34,7 @@ import { membersOf, sameSlot, setKey } from './public/sets.js';
 import { depKey, filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
-import { applyConfig, writeTemplate } from './lib/config.js';
+import { applyConfig, isOff, writeTemplate } from './lib/config.js';
 import { logToFile } from './lib/log.js';
 import { APP_ID, busyText, openBrowser, siteOf, whoIs } from './lib/running.js';
 
@@ -137,7 +138,8 @@ function may({ roles }, need) {
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
 }
 
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {} } = {}) {
+/** sharedLink: link danh sách chung có sẵn trong app (link-chung.txt), trống nếu chưa có. */
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, sharedLink = () => '', allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {} } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir, fetchImpl });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
@@ -175,6 +177,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   const me = (req) => ({ enabled: auth.enabled(), user: auth.userOf(req), canSetup: !auth.enabled() && isLocal(req), canStop: mayStop(req) });
   // Trả lời theo phiên vừa mở, không theo cookie cũ của yêu cầu.
   const signedIn = (cookie, req) => ({ cookie, data: me({ headers: { cookie }, socket: req.socket }) });
+
+  /** ready: app có sẵn link để nối lại mà không phải dán. */
+  const syncView = () => ({ ...store.sync.view(), ready: Boolean(sharedLink()) });
 
   /** Lần cuối có trang nào đó gọi tới app. */
   let usedAt = Date.now();
@@ -578,13 +583,22 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/backups$/, async (req) => { await readJson(req); store.backup.daily(); return store.backup.list(); }],
     ['POST', /^\/api\/backups\/restore$/, async (req) => { store.backup.restore((await readJson(req)).name); return store.backup.list(); }],
     // Danh sách thiết bị dùng chung qua một thư mục đã đồng bộ lên mạng (Google Drive).
-    ['GET', /^\/api\/sync$/, () => store.sync.view()],
+    ['GET', /^\/api\/sync$/, () => syncView()],
     // Ai cũng xem được máy này đã nối hay chưa, để biết thiết bị vừa sửa có tới máy khác không.
     ['GET', /^\/api\/shared$/, () => ({ connected: store.sync.view().connected })],
     // Lượt đầu nối qua web có thể lâu vì gửi nhiều ảnh, nên chờ tối đa vài giây rồi để chạy tiếp ở nền.
-    ['PUT', /^\/api\/sync$/, async (req) => { await soon(store.sync.connect((await readJson(req)).folder)); return store.sync.view(); }],
-    ['DELETE', /^\/api\/sync$/, () => { store.sync.configure(''); return store.sync.view(); }],
-    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); await soon(store.sync.cycle()); return store.sync.view(); }],
+    ['PUT', /^\/api\/sync$/, async (req) => { await soon(store.sync.connect((await readJson(req)).folder)); return syncView(); }],
+    ['DELETE', /^\/api\/sync$/, () => { store.sync.configure(''); return syncView(); }],
+    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); await soon(store.sync.cycle()); return syncView(); }],
+    ['POST', /^\/api\/sync\/default$/, async (req) => {
+      await readJson(req);
+      const link = sharedLink();
+      if (!link) throw new HttpError(409, 'App chưa có sẵn link danh sách chung. Hãy dán link kết nối.');
+      if (store.sync.view().connected) throw new HttpError(409, 'Máy này đã nối danh sách chung.');
+      store.sync.configure(link, true);
+      await soon(store.sync.cycle());
+      return syncView();
+    }],
     ['POST', /^\/api\/sync\/script$/, async (req) => {
       const { folder } = await readJson(req);
       // Mã này có khóa, chỉ cần lúc chưa nối.
@@ -772,12 +786,16 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
    */
   server.defaultLink = (file) => {
     const at = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    // File cài không có link vẫn tạo file này, nhưng trống.
+    const text = at ? readFileSync(file, 'utf8').trim() : '';
     const used = store.getMeta('syncDefaultUsed');
-    if (!at || used === String(at)) return;
+    if (!text || used === String(at)) return;
     // Bản app trước chỉ ghi '1', không biết là lần cài nào: file vừa ghi xong thì là lần cài này.
     if (store.sync.status().folder || (used === '1' && Date.now() - at > 600_000)) { store.setMeta('syncDefaultUsed', String(at)); return; }
-    try { store.sync.configure(readFileSync(file, 'utf8').trim()); store.setMeta('syncDefaultUsed', String(at)); } catch (e) { console.error('Link kết nối kèm theo app:', e.message); }
+    try { store.sync.configure(text); store.setMeta('syncDefaultUsed', String(at)); } catch (e) { console.error('Link kết nối kèm theo app:', e.message); }
   };
+  /** Link có sẵn của app đứng sau link riêng của máy và ket-noi.txt. */
+  server.sharedLink = () => store.sync.followDefault(sharedLink());
   server.updater = updater;
   return server;
 }
@@ -805,6 +823,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const host = process.env.HOST || '127.0.0.1';
   const server = createApp({
     dataDir,
+    sharedLink: () => { try { return isOff(process.env.LINK_CHUNG) ? '' : sharedLinkIn(readFileSync(path.join(ROOT, 'link-chung.txt'), 'utf8')); } catch { return ''; } },
     onStop: () => stop(),
     onRestart: () => stop(() => {
       const { APP_LOG, OPEN_BROWSER, ...env } = process.env;
@@ -843,7 +862,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     server.updater.settled();
     server.backup.daily();
     server.defaultLink(path.join(ROOT, 'ket-noi.txt'));
-    server.sync.cycle();
+    server.sharedLink().catch((e) => console.error('Link danh sách chung có sẵn:', e.message)).then(() => server.sync.cycle());
     server.updater.check();
     setInterval(() => server.updater.check(), UPDATE_CHECK_MS).unref();
     setInterval(() => server.backup.daily(), BACKUP_EVERY_MS).unref();

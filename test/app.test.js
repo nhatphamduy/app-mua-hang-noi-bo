@@ -1452,7 +1452,7 @@ test('mở app chạy ẩn: mở, mở lại không chạy bản thứ hai, tắ
   const port = await new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port: p } = s.address(); s.close(() => r(p)); }); });
   const run = () => new Promise((r) => {
     let out = '';
-    const p = spawn(process.execPath, ['launch.js', 'hien'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), KHONG_MO_TRANG: '1', AUTO_UPDATE: '0' } });
+    const p = spawn(process.execPath, ['launch.js', 'hien'], { cwd: path.dirname(import.meta.dirname), env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), KHONG_MO_TRANG: '1', AUTO_UPDATE: '0', LINK_CHUNG: '0' } });
     for (const s of [p.stdout, p.stderr]) s.on('data', (x) => { out += x; });
     p.on('close', (code) => r([code, out]));
   });

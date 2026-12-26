@@ -91,7 +91,7 @@ async function backupSection() {
     h('div', { class: 'set-list' },
       data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
       !data.outside && h('p', { class: 'warn-text' }, icon('alert'), 'Hỏng ổ cứng thì mất cả bản sao lưu. Nên đặt nơi sao lưu sang ổ khác, xem mục Sao lưu trong README.'),
-      data.items.map((x) => h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, when(x.at)), h('small', {}, x.upgrade ? 'Chép trước khi nâng cấp app' : x.arrange ? 'Chép trước khi sắp xếp danh mục' : x.safety ? 'Chép trước khi khôi phục' : 'Bản hằng ngày')), h('small', {}, size(x.size)),
+      data.items.map((x) => h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, when(x.at)), h('small', {}, x.upgrade ? 'Chép trước khi nâng cấp app' : x.arrange ? 'Chép trước khi sắp xếp danh mục' : x.joining ? 'Chép trước khi nối danh sách chung' : x.safety ? 'Chép trước khi khôi phục' : 'Bản hằng ngày')), h('small', {}, size(x.size)),
         h('button', { type: 'button', class: 'btn', onclick: restore(x) }, 'Khôi phục'))),
       !data.items.length && h('p', { class: 'muted' }, 'Chưa có bản nào'))));
   draw();
@@ -117,8 +117,8 @@ async function syncSection() {
       draw();
     }, 5000);
   };
-  const act = (method, body, done) => guard(async () => {
-    data = await api(method, '/api/sync', body);
+  const act = (method, body, done, url = '/api/sync') => guard(async () => {
+    data = await api(method, url, body);
     input.value = '';
     changing = false;
     if (!data.running) await loadCatalog();
@@ -129,7 +129,7 @@ async function syncSection() {
   const save = () => act('PUT', { folder: input.value }, 'Đã kết nối');
   const change = () => { changing = !changing; input.value = ''; draw(); if (changing) input.focus(); };
   const leave = guard(async () => {
-    if (!await confirmBox('Ngắt danh sách chung?', `Thiết bị đang có vẫn còn, nhưng máy này không gửi và nhận với máy khác nữa.${data.web ? ' App xóa link khỏi máy này. Muốn nối lại thì cần link hoặc file cài, nên hãy tải file cài trước nếu chỉ máy này đang nối.' : ''}`, 'Ngắt')) return;
+    if (!await confirmBox('Ngắt danh sách chung?', `Thiết bị đang có vẫn còn, nhưng máy này không gửi và nhận với máy khác nữa.${data.ready ? ' App không tự nối lại, muốn nối thì bấm "Nối lại" ở đây.' : data.web ? ' App xóa link khỏi máy này. Muốn nối lại thì cần link hoặc file cài, nên hãy tải file cài trước nếu chỉ máy này đang nối.' : ''}`, 'Ngắt')) return;
     await act('DELETE', undefined, 'Đã ngắt')();
   });
   const script = guard(async () => {
@@ -167,8 +167,10 @@ async function syncSection() {
       h('button', { type: 'button', class: 'btn', onclick: () => installer('mac-linux') }, icon('down'), 'Mac, Linux')),
     data.web && h('p', { class: 'muted' }, 'Ai có file cài này đều sửa được danh sách, nên đừng gửi ra ngoài công ty.')];
   const apart = () => [
+    data.ready && h('div', { class: 'set-row' }, h('div', { class: 'grow' }, h('b', {}, 'Máy này chưa nối'), h('small', {}, 'App có sẵn link danh sách chung, bấm là nối, không phải dán gì.')),
+      h('button', { type: 'button', class: 'btn primary', onclick: act('POST', {}, 'Đã kết nối', '/api/sync/default') }, 'Nối lại')),
     linkRow(),
-    h('p', { class: 'muted' }, 'Máy này chưa nối. Dễ nhất là chạy file cài tải từ máy đã nối (Cài đặt > Danh sách chung ở máy đó), hoặc dán link kết nối vào ô trên.'),
+    h('p', { class: 'muted' }, data.ready ? 'Muốn dùng danh sách khác thì dán link kết nối vào ô trên.' : 'Máy này chưa nối. Dễ nhất là chạy file cài tải từ máy đã nối (Cài đặt > Danh sách chung ở máy đó), hoặc dán link kết nối vào ô trên.'),
     h('div', { class: 'set-row' }, folder, h('button', { type: 'button', class: 'btn', onclick: script }, 'Lấy mã Apps Script')),
     h('p', { class: 'muted' }, 'Lấy mã Apps Script chỉ dành cho người tạo danh sách chung, làm một lần.')];
   const draw = () => {

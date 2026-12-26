@@ -164,3 +164,32 @@ test('xóa thiết bị hay bỏ mã cần mật khẩu; mật khẩu đi theo t
   assert.equal((await call(b, 'PUT', `/api/devices/${made.id}`, { ...current, variants: current.variants.filter((v) => v.code === 'D-1') }, 'mat-khau-1')).status, 200);
   assert.equal((await call(b, 'DELETE', `/api/devices/${made.id}`, undefined, 'mat-khau-1')).status, 200);
 });
+
+test('app có sẵn link: file cài không link không chặn việc tự nối; ngắt rồi bấm "Nối lại"; link không lộ ra', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'co-san-'));
+  let link = '';
+  const server = createApp({ dataDir: path.join(dir, 'data'), sharedLink: () => link, fetchImpl: async () => ({ json: async () => ({ files: [] }) }) });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  t.after(async () => { await new Promise((r) => { server.close(r); }); rmSync(dir, { recursive: true, force: true }); });
+  const call = async (method, url, body) => { const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); const text = await res.text(); assert.doesNotMatch(text, /AKfy_test|khoa-thu/); return { status: res.status, data: JSON.parse(text) }; };
+  const file = path.join(dir, 'ket-noi.txt');
+  writeFileSync(file, '\r\n');
+  const start = async () => { server.defaultLink(file); await server.sharedLink(); await server.sync.cycle(); };
+  await start();
+  assert.deepEqual([(await call('GET', '/api/sync')).data.connected, (await call('GET', '/api/sync')).data.ready, (await call('POST', '/api/sync/default', {})).status], [false, false, 409]);
+  link = LINK;
+  await start();
+  assert.deepEqual([(await call('GET', '/api/sync')).data.connected, server.sync.status().folder], [true, LINK]);
+  assert.equal((await call('POST', '/api/sync/default', {})).status, 409);
+  await call('DELETE', '/api/sync');
+  await start();
+  const off = (await call('GET', '/api/sync')).data;
+  assert.deepEqual([off.connected, off.ready], [false, true]);
+  assert.equal((await call('POST', '/api/sync/default', {})).data.connected, true);
+  // ket-noi.txt có link thì đứng trước link có sẵn.
+  await call('DELETE', '/api/sync');
+  const other = LINK.replace('AKfy_test', 'AKfy_khac');
+  writeFileSync(file, other);
+  await start();
+  assert.equal(server.sync.status().folder, other);
+});

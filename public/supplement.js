@@ -7,8 +7,8 @@ import { can } from './session.js';
 const LABELS = { brand: 'Hãng', spec: 'Quy cách', link: 'Link', image: 'Ảnh' };
 const said = (add) => Object.keys(LABELS).filter((k) => add[k]).map((k) => (k === 'link' ? 'có link' : k === 'image' ? 'thay ảnh minh họa' : `${LABELS[k]}: ${add[k]}`)).join(' · ');
 
-// Lúc nối, món đã có trên danh sách chung lấy theo bản chung, nên phần vừa nạp ở máy chưa nối không tự lên theo.
-const LATER = 'Nối danh sách chung xong thì nạp lại file này.';
+// Lúc nối, món đã có trên danh sách chung lấy theo bản chung, chỉ ô bản chung còn trống mới nhận của máy này, xem fillBlanks trong lib/sync.js.
+const LATER = 'Nối xong thì app gửi lên những ô mà danh sách chung còn trống.';
 const goShare = () => (can.admin ? { action: 'Nối ngay', onAction: () => { location.hash = '#/settings/chung'; } } : {});
 
 /** changed: vẽ lại trang khi danh mục đổi. */

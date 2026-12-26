@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sharedLinkIn } from '../lib/cloud.js';
 import { openStore } from '../lib/db.js';
 
 const seedDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'seed');
@@ -37,6 +38,15 @@ function fakeGoogle() {
     },
   };
 }
+
+function setup(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cloud-'));
+  const stores = [];
+  t.after(() => { for (const s of stores) s.close(); rmSync(dir, { recursive: true, force: true }); });
+  const google = fakeGoogle();
+  return { dir, google, machine: (n) => { const s = openStore({ dataDir: path.join(dir, n), seedDir, fetchImpl: google.fetch }); stores.push(s); return s; } };
+}
+const one = (s, code) => s.catalog().flatMap((d) => d.variants).find((v) => v.code === code);
 
 test('hai máy đồng bộ qua Apps Script: gửi, nhận, ảnh, sai khóa', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'cloud-'));
@@ -128,23 +138,132 @@ test('đổi link: link mới không dùng được thì giữ kết nối cũ; 
   assert.equal(a.sync.view().connected, false);
 });
 
-test('nạp file bổ sung trên máy chưa nối: nối xong bản chung được ưu tiên nên phải nạp lại', async (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'cloud-'));
-  const stores = [];
-  t.after(() => { for (const s of stores) s.close(); rmSync(dir, { recursive: true, force: true }); });
-  const google = fakeGoogle();
-  const machine = (n) => { const s = openStore({ dataDir: path.join(dir, n), seedDir, fetchImpl: google.fetch }); stores.push(s); return s; };
+test('lần nối đầu: sao lưu trước, ô bản chung còn trống thì giữ phần người dùng đã điền; ô đã có thì theo bản chung', async (t) => {
+  const { google, machine } = setup(t);
   const [a, b] = [machine('a'), machine('b')];
   google.deploy(a.sync.script(FOLDER));
   a.saveDevice(null, { name: 'Món chung', variants: [{ code: 'BS-1' }] });
+  a.saveDevice(null, { name: 'Món hai', purpose: 'Bản chung', variants: [{ code: 'BS-2', link: 'https://vi-du.vn/chung' }] });
   await a.sync.connect(LINK);
   b.saveDevice(null, { name: 'Món chung', variants: [{ code: 'BS-1' }] });
-  const file = { kind: 'bo-sung-thiet-bi', items: [{ name: 'Món chung', code: 'BS-1', link: 'https://vi-du.vn/a' }] };
-  const one = (s) => s.catalog().flatMap((d) => d.variants).find((v) => v.code === 'BS-1');
-  b.supplement.apply(file, [one(b).id]);
+  b.saveDevice(null, { name: 'Món hai', purpose: 'Bản riêng', category: 'Loại riêng', params: ['Dài'], variants: [{ code: 'BS-2', link: 'https://vi-du.vn/rieng', brand: 'Hãng B', attrs: { Dài: '5m' } }] });
+  b.saveDevice(null, { name: 'Chỉ máy B có', variants: [{ code: 'BS-3' }] });
+  const file = { kind: 'bo-sung-thiet-bi', items: [{ name: 'Món chung', code: 'BS-1', spec: 'Tra sẵn', link: 'https://vi-du.vn/a' }] };
+  b.supplement.apply(file, [one(b, 'BS-1').id]);
   await b.sync.connect(a.sync.status().folder);
-  assert.equal(one(b).link, '');
-  b.supplement.apply(file, [one(b).id]);
+  assert.equal(b.sync.status().error, '');
+  assert.equal(b.backup.list().items.filter((x) => x.joining).length, 1);
+  await a.sync.cycle();
+  for (const s of [a, b]) {
+    assert.deepEqual([one(s, 'BS-1').spec, one(s, 'BS-1').link], ['Tra sẵn', 'https://vi-du.vn/a']);
+    const d = s.catalog().find((x) => x.variants.some((v) => v.code === 'BS-2'));
+    assert.deepEqual([d.purpose, d.category, d.params, d.variants[0].link, d.variants[0].brand, d.variants[0].attrs], ['Bản chung', 'Loại riêng', ['Dài'], 'https://vi-du.vn/chung', 'Hãng B', { Dài: '5m' }]);
+    assert.ok(one(s, 'BS-3'));
+  }
+  assert.deepEqual(b.sync.news(), [], 'lần nối đầu không báo món vừa sửa');
+  // Đồng bộ tiếp thì yên, không sao lưu thêm, không gửi lại.
+  google.calls.length = 0;
+  await b.sync.cycle(); await a.sync.cycle(); await b.sync.cycle();
+  assert.ok(!google.calls.includes('put'));
+  assert.equal(b.backup.list().items.filter((x) => x.joining).length, 1);
+});
+
+test('lần nối đầu: không mang lại giá trị của danh mục mẫu, món đã xóa, hay ô bị xóa khi máy từng nối', async (t) => {
+  const { google, machine } = setup(t);
+  const [a, b] = [machine('a'), machine('b')];
+  google.deploy(a.sync.script(FOLDER));
+  const seed = a.catalog().find((d) => d.variants.some((v) => v.code === 'A9R30225'));
+  assert.ok(one(a, 'A9R30225').spec);
+  a.saveDevice(null, { name: 'Món D', variants: [{ code: 'D-1' }] });
+  a.saveDevice(null, { name: 'Món E', variants: [{ code: 'E-1', spec: 'Sẽ bị xóa' }] });
+  await a.sync.connect(LINK);
+  const link = a.sync.status().folder;
+  const pause = () => new Promise((r) => { setTimeout(r, 5); });
+  await pause();
+  a.saveDevice(seed.id, { ...seed, variants: seed.variants.map((v) => (v.code === 'A9R30225' ? { ...v, spec: '' } : v)) });
+  const gone = one(a, 'D-1');
+  const mark = a.sync.markDeleted([gone.id]);
+  a.deleteVariant?.(gone.id);
+  if (one(a, 'D-1')) a.deleteDevice(a.catalog().find((d) => d.variants.some((v) => v.code === 'D-1')).id);
+  mark();
+  await a.sync.cycle();
+  b.saveDevice(null, { name: 'Món D', variants: [{ code: 'D-1', spec: 'Riêng' }] });
+  await b.sync.connect(link);
+  await a.sync.cycle(); await b.sync.cycle();
+  assert.deepEqual([one(a, 'A9R30225').spec, one(b, 'A9R30225').spec], ['', '']);
+  // Khôi phục bản sao lưu cũ: ô người khác đã xóa không quay lại.
+  b.backup.daily();
+  await pause();
+  const e = a.catalog().find((d) => d.variants.some((v) => v.code === 'E-1'));
+  a.saveDevice(e.id, { ...e, variants: [{ ...e.variants[0], spec: '' }] });
+  await a.sync.cycle(); await b.sync.cycle();
+  assert.equal(one(b, 'E-1').spec, '');
+  b.backup.restore(b.backup.list().items.find((x) => !x.safety).name);
+  assert.equal(one(b, 'E-1').spec, 'Sẽ bị xóa');
   await b.sync.cycle(); await a.sync.cycle();
-  assert.equal(one(a).link, 'https://vi-du.vn/a');
+  assert.deepEqual([one(a, 'E-1').spec, one(b, 'E-1').spec], ['', '']);
+});
+
+test('không sao lưu được thì chưa nhận danh sách chung', async (t) => {
+  const { google, machine, dir } = setup(t);
+  const [a, b] = [machine('a'), machine('b')];
+  google.deploy(a.sync.script(FOLDER));
+  await a.sync.connect(LINK);
+  b.saveDevice(null, { name: 'Món B', variants: [{ code: 'B-1' }] });
+  writeFileSync(path.join(dir, 'b', 'backups'), 'chắn chỗ');
+  await b.sync.connect(a.sync.status().folder);
+  assert.match(b.sync.status().error, /Chưa sao lưu được/);
+  assert.equal(b.getMeta('syncJoined') || '', '');
+  rmSync(path.join(dir, 'b', 'backups'));
+  assert.equal((await b.sync.cycle()).error, '');
+  assert.equal(b.getMeta('syncJoined'), '1');
+});
+
+test('link có sẵn: máy chưa nối thì nối, tự ngắt thì thôi, link riêng thì để yên, đổi link thì chuyển theo', async (t) => {
+  const { google, machine } = setup(t);
+  const [a, own] = [machine('a'), machine('rieng')];
+  google.deploy(a.sync.script(FOLDER));
+  await a.sync.connect(LINK);
+  const first = a.sync.status().folder;
+  await a.sync.followDefault('');
+  assert.equal(a.sync.status().folder, first);
+  const b = machine('b');
+  await b.sync.followDefault(first);
+  await b.sync.cycle();
+  assert.deepEqual([b.sync.status().folder, b.sync.status().error], [first, '']);
+  // Máy dán tay đúng link đó cũng coi như đang dùng link có sẵn.
+  await a.sync.followDefault(first);
+  const other = `${LINK.replace('AKfy_test', 'AKfy_rieng')}?key=${first.split('key=')[1]}`;
+  own.sync.configure(other);
+  // Đổi khóa: link mới chưa chạy thì giữ link cũ, chạy rồi thì chuyển theo, phần vừa sửa không mất.
+  const key = 'khoa-moi-khoa-moi-12';
+  const second = `${LINK}?key=${key}`;
+  await b.sync.followDefault(second);
+  assert.equal(b.sync.status().folder, first);
+  b.saveDevice(null, { name: 'Vừa thêm', variants: [{ code: 'M-9' }] });
+  google.deploy(a.sync.script(FOLDER).replace(/const KEY = '.*'/, `const KEY = '${key}'`));
+  for (const s of [a, b, own]) { await s.sync.followDefault(second); await s.sync.cycle(); }
+  assert.deepEqual([a, b, own].map((s) => s.sync.status().folder), [second, second, other]);
+  await a.sync.cycle();
+  assert.ok(one(a, 'M-9') && one(b, 'M-9'));
+  // Tự ngắt thì không nối lại, kể cả sau khi khôi phục bản sao lưu.
+  b.backup.daily();
+  b.sync.configure('');
+  await b.sync.followDefault(second);
+  assert.equal(b.sync.status().folder, '');
+  b.backup.restore(b.backup.list().items.find((x) => !x.safety).name);
+  await b.sync.followDefault(second);
+  assert.equal(b.sync.status().folder, '');
+  // Bản app cũ không ghi dấu đã ngắt: máy từng đồng bộ mà nay không nối thì cũng là đã ngắt.
+  b.setMeta('syncOff', '');
+  await b.sync.followDefault(second);
+  assert.equal(b.sync.status().folder, '');
+});
+
+test('đọc link-chung.txt: bỏ ghi chú, dòng trống, link sai dạng; file kèm app đọc được', () => {
+  const link = `${LINK}?key=khoa-thu-khoa-thu-12`;
+  assert.equal(sharedLinkIn(`\uFEFF# ghi chú\r\n\r\n  ${link}  \r\n`), link);
+  assert.equal(sharedLinkIn(`${link}\n${link}3`), `${link}3`);
+  for (const wrong of ['', `# ${link}`, LINK, 'https://example.com/?key=khoa-thu-khoa-thu-12', `${link} thừa`]) assert.equal(sharedLinkIn(wrong), '', wrong);
+  assert.match(readFileSync(path.join(seedDir, '..', 'link-chung.txt'), 'utf8'), /^# Link danh sách/);
 });
