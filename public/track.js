@@ -1,5 +1,5 @@
 // "Theo dõi": người đề nghị xem từng món đang mua tới đâu và tự tích khi hàng tới tay. Trang này không sửa phiếu.
-import { h, icon, api, toast, dmy, today, thumb, stepper, downloadExcel } from './util.js';
+import { h, icon, api, toast, dmy, today, thumb, stepper, downloadExcel, staying } from './util.js';
 import { byFile, can } from './session.js';
 import { openOwnFile, pickExcel } from './open-file.js';
 import { opensProduct } from './product.js';
@@ -13,7 +13,9 @@ const SAVE_MS = 500;
 const day = (iso) => dmy(iso).slice(0, 5);
 
 export async function trackView(root, topActions, id, { refresh }) {
+  const here = staying();
   const request = await api('GET', `/api/requests/${id}`);
+  if (!here()) return null;
   const { header } = request;
   const lines = request.lines.filter((l) => l.name);
   const got = (l) => receivedOf(l, request.receipts);

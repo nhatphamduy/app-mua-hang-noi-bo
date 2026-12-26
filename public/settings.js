@@ -15,9 +15,9 @@ const section = (title, note, action, body) => h('section', { class: 'set' }, h(
 
 /** Các kho Google Sheet: tên, link, bật tắt, kiểm tra. App chỉ đọc Sheet. */
 async function stocksSection() {
-  let { stocks } = await api('GET', '/api/stock');
+  let { stocks, reading } = await api('GET', '/api/stock?now');
   const box = h('div', { id: 'kho' });
-  const save = async (method, url, body) => { ({ stocks } = await api(method, url, body)); draw(); };
+  const save = async (method, url, body) => { ({ stocks } = await api(method, url, body)); reading = false; draw(); };
   const edit = (s) => () => {
     const name = h('input', { class: 'in', value: s?.name || `Kho ${stocks.length + 1}`, required: true, maxlength: 60, 'aria-label': 'Tên kho' });
     const link = h('input', { class: 'in', type: 'url', value: s?.link || '', required: true, placeholder: 'https://docs.google.com/spreadsheets/d/…', 'aria-label': 'Link Google Sheet' });
@@ -46,7 +46,7 @@ async function stocksSection() {
     await save('DELETE', `/api/stocks/${s.id}`);
     toast('Đã bỏ kho');
   });
-  const state = (s) => (!s.on ? h('small', {}, 'Đang tắt') : s.connected ? h('small', {}, `Đọc lúc ${when(s.at)} · ${s.count} món`) : h('small', { class: 'bad-text' }, s.error));
+  const state = (s) => (!s.on ? h('small', {}, 'Đang tắt') : !s.connected && s.reading ? h('small', {}, 'Đang đọc…') : s.connected ? h('small', {}, `Đọc lúc ${when(s.at)} · ${s.count} món`) : h('small', { class: 'bad-text' }, s.error));
   const draw = () => box.replaceChildren(section('Kho Google Sheet', h('p', {}, 'App đọc số tồn ở mọi kho đang bật rồi cộng lại. App chỉ đọc, không ghi vào Sheet.'),
     h('button', { type: 'button', class: 'btn primary', onclick: edit(null) }, icon('plus'), 'Thêm kho'),
     h('div', { class: 'set-list' }, stocks.map((s) => h('div', { class: `set-row stock-row${s.on ? '' : ' off'}` },
@@ -56,6 +56,8 @@ async function stocksSection() {
       h('button', { type: 'button', class: 'btn', onclick: edit(s) }, icon('edit'), 'Sửa'), buyLink(s.link, 'Mở Google Sheet này'), iconBtn('trash', `Bỏ kho ${s.name}`, remove(s), 'del'))),
     !stocks.length && h('p', { class: 'muted' }, 'Chưa có kho nào'))));
   draw();
+  // Đọc Google Sheet có khi mất vài giây, nên hiện danh sách kho trước. Trong lúc chờ mà người dùng đã sửa kho thì lấy kết quả của lần sửa.
+  if (reading) api('GET', '/api/stock').then((x) => { if (!reading) return; ({ stocks, reading } = x); draw(); }, () => {});
   return box;
 }
 
@@ -352,11 +354,31 @@ export async function settingsView(root, focus) {
     ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
     ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);
-  const sections = await Promise.all(parts.map((x) => x[3]()));
-  const show = (key) => parts.forEach(([k], i) => { sections[i].hidden = k !== key; tabs[i].setAttribute('aria-selected', String(k === key)); });
+  // Hiện ngay phần đang mở, các phần khác tải dần ở nền để bấm sang là có.
+  const sections = parts.map(() => h('div'));
+  const loading = new Map();
+  const open = (key, i) => {
+    if (!loading.has(key)) {
+      sections[i].replaceChildren(h('p', { class: 'muted', role: 'status' }, 'Đang tải…'));
+      loading.set(key, Promise.resolve(parts[i][3]()).then((el) => { sections[i].replaceChildren(el); }, (e) => {
+        loading.delete(key);
+        sections[i].replaceChildren(h('p', { class: 'warn-text' }, icon('alert'), e.message));
+      }));
+    }
+    return loading.get(key);
+  };
+  const show = (key) => Promise.all(parts.map(([k], i) => { sections[i].hidden = k !== key; tabs[i].setAttribute('aria-selected', String(k === key)); return k === key && open(k, i); }));
   const tabs = parts.map(([key, name, label]) => h('button', { type: 'button', class: 'set-tab', role: 'tab', onclick: () => { history.replaceState(null, '', `#/settings/${key}`); show(key); } }, icon(name), label));
   root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')),
     h('div', { class: 'set-cols' }, h('div', { class: 'set-tabs', role: 'tablist', 'aria-label': 'Các phần cài đặt' }, tabs), h('div', {}, sections))));
-  show(parts.some(([k]) => k === focus) ? focus : parts[0][0]);
+  await show(parts.some(([k]) => k === focus) ? focus : parts[0][0]);
   if (focus === 'chung') document.getElementById('link-ket-noi')?.focus();
+  (async () => {
+    for (const [i, [key]] of parts.entries()) {
+      // Kiểm tra dữ liệu có thể dài cả nghìn dòng, nên chờ người dùng bấm tới.
+      if (key === 'kiem-tra') continue;
+      if (!sections[i].isConnected) return;
+      await open(key, i);
+    }
+  })();
 }

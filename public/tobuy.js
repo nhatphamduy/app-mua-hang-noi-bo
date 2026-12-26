@@ -1,9 +1,9 @@
-import { h, icon, api, toast, copyText, thumb, buyLink, dmy, today, fold } from './util.js';
+import { h, icon, api, toast, copyText, thumb, buyLink, dmy, today, fold, drawInTurns, staying } from './util.js';
 import { filterBuying, fromOf, groupItems, inStatus, isOverdue } from './group-items.js';
 import { arriveDialog } from './arrive.js';
 import { findVariant, loadCatalog } from './catalog.js';
 import { nameOf } from './match.js';
-import { loadStock, stockDialog, stockOf, stockTag } from './stock.js';
+import { catchUpStock, stockDialog, stockOf, stockTag } from './stock.js';
 import { lateness, projectKey, SOON_DAYS, withoutOrdered } from './status.js';
 import { can } from './session.js';
 import { departmentFilter, inDepartment } from './departments.js';
@@ -25,13 +25,16 @@ const GROUPS = [['brand', 'Theo hãng'], ['supplier', 'Theo nhà cung cấp'], [
 const PILLS = 6;
 // Vẽ dần từng đợt, để danh sách cả nghìn món vẫn gõ tìm, tích chọn nhanh.
 const BATCH = 120;
+const FIRST = 25;
 // Mục đang xem, chữ đang tìm, các dòng đã tích và chỗ đang cuộn: mở một phiếu rồi quay lại thì còn nguyên.
 const kept = { status: 'todo', late: false, department: '', query: '', top: 0, limit: BATCH, chosen: new Set() };
 const savedGroup = () => { const by = localStorage.getItem('dnmh-gom'); return GROUPS.some(([x]) => x === by) ? by : 'brand'; };
 
 /** Danh sách cần mua của mọi dự án đang làm, gom theo hãng, nhà cung cấp, ngày cần hoặc dự án. */
 export async function toBuyView(root, { openFile }) {
+  const here = staying();
   let lines = await api('GET', '/api/to-buy');
+  if (!here()) return;
   let { status, late: onlyLate, department, query } = kept;
   if (!lines.some((l) => inDepartment(l.department, department))) department = '';
   let by = savedGroup();
@@ -146,16 +149,18 @@ export async function toBuyView(root, { openFile }) {
     excel.href = `/api/to-buy/excel?by=${by}&status=${status}&department=${encodeURIComponent(department)}${onlyLate ? '&late' : ''}${query.trim() ? `&q=${encodeURIComponent(query.trim())}` : ''}`;
     let room = kept.limit;
     const count = groups.reduce((n, g) => n + g.items.length, 0);
-    list.replaceChildren(...(groups.length ? groups.flatMap((g) => {
+    const parts = groups.length ? groups.flatMap((g) => {
       if (room <= 0) return [];
       const items = g.items.slice(0, room);
       room -= items.length;
       return [
-      h('h2', { class: `group${by === 'due' && g.title && g.title < today() ? ' late' : ''}` }, titleOf(g), h('span', {}, g.items.length),
+      () => h('h2', { class: `group${by === 'due' && g.title && g.title < today() ? ' late' : ''}` }, titleOf(g), h('span', {}, g.items.length),
         h('button', { type: 'button', class: 'icon', title: 'Chép danh sách nhóm này để dán vào Excel, email', 'aria-label': `Chép danh sách ${titleOf(g)}`, onclick: () => copyText(asText(g), `Đã chép ${g.items.length} món`) }, icon('copy')),
         can.buy && g.items.some((x) => x.lines.some(open)) && h('button', { type: 'button', class: 'link', onclick: () => { const all = g.items.flatMap((x) => x.lines.filter(open)); pick(all, !all.every((l) => chosen.has(keyOf(l)))); } }, 'Chọn cả nhóm')),
-      ...items.map(row)];
-    }).concat(count > kept.limit ? h('button', { type: 'button', class: 'btn more', onclick: () => { kept.limit += BATCH * 2; draw(); } }, `Hiện thêm (còn ${count - kept.limit} món)`) : []) : [h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Nhận được file phiếu của người đề nghị thì bấm "Mở phiếu Excel" ở trên.'))]));
+      ...items.map((x) => () => row(x))];
+    }).concat(count > kept.limit ? () => h('button', { type: 'button', class: 'btn more', onclick: () => { kept.limit += BATCH * 2; draw(); } }, `Hiện thêm (còn ${count - kept.limit} món)`) : []) : [() => h('div', { class: 'empty' }, icon('box'), h('p', {}, lines.length ? 'Không có món nào' : 'Chưa có món nào. Nhận được file phiếu của người đề nghị thì bấm "Mở phiếu Excel" ở trên.'))];
+    // Đang xem ở giữa danh sách thì vẽ đủ ngay, để trang không ngắn lại làm nhảy chỗ đang cuộn.
+    drawInTurns(list, parts, kept.top > 0 || root.scrollTop > 0 ? parts.length : FIRST);
   }
   const excel = h('a', { class: 'btn excel', download: '', title: 'Xuất đúng danh sách đang hiện' }, icon('file'), 'Xuất Excel');
   root.replaceChildren(h('div', { class: 'page buyer' },
@@ -170,6 +175,5 @@ export async function toBuyView(root, { openFile }) {
   root.scrollTop = kept.top;
   // Bấm sang phiếu hay đơn thì nhớ chỗ đang cuộn.
   list.addEventListener('click', (e) => { kept.top = e.target.closest?.('a[href^="#"]') ? root.scrollTop : 0; });
-  // Số tồn kho đọc sau, không bắt trang chờ.
-  loadStock().then(loadCatalog).then(() => { if (root.contains(list) && !list.contains(document.activeElement)) draw(); }, () => {});
+  catchUpStock(list, loadCatalog, draw);
 }

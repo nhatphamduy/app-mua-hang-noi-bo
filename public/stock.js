@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, toast, openDialog } from './util.js';
+import { h, icon, iconBtn, api, toast, openDialog, held, whenFree } from './util.js';
 import { nearCode } from './match.js';
 import { combine, indexStock, matchIn, readLinks, unsure } from './stock-match.js';
 import { can } from './session.js';
@@ -8,21 +8,41 @@ export { unsure };
 /**
  * Tồn kho lần đọc gần nhất. all: mọi kho đã khai; stocks: các kho đang bật và đọc được, kèm hàng của từng kho;
  * missing: tên các kho đang bật mà không đọc được. Không đọc được kho nào thì app chạy như không có kho.
+ * reading: số đang hiện là của lần đọc trước (hoặc chưa có), app còn phải đọc lại.
  */
-export const stock = { connected: false, all: [], stocks: [], missing: [] };
+export const stock = { connected: false, reading: false, all: [], stocks: [], missing: [] };
 
-function take({ stocks = [], items = [] }) {
+let print = '';
+function take({ stocks = [], items = [], reading = false }) {
   const byStock = Map.groupBy(items, (i) => i.stock);
   const on = stocks.filter((s) => s.on);
   Object.assign(stock, {
+    reading,
     all: stocks,
     stocks: on.filter((s) => s.connected).map((s) => ({ ...indexStock(s, byStock.get(s.id) || []), at: s.at })),
     missing: on.filter((s) => !s.connected).map((s) => s.name),
   });
   stock.connected = stock.stocks.length > 0;
+  const old = print;
+  print = JSON.stringify([stocks.map((s) => [s.id, s.name, s.on, s.connected]), items]);
+  if (print !== old) held.turn += 1;
 }
-export async function loadStock(refresh = false) {
-  try { take(await api('GET', `/api/stock${refresh ? '?refresh' : ''}`)); } catch { take({ stocks: stock.all.map((s) => ({ ...s, connected: false })) }); }
+/** how: 'refresh' là đọc lại Google Sheet ngay; 'now' là lấy số máy chủ đang có, không chờ Google. */
+export async function loadStock(how = '') {
+  try { take(await api('GET', `/api/stock${how && `?${how}`}`)); } catch { take({ stocks: stock.all.map((s) => ({ ...s, connected: false })) }); }
+}
+/**
+ * Vẽ trang với số tồn đang có rồi gọi hàm này: app đọc lại kho ở nền, có gì khác lúc vẽ mới vẽ lại phần box. load: tải lại danh mục, vì kho có thể có món mới.
+ * after: chạy khi đọc xong, kể cả khi không có gì khác, để đổi dòng "đang đọc".
+ */
+export async function catchUpStock(box, load, draw, after = () => {}) {
+  if (!stock.reading) return;
+  // So với lúc vẽ, không so với lần đọc trước: trang vừa rời đi có thể đã nhận số mới trước trang này.
+  const drawn = held.turn;
+  await loadStock();
+  await load().catch(() => {});
+  if (box.isConnected) after();
+  if (held.turn !== drawn) whenFree(box, draw);
 }
 
 /** Tồn của mã này ở mọi kho đọc được, null nếu không kho nào có. */
@@ -71,7 +91,7 @@ export function stockStatus(onChange) {
   const box = h('div', { class: 'stock-status' });
   const reload = async (e) => {
     e.currentTarget.disabled = true;
-    await loadStock(true);
+    await loadStock('refresh');
     await onChange();
     draw();
     if (stock.missing.length) toast(`Chưa đọc được ${stock.missing.join(', ')}`, { bad: true });
@@ -81,7 +101,8 @@ export function stockStatus(onChange) {
     const at = stocks.length > 0 && clock(stocks.map((s) => s.at).sort()[0]);
     let text = `${stocks.length > 1 ? `${stocks.length} kho` : 'Kho'} ${at}`;
     if (missing.length) text = `${stocks.length}/${stocks.length + missing.length} kho ${at}, thiếu ${missing.join(', ')}`;
-    if (!stocks.length) text = missing.length ? 'Mất kết nối kho' : 'Chưa nối kho';
+    if (!stocks.length) text = stock.reading ? 'Đang đọc kho…' : missing.length ? 'Mất kết nối kho' : 'Chưa nối kho';
+    else if (stock.reading) text += ', đang đọc lại';
     box.replaceChildren(...[
       h('span', { class: `dot${!stocks.length ? '' : missing.length ? ' part' : ' on'}` }), h('span', { class: 'grow', title: text }, text),
       iconBtn('refresh', 'Đọc lại kho', reload),

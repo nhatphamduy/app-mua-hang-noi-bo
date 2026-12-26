@@ -2,7 +2,7 @@ import { h, icon, iconBtn, api, toast, dmy, today, imageField, money, thumb, buy
 import { withLink } from './stock-match.js';
 import { orderPills } from './orders.js';
 import { departmentSelect } from './departments.js';
-import { stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
+import { catchUpStock, stock, loadStock, stockOf, similarStock, stockTag, stockCard, stockDialog, stockStatus, unsure } from './stock.js';
 import { catalog, findDevice, findVariant, loadCatalog, FACETS, facetCounts, filterCatalog, saveDevice } from './catalog.js';
 import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentTag } from './history.js';
 import { autosave } from './autosave.js';
@@ -589,6 +589,7 @@ export function editorView(root, topActions, request, config, start) {
     await Promise.all([loadCatalog().catch(() => {}), loadHistory()]);
     if (!busy()) { catchUp(); draw(); }
   };
+  catchUpStock(linesBox, loadCatalog, () => { catchUp(); draw(); }, kho.draw);
   const poll = setInterval(async () => {
     await loadStock();
     kho.draw();

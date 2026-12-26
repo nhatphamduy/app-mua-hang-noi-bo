@@ -1,4 +1,4 @@
-import { h, icon, iconBtn, api, dmy, today, money, openDialog, toast } from './util.js';
+import { h, icon, iconBtn, api, apiSince, dmy, today, money, openDialog, toast } from './util.js';
 import { codeKey, sameItem } from './match.js';
 import { fromStock } from './status.js';
 import { unitKey, unitOf } from './units.js';
@@ -12,9 +12,15 @@ let frequent = new Map();
 let byVariant = new Map();
 let byCode = new Map();
 let recentDays = 30;
+let tag = '';
 export async function loadHistory(days) {
   if (days) recentDays = days;
-  rows = await api('GET', '/api/history').catch(() => []);
+  // Nhãn "Hay dùng" tính theo ngày hôm nay nên lần nào cũng tính lại.
+  frequent = new Map();
+  let got;
+  try { got = await apiSince('/api/history', tag); } catch { got = { data: [], tag: '' }; }
+  if (!got) return;
+  ({ data: rows, tag } = got);
   // Tra theo mã thay vì dò cả lịch sử cho từng món.
   byVariant = Map.groupBy(rows.filter((r) => r.variantId), (r) => r.variantId);
   byCode = Map.groupBy(rows.filter((r) => r.code), (r) => codeKey(r.code));

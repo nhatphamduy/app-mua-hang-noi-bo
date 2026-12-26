@@ -1,4 +1,4 @@
-import { h, icon, api, toast, thumb, money, dmy, openDialog, buyLink } from './util.js';
+import { h, icon, api, toast, thumb, money, dmy, openDialog, buyLink, staying } from './util.js';
 import { me, can, askForm } from './session.js';
 import { costOf, dueOf, requestName, requestStatus, total } from './status.js';
 import { costText } from './price.js';
@@ -51,7 +51,9 @@ export function approvalBox(request) {
 
 /** Danh sách phiếu chờ người duyệt. */
 export async function approveView(root) {
+  const here = staying();
   const all = (await api('GET', '/api/requests')).filter((r) => r.approval);
+  if (!here()) return;
   let show = 'wait';
   const of = { wait: (r) => ['sent', 'changed'].includes(r.approval.state), done: (r) => ['approved', 'returned'].includes(r.approval.state) };
   const chips = h('div', { class: 'chips' });
@@ -71,7 +73,9 @@ export async function approveView(root) {
 
 /** Xem một phiếu, không sửa được. Người có quyền duyệt thì duyệt hoặc trả lại tại đây. */
 export async function reviewView(root, topActions, id) {
+  const here = staying();
   const request = await api('GET', `/api/requests/${id}`);
+  if (!here()) return;
   const { header } = request;
   const lines = request.lines.filter((l) => l.name);
   const send = async (action, note) => { request.approval = await api('POST', `/api/requests/${id}/approval`, { action, note, version: request.version }); drawTop(); };

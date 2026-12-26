@@ -203,15 +203,24 @@ function askDeletePassword(message) {
   });
 }
 
-export async function api(method, url, body, password) {
-  let res;
+async function send(method, url, body, headers) {
   try {
-    const headers = body ? { 'Content-Type': 'application/json' } : {};
-    if (password) headers['X-Delete-Password'] = encodeURIComponent(password);
-    res = await fetch(url, { method, headers, body: body && JSON.stringify(body) });
+    return await fetch(url, { method, headers, body: body && JSON.stringify(body) });
   } catch {
     throw Object.assign(new Error('Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.'), { status: 0 });
   }
+}
+export async function api(method, url, body, password) {
+  const res = await send(method, url, body, { ...(body && { 'Content-Type': 'application/json' }), ...(password && { 'X-Delete-Password': encodeURIComponent(password) }) });
+  return read(res, method, url, body);
+}
+/** Hỏi lại một danh sách đã có. tag: dấu của lần đọc trước. Trả về null nếu từ đó tới nay không có gì đổi, không thì { data, tag }. */
+export async function apiSince(url, tag) {
+  const res = await send('GET', url, undefined, tag ? { 'If-None-Match': tag } : {});
+  if (res.status === 304) return null;
+  return { data: await read(res, 'GET', url), tag: res.headers.get('etag') || '' };
+}
+async function read(res, method, url, body) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !url.startsWith('/api/auth')) dispatchEvent(new CustomEvent('dnmh-login'));
   if (data.needPassword) {
@@ -252,6 +261,40 @@ export function download(href, message = 'Đang tải file Excel về máy') {
   a.click();
   a.remove();
   toast(message);
+}
+
+/** Tăng mỗi khi số tồn hay danh mục đang giữ ở trang được thay bằng bản khác. */
+export const held = { turn: 0 };
+
+/** Người dùng đang gõ, đang mở bảng chọn hay hộp thoại ở phần này thì chưa vẽ lại, kẻo mất chỗ đang làm. */
+const isBusy = (box) => box.contains(document.activeElement) || Boolean(box.querySelector('details.menu[open]') || document.querySelector('dialog[open]'));
+const BUSY_MS = 700;
+/** Vẽ lại phần này khi người dùng rảnh tay. Đã sang trang khác thì thôi. */
+export function whenFree(box, draw) {
+  if (!box.isConnected) return;
+  if (isBusy(box)) setTimeout(() => whenFree(box, draw), BUSY_MS); else draw();
+}
+
+/** Gọi khi bắt đầu mở một trang. Hàm trả về cho biết người dùng còn ở trang đó không, để trang tải xong muộn không đè lên trang vừa bấm sang. */
+export const staying = () => { const at = location.hash; return () => location.hash === at; };
+
+const REST_MS = 16;
+const drawing = new WeakMap();
+/**
+ * Vẽ ngay phần đầu nhìn thấy được, phần còn lại vẽ dần ở các nhịp sau để bấm là thấy liền. makes: các hàm tạo phần tử.
+ * first: số phần tử vẽ ngay, cũng là số vẽ thêm mỗi nhịp. Vẽ lại cùng chỗ thì phần đang vẽ dở của lần trước bị bỏ.
+ */
+export function drawInTurns(box, makes, first) {
+  const turn = {};
+  drawing.set(box, turn);
+  const take = () => makes.splice(0, first).map((make) => make());
+  box.replaceChildren(...take());
+  const next = () => {
+    if (drawing.get(box) !== turn || !box.isConnected) return;
+    box.append(...take());
+    if (makes.length) setTimeout(next, REST_MS);
+  };
+  if (makes.length) setTimeout(next, REST_MS);
 }
 
 const FOLD_MS = 300;

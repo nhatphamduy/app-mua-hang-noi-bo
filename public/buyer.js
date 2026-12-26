@@ -1,9 +1,9 @@
 import { textBtn, h, icon, enterMovesDown, dmy, today, toast, copyText, money, thumb, buyLink, stepper, downloadExcel, folded } from './util.js';
 import { autosave } from './autosave.js';
-import { findVariant } from './catalog.js';
+import { findVariant, loadCatalog } from './catalog.js';
 import { brandName } from './brands.js';
 import { nameOf } from './match.js';
-import { stockOf, stockTag, stockDialog } from './stock.js';
+import { catchUpStock, stockOf, stockTag, stockDialog } from './stock.js';
 import { repeatTag } from './history.js';
 import { productDialog, opensProduct } from './product.js';
 import { orderPills, isLateLine } from './orders.js';
@@ -131,6 +131,7 @@ export function buyerView(root, topActions, request) {
     bar, chips, list));
   enterMovesDown(list);
   draw();
+  catchUpStock(list, loadCatalog, draw);
   const unwatch = watch();
   return async (force) => {
     if (force) drop(); else await flush();

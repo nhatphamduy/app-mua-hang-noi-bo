@@ -1,6 +1,6 @@
 // Đơn đặt hàng theo nhà cung cấp. App chỉ tạo file Excel, không gửi gì ra ngoài.
 import { arriveDialog } from './arrive.js';
-import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download, moreMenu, textBtn } from './util.js';
+import { h, icon, iconBtn, enterMovesDown, api, toast, dmy, today, thumb, money, fold, openDialog, confirmBox, download, moreMenu, textBtn, staying } from './util.js';
 import { fromOf, groupItems } from './group-items.js';
 import { alertDay, batchText, dueOf } from './status.js';
 import { priceField, costText } from './price.js';
@@ -194,7 +194,9 @@ const troubles = (o) => (o.status === 'waiting' ? o.lines.filter((x) => x.change
 
 /** Danh sách đơn. */
 export async function ordersView(root) {
+  const here = staying();
   const orders = await api('GET', '/api/orders');
+  if (!here()) return;
   let filter = orders.some((o) => shown(o) === 'late') ? 'late' : 'waiting';
   let query = '';
   const chips = h('div', { class: 'chips' });
@@ -219,7 +221,9 @@ export async function ordersView(root) {
 
 /** Một đơn: xem, đổi ngày hẹn, sửa phần đầu, hủy, xuất file gửi nhà cung cấp. */
 export async function orderView(root, topActions, id) {
+  const here = staying();
   let order = await api('GET', `/api/orders/${id}`);
+  if (!here()) return;
   const put = async (x) => { order = await api('PUT', `/api/orders/${id}`, { number: order.number, date: order.date, supplier: order.supplier, due: order.due, note: order.note, ...x, version: order.version }); draw(); };
   const edit = async () => {
     try {

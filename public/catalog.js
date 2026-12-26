@@ -1,7 +1,7 @@
 import { CALLED } from './names.js';
-import { textBtn, moreMenu, h, icon, iconBtn, api, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog } from './util.js';
+import { textBtn, moreMenu, h, icon, iconBtn, api, apiSince, toast, fold, confirmBox, imageField, imageFromWeb, thumb, buyLink, openDialog, held } from './util.js';
 import { readLinks, withLink } from './stock-match.js';
-import { stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
+import { catchUpStock, stock, stockOf, stockTag, stockDialog, stockStatus } from './stock.js';
 import { can } from './session.js';
 import { historyOf, historyDialog, isFrequent, frequentTag, frequentButton, FREQUENT_REQUESTS, FREQUENT_MONTHS } from './history.js';
 import { productDialog, opensProduct } from './product.js';
@@ -27,11 +27,20 @@ export function findVariant(id) {
   return { device, variant: device?.variants.find((v) => v.id === id) };
 }
 
+let tag = '';
+let brandTag = '';
+let aliases = {};
+/** Nạp danh mục. Từ lần nạp trước không có gì đổi thì giữ nguyên. */
 export async function loadCatalog() {
-  const [devices, aliases] = await Promise.all([api('GET', '/api/catalog'), api('GET', '/api/brands')]);
-  catalog.devices = devices;
-  byId = new Map(devices.map((d) => [d.id, d]));
-  useBrands(aliases, [...new Set(devices.flatMap((d) => d.variants.map((v) => v.brand)))].filter(Boolean));
+  const [list, names] = await Promise.all([apiSince('/api/catalog', tag), apiSince('/api/brands', brandTag)]);
+  if (names) ({ data: aliases, tag: brandTag } = names);
+  if (list) {
+    ({ data: catalog.devices, tag } = list);
+    byId = new Map(catalog.devices.map((d) => [d.id, d]));
+  }
+  if (!list && !names) return;
+  held.turn += 1;
+  useBrands(aliases, [...new Set(catalog.devices.flatMap((d) => d.variants.map((v) => v.brand)))].filter(Boolean));
   refreshLists();
 }
 
@@ -295,7 +304,10 @@ export function catalogView(root) {
 
   const hints = h('span', { class: 'hints' });
   const PAGE = 60;
+  // Đủ cho phần nhìn thấy khi vừa mở trang.
+  const FIRST = 20;
   let rest = [];
+  let drawTurn = 0;
   let shown = 0;
   const draw = () => {
     const messy = can.edit ? planOf(catalog.devices).count : 0;
@@ -321,9 +333,16 @@ can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''
     const codes = found.reduce((n, d) => n + d.variants.length, 0);
     count.textContent = `${found.length} món${codes > found.length ? ` · ${codes} mã` : ''}`;
     rest = found.map((d) => () => (findDevice(d.id).variants.length > 1 ? groupCard(d) : card(d, d.variants[0])));
+    // Đang cuộn ở giữa trang thì vẽ đủ ngay, để trang không ngắn lại làm nhảy chỗ đang xem.
+    const want = Math.max(PAGE, shown);
+    const whole = root.scrollTop > 0;
     list.replaceChildren(...(found.length ? [] : [h('div', { class: 'list empty' },
       icon('search'), h('p', {}, 'Không tìm thấy'))]));
-    more(Math.max(PAGE, shown));
+    more(whole ? want : FIRST);
+    drawTurn += 1;
+    const turn = drawTurn;
+    const next = () => { if (turn !== drawTurn || !list.isConnected || !rest.length || list.children.length >= want) return; more(FIRST); setTimeout(next, 16); };
+    if (!whole) setTimeout(next, 16);
   };
   // Vẽ dần theo cuộn để danh mục hàng nghìn món vẫn nhẹ. Vẽ lại sau khi sửa thì giữ số thẻ đang hiện.
   function more(n = PAGE) {
@@ -351,4 +370,5 @@ can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''
     sharedNotice(),
     h('div', { class: 'catalog' }, facets, list)));
   draw();
+  catchUpStock(list, loadCatalog, draw, kho.draw);
 }

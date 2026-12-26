@@ -49,6 +49,7 @@ for (const a of document.querySelectorAll('[data-icon]')) a.prepend(icon(a.datas
 mountTips();
 
 const waiting = document.getElementById('nav-waiting');
+/** Trả về [phiếu, dự án] để trang nào cần thì dùng luôn. */
 async function rememberPeople() {
   const [requests, projects] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]);
   waiting.textContent = requests.filter((r) => ['sent', 'changed'].includes(r.approval?.state)).length || '';
@@ -56,6 +57,7 @@ async function rememberPeople() {
   fillDatalist('dl-project', [...of('project'), ...projects.map((p) => p.name)]);
   fillDatalist('dl-person', of('requester', 'checker', 'approver'));
   fillDatalist('dl-position', of('position'));
+  return [requests, projects];
 }
 
 let pendingFile = null;
@@ -137,6 +139,7 @@ async function route() {
   }
   if (turn !== routing) return true;
   leave = null;
+  const moved = here !== location.hash;
   here = location.hash;
   topActions.replaceChildren();
   const [, page, id, action] = location.hash.split('/');
@@ -144,8 +147,8 @@ async function route() {
   try {
     await loadDepartments();
     if (page === 'catalog') {
-      await loadStock();
-      await Promise.all([loadCatalog(), loadHistory(config.recentDays)]);
+      // Số tồn lấy cái đang có, trang tự đọc lại Google Sheet ở nền, xem catchUpStock.
+      await Promise.all([loadStock('now'), loadCatalog(), loadHistory(config.recentDays)]);
       if (turn === routing) catalogView(view);
     } else if (page === 'approve') {
       await approveView(view);
@@ -159,7 +162,7 @@ async function route() {
       location.replace(`#/review/${Number(id)}`);
     } else if (page === 'to-buy') {
       // Lịch sử mua để gợi ý giá lần trước khi tạo đơn.
-      await loadHistory(config.recentDays);
+      await Promise.all([loadStock('now'), loadCatalog(), loadHistory(config.recentDays)]);
       fillDatalist('dl-supplier', suppliers());
       if (turn === routing) await toBuyView(view, { openFile: () => openFile().catch((e) => toast(e.message, { bad: true })) });
     } else if (page === 'orders') {
@@ -172,7 +175,9 @@ async function route() {
     } else if (page === 'settings') {
       await settingsView(view, id);
     } else if (page === 'request' && Number(id)) {
-      const [request] = await Promise.all([api('GET', `/api/requests/${id}`), rememberPeople(), loadStock().then(loadCatalog), loadHistory(config.recentDays)]);
+      // Tên người, tên dự án để gợi ý khi gõ thì tới sau cũng được.
+      rememberPeople().catch(() => {});
+      const [request] = await Promise.all([api('GET', `/api/requests/${id}`), loadStock('now'), loadCatalog(), loadHistory(config.recentDays)]);
       if (turn !== routing) return;
       fillDatalist('dl-supplier', suppliers());
       if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
@@ -187,12 +192,15 @@ async function route() {
     } else {
       const tools = { role, newRequest, openFile };
       project = page === 'project' ? decodeURIComponent(id || '') : '';
-      await rememberPeople();
+      tools.read = await rememberPeople();
       if (turn !== routing) return;
       if (page === 'project') await projectView(view, decodeURIComponent(id || ''), tools);
       else await projectsView(view, tools);
     }
+    // Trang mới thì xem từ đầu; Cần mua tự về chỗ đang xem dở.
+    if (moved && turn === routing && page !== 'to-buy') view.scrollTop = 0;
   } catch (e) {
+    if (turn !== routing) return true;
     view.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('h2', {}, 'Không mở được trang này'), h('p', {}, e.message), h('a', { class: 'btn', href: '#/' }, 'Về danh sách dự án'))));
   }
   return true;
@@ -220,7 +228,7 @@ toBuyIfHome();
 await route();
 
 // Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.
-await loadStock();
+await api('GET', '/api/stock').catch(() => {});
 const added = !can.edit ? 0 : await fetchPendingImages().catch(() => 0);
 if (added) {
   await loadCatalog().catch(() => {});

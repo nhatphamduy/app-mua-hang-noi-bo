@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { hostname } from 'node:os';
 import { pipeline } from 'node:stream';
@@ -92,11 +92,15 @@ async function readJson(req) {
   return data;
 }
 
-function sendJson(res, status, data) {
+const sendJson = (res, status, data) => sendText(res, status, JSON.stringify(data));
+function sendText(res, status, text, headers = {}) {
   if (res.headersSent) { res.destroy(); return; }
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SAFE_HEADERS });
-  res.end(JSON.stringify(data));
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SAFE_HEADERS, ...headers });
+  res.end(text);
 }
+
+/** Danh sách mà trang nào cũng hỏi lại mỗi lần mở. Kết quả chỉ phụ thuộc vào dữ liệu trong máy, nên dữ liệu chưa đổi thì không phải tính lại. */
+const KEPT = new Set(['/api/catalog', '/api/brands', '/api/history', '/api/requests', '/api/projects', '/api/to-buy', '/api/orders']);
 
 function sendFile(req, res, file) {
   const info = statSync(file, { throwIfNoEntry: false });
@@ -143,9 +147,9 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir, fetchImpl });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
-  /** Link chỉ trả về cho người được sửa kho. */
+  /** Link chỉ trả về cho người được sửa kho. force: xem createStocks, hoặc 'now' là lấy số đang có, không chờ Google. */
   const stockFor = async (req, force) => {
-    const { stocks, ...data } = await stock.get(force);
+    const { stocks, ...data } = force === 'now' ? stock.peek() : await stock.get(force);
     const full = !auth.enabled() || may(req.user, 'admin');
     return { ...data, stocks: stocks.map(({ link, ...s }) => ({ ...s, ...(full && { link }) })) };
   };
@@ -180,6 +184,22 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
 
   /** ready: app có sẵn link để nối lại mà không phải dán. */
   const syncView = () => ({ ...store.sync.view(), ready: Boolean(sharedLink()) });
+
+  // Câu trả lời gần nhất của các danh sách trong KEPT. Dấu có thêm mã của lần chạy này, để trang mở từ trước khi app khởi động lại không nhận nhầm.
+  const kept = new Map();
+  const boot = randomUUID();
+  const mark = () => `"${boot}.${store.turn()}.${localDay()}"`;
+  function sendKept(req, res, pathname, handler) {
+    let last = kept.get(pathname);
+    if (last?.tag !== mark()) {
+      const text = JSON.stringify(handler(req));
+      // Lấy dấu sau khi đọc, vì đọc phiếu có thể ghi lại phiếu theo thiết bị vừa đổi.
+      last = { text, tag: mark() };
+      kept.set(pathname, last);
+    }
+    if (req.headers['if-none-match'] === last.tag) sendText(res, 304, undefined, { ETag: last.tag });
+    else sendText(res, 200, last.text, { ETag: last.tag });
+  }
 
   /** Lần cuối có trang nào đó gọi tới app. */
   let usedAt = Date.now();
@@ -449,7 +469,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       return approval.of(request);
     }],
     ['GET', /^\/api\/config$/, () => ({ requestTypes: REQUEST_TYPES, recentDays: RECENT_DAYS })],
-    ['GET', /^\/api\/stock$/, (req) => stockFor(req, req.url.endsWith('?refresh'))],
+    ['GET', /^\/api\/stock$/, (req) => stockFor(req, req.url.endsWith('?now') ? 'now' : req.url.endsWith('?refresh'))],
     ['POST', /^\/api\/stocks$/, async (req) => stockFor(req, stockList.add(await readJson(req)))],
     ['POST', /^\/api\/stocks\/check$/, async (req) => {
       const { link } = await readJson(req);
@@ -750,6 +770,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       for (const [method, pattern, handler] of routes) {
         const match = method === req.method && pattern.exec(pathname);
         if (match) {
+          if (method === 'GET' && KEPT.has(pathname)) { sendKept(req, res, pathname, handler); return; }
           const out = await handler(req, ...match.slice(1));
           if (out?.cookie) res.setHeader('Set-Cookie', out.cookie);
           sendJson(res, 200, out?.cookie ? out.data : out);

@@ -1,4 +1,4 @@
-import { h, icon, textBtn, moreMenu, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog, money } from './util.js';
+import { h, icon, textBtn, moreMenu, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog, money, staying } from './util.js';
 import { loadProject } from './load-project.js';
 import { projectTotal } from './project-total.js';
 import { projectItems } from './group-items.js';
@@ -14,7 +14,8 @@ export const projectLink = (name) => `#/project/${encodeURIComponent(name)}`;
 export const backToProject = (header, cls = '') => h('a', { class: `back ${cls}`, href: projectLink(header.project), onclick: (e) => { e.currentTarget.href = projectLink(header.project); } }, icon('back'), 'Dự án');
 const NO_PROJECT = 'Chưa ghi dự án';
 const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, { bad: true }); } };
-const load = async () => { const [requests, saved] = await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]); return groupProjects(requests, saved); };
+/** read: [phiếu, dự án] vừa đọc xong ở nơi gọi, để khỏi đọc hai lần khi mở trang. */
+const load = async (read) => { const [requests, saved] = read || await Promise.all([api('GET', '/api/requests'), api('GET', '/api/projects')]); return groupProjects(requests, saved); };
 const duesOf = (list) => list.flatMap((r) => r.dues);
 const isLate = (list) => lateness(duesOf(list), today()).late > 0;
 const costOfAll = (list) => costText({ cost: sum(list, 'cost'), unpriced: sum(list, 'unpriced') });
@@ -45,7 +46,11 @@ function askName(title, action, value, submit, props = {}) {
 /** Trang đầu: mỗi dự án một thẻ. */
 export async function projectsView(root, tools) {
   const { role, openFile } = tools;
-  const projects = await load();
+  const here = staying();
+  const projects = await load(tools.read);
+  if (!here()) return;
+  // Vẽ lại sau khi nạp dự án thì phải đọc lại.
+  tools.read = null;
   let query = '';
   let closed = false;
   let late = false;
@@ -83,7 +88,8 @@ export async function projectsView(root, tools) {
 }
 
 /** Trang một dự án: danh sách phiếu mua hàng của dự án đó. */
-export async function projectView(root, name, { role, newRequest, openFile }) {
+export async function projectView(root, name, { role, newRequest, openFile, read }) {
+  const here = staying();
   let project;
   // Mọi phiếu của dự án kèm các món, cho thẻ Tổng hợp.
   let full = [];
@@ -95,8 +101,8 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
   const box = h('div', { class: 'req-list' });
   const chips = h('div', { class: 'chips' });
   const head = h('div', { class: 'page-head' });
-  const reload = async () => {
-    const [all, lists] = await Promise.all([load(), api('GET', `/api/projects/requests?name=${encodeURIComponent(name)}`)]);
+  const reload = async (first) => {
+    const [all, lists] = await Promise.all([load(first), api('GET', `/api/projects/requests?name=${encodeURIComponent(name)}`)]);
     project = all.find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [] };
     full = lists;
     draw();
@@ -206,6 +212,7 @@ export async function projectView(root, name, { role, newRequest, openFile }) {
     drawList();
   };
   const search = searchBox('Tìm phiếu trong dự án', (v) => { query = v; drawList(); });
-  await reload();
+  await reload(read);
+  if (!here()) return;
   root.replaceChildren(h('div', { class: 'page' }, head, chips, box));
 }

@@ -339,7 +339,7 @@ Máy khác cũng có thể dán link kết nối: người giữ thư mục lấ
 
 ## Tồn kho từ Google Sheet
 
-App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.
+App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. Mở trang thì hiện ngay số đọc lần trước kèm giờ đọc và chữ "đang đọc lại", Google trả lời xong thì số tự đổi; số đọc quá 30 phút thì không hiện nữa. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.
 
 Thêm, sửa, tắt hay bỏ kho ở Cài đặt > Kho Google Sheet (nút mắt xích cạnh giờ đọc kho mở mục này), dùng được nhiều Sheet cùng lúc. Khi đã bật đăng nhập thì chỉ quản trị sửa được.
 
