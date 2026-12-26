@@ -100,7 +100,8 @@
   "code": "SFAB-600U-HQ10-2SV-M12",
   "link": "https://sg.rs-online.com/web/p/flow-sensors/1752139",
   "file": "anh-sfab-600u_269x400.jpg",
-  "brand": "Festo"
+  "brand": "Festo",
+  "detail": "Dải đo 6 đến 600 l/phút"
  },
  {
   "code": "USB-4751",
@@ -147,7 +148,8 @@
  {
   "code": "CW4E-30A-S",
   "link": "https://www.desertcart.sg/zh/products/25440047-uxcell-ac-115-250v-30a-cw4e-30a-s-noise-suppressor",
-  "image": ""
+  "image": "",
+  "detail": "30A, 115/250VAC"
  },
  {
   "code": "ELM0H-0400FA60E",
@@ -240,12 +242,16 @@
  },
  {
   "code": "ELM0H-0750FA80E",
-  "file": "dong-elm0h-0750_600x600.jpg"
+  "file": "dong-elm0h-0750_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "750W 220V, mặt bích 80mm, encoder từ 17-bit, có phanh"
  },
  {
   "code": "ELM0H-0400FA60F",
   "link": "https://leadshinevietnam.com/shop/uncategorized/bo-ac-servo-400w-motor-elm0h-0400fa60f-drive-l5n-400-ethercat/",
-  "file": "anh-elm0h-0400fa60f_600x600.jpg"
+  "file": "anh-elm0h-0400fa60f_600x600.jpg",
+  "brand": "Leadshine",
+  "detail": "400W 220V, mặt bích 60mm, encoder từ 17-bit, không phanh"
  },
  {
   "code": "50172",
@@ -331,11 +337,16 @@
  },
  {
   "code": "E-SFJZ30-80-M6-N6-SC20",
-  "file": "dong-misumi-sfjz_599x600.jpg"
+  "file": "dong-misumi-sfjz_599x600.jpg",
+  "brand": "Misumi",
+  "detail": "Trục Ø30mm, dài 80mm, ren M6 hai đầu"
  },
  {
   "code": "DK-QCE08-20-140 2AA",
-  "file": "dong-dk-qce08_600x600.jpg"
+  "file": "dong-dk-qce08_600x600.jpg",
+  "brand": "DADISICK",
+  "detail": "Màn sáng an toàn dòng QCE, 8 tia cách nhau 20mm, vùng bảo vệ cao 140mm",
+  "link": "https://dadisick.com/comm22/General-Purpose-safety-light-curtain-QCE-series.htm"
  },
  {
   "code": "T110-3-C",

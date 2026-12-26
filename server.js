@@ -461,6 +461,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
       if (![take, skip].every((x) => Array.isArray(x) && x.every(Number.isInteger))) throw new HttpError(400, 'Danh sách món không hợp lệ.');
       return { ...store.lostImages.apply({ take, skip }), requests: store.followed().length };
     }],
+    // File bổ sung hãng, quy cách, link. Không có take thì chỉ xem trước, không ghi gì.
+    ['POST', /^\/api\/variants\/supplement$/, async (req) => {
+      const { file, take } = await readJson(req);
+      if (take === undefined) return store.supplement.list(file);
+      if (!Array.isArray(take) || !take.every(Number.isInteger)) throw new HttpError(400, 'Danh sách món không hợp lệ.');
+      return { ...store.supplement.apply(file, take), requests: store.followed().length };
+    }],
     ['PUT', /^\/api\/variants\/(\d+)\/image$/, async (req, id) => { store.finishImage(Number(id), (await readJson(req)).image); return {}; }],
     ['PUT', /^\/api\/variants\/(\d+)\/pin$/, async (req, id) => { store.pinVariant(Number(id), (await readJson(req)).pin); return {}; }],
     ['GET', /^\/api\/catalog$/, () => store.catalog()],
