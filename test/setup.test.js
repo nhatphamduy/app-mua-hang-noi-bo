@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { makeSetup } from '../lib/setup.js';
+import { openStore } from '../lib/db.js';
 import { createApp } from '../server.js';
 
 const LINK = 'https://script.google.com/macros/s/AKfy_test/exec?key=khoa-thu-khoa-thu-12';
@@ -40,6 +41,63 @@ test('máy mới tự nối theo ket-noi.txt một lần, ngắt rồi thì thô
   server.sync.configure('');
   server.defaultLink(file);
   assert.equal(server.sync.status().folder, '');
+  // Chạy lại file cài (file được ghi mới) thì nối lại, dù đã tự ngắt.
+  const later = (s) => { const at = new Date(Date.now() + s * 1000); utimesSync(file, at, at); };
+  later(5);
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, LINK);
+  // Đang nối thì file cài không đổi link, và ngắt sau đó không bị file cũ nối lại.
+  const other = LINK.replace('AKfy_test', 'AKfy_khac');
+  server.sync.configure(other);
+  later(10);
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, other);
+  server.sync.configure('');
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, '');
+});
+
+test('máy từng dùng bản app cũ: đã ngắt thì không tự nối theo file cũ, chạy file cài mới thì nối', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ketnoi-'));
+  const file = path.join(dir, 'ket-noi.txt');
+  const dataDir = path.join(dir, 'data');
+  const db = openStore({ dataDir, seedDir: path.join(import.meta.dirname, '..', 'seed') });
+  db.setMeta('syncDefaultUsed', '1');
+  db.close();
+  const server = createApp({ dataDir, fetchImpl: async () => { throw new Error('không mạng'); } });
+  t.after(() => { server.emit('close'); rmSync(dir, { recursive: true, force: true }); });
+  writeFileSync(file, `${LINK}\n`);
+  const old = new Date(Date.now() - 3_600_000);
+  utimesSync(file, old, old);
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, '');
+  writeFileSync(file, `${LINK}\n`);
+  server.defaultLink(file);
+  assert.equal(server.sync.status().folder, LINK);
+});
+
+test('app không gửi link có khóa về trang ở bất kỳ đâu', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'an-link-'));
+  const server = createApp({ dataDir: path.join(dir, 'data'), fetchImpl: async () => ({ json: async () => ({ files: [] }) }) });
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  t.after(async () => { await new Promise((r) => { server.close(r); }); rmSync(dir, { recursive: true, force: true }); });
+  const call = async (method, url, body) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+    return { status: res.status, text: await res.text() };
+  };
+  assert.deepEqual(JSON.parse((await call('GET', '/api/shared')).text), { connected: false });
+  // Lỗi nhập sai phải nói rõ, không phải "App gặp lỗi".
+  assert.match((await call('PUT', '/api/sync', { folder: 'https://example.com' })).text, /phải là link Web app/);
+  const replies = [await call('PUT', '/api/sync', { folder: LINK }), await call('POST', '/api/sync', {}), await call('PUT', '/api/sync', { folder: '' }), await call('POST', '/api/sync/script', { folder: 'https://drive.google.com/drive/folders/1abcdefghijklmnopqrstuvwxyz123456' })];
+  assert.deepEqual(replies.map((x) => x.status), [200, 200, 400, 409]);
+  for (const url of ['sync', 'shared', 'updates', 'config', 'app', 'auth', 'backups', 'stock', 'catalog', 'ai', 'ai/log', 'zalo', 'projects', 'requests', 'trash', 'departments', 'pending-images']) replies.push(await call('GET', `/api/${url}`));
+  for (const x of replies) assert.doesNotMatch(x.text, /AKfy_test|khoa-thu|script\.google\.com/);
+  assert.equal(server.sync.status().folder, LINK, 'lưu ô trống không ngắt');
+  assert.deepEqual(JSON.parse((await call('GET', '/api/shared')).text), { connected: true });
+  assert.equal(JSON.parse((await call('DELETE', '/api/sync')).text).connected, false);
+  // Nối bằng thư mục trên máy: đường dẫn không có khóa nên hiện được.
+  const shared = path.join(dir, 'chung'); mkdirSync(shared);
+  assert.equal(JSON.parse((await call('PUT', '/api/sync', { folder: shared })).text).folder, shared);
 });
 
 test('đồng bộ khi mở trang', async (t) => {

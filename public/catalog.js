@@ -13,6 +13,7 @@ import { assignDialog, unassigned } from './assign.js';
 import { arrangeDialog, planOf } from './arrange.js';
 import { lostDialog, lostImages } from './lost-images.js';
 import { openSupplement } from './supplement.js';
+import { sharedNotice } from './shared.js';
 import { groupDialog, mergeDialog, valuesOf } from './group.js';
 
 export const catalog = { devices: [] };
@@ -347,6 +348,7 @@ can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''
         h('div', { class: 'search', style: 'width:260px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm thiết bị', oninput: (e) => { state.query = e.target.value; search(); } })),
         hints,
         h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm thiết bị'))),
+    sharedNotice(),
     h('div', { class: 'catalog' }, facets, list)));
   draw();
 }

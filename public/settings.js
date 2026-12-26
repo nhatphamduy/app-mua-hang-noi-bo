@@ -99,20 +99,38 @@ async function backupSection() {
 }
 
 /** Danh sách thiết bị dùng chung cả công ty, qua Google Drive bản web (Apps Script) hoặc một thư mục trên máy. */
+/** Link kết nối có khóa nên app không gửi về trang: đã nối thì chỉ báo đã nối, muốn đổi thì dán link mới. */
 async function syncSection() {
   let data = await api('GET', '/api/sync');
+  let changing = false;
+  let timer;
   const box = h('div');
-  const input = h('input', { type: 'text', class: 'input grow', 'aria-label': 'Link kết nối', placeholder: 'Dán link kết nối (kết thúc bằng /exec…)', value: data.folder });
+  const input = h('input', { type: 'text', class: 'input grow', id: 'link-ket-noi', autocomplete: 'off', 'aria-label': 'Link kết nối', placeholder: 'Dán link kết nối (kết thúc bằng /exec…)' });
   const folder = h('input', { type: 'text', class: 'input grow', 'aria-label': 'Link thư mục Drive', placeholder: 'https://drive.google.com/drive/folders/…' });
+  /** Lượt đầu có thể lâu hơn một yêu cầu: xem lại tới khi xong. */
+  const watch = () => {
+    clearTimeout(timer);
+    if (!data.running) return;
+    timer = setTimeout(async () => {
+      if (!box.isConnected) return;
+      try { data = await api('GET', '/api/sync'); if (!data.running) await loadCatalog(); } catch { /* lần sau xem lại */ }
+      draw();
+    }, 5000);
+  };
   const act = (method, body, done) => guard(async () => {
-    const next = await api(method, '/api/sync', body);
-    if (next.running) return toast('Đang đồng bộ, lần đầu mất vài phút');
-    data = next;
-    input.value = data.folder;
-    await loadCatalog();
+    data = await api(method, '/api/sync', body);
+    input.value = '';
+    changing = false;
+    if (!data.running) await loadCatalog();
     draw();
     if (data.error) throw new Error(data.error);
-    toast(done);
+    toast(data.running ? 'Đang đồng bộ, lần đầu mất vài phút' : done);
+  });
+  const save = () => act('PUT', { folder: input.value }, 'Đã kết nối');
+  const change = () => { changing = !changing; input.value = ''; draw(); if (changing) input.focus(); };
+  const leave = guard(async () => {
+    if (!await confirmBox('Ngắt danh sách chung?', `Thiết bị đang có vẫn còn, nhưng máy này không gửi và nhận với máy khác nữa.${data.web ? ' App xóa link khỏi máy này. Muốn nối lại thì cần link hoặc file cài, nên hãy tải file cài trước nếu chỉ máy này đang nối.' : ''}`, 'Ngắt')) return;
+    await act('DELETE', undefined, 'Đã ngắt')();
   });
   const script = guard(async () => {
     const { code } = await api('POST', '/api/sync/script', { folder: folder.value });
@@ -130,21 +148,35 @@ async function syncSection() {
     if (!await confirmBox('Tải file cài?', `File này chứa khóa sửa danh sách chung. Chỉ gửi cho người trong công ty, không đưa lên mạng.${os === 'windows' ? ' Ở máy kia, bấm đúp file để cài.' : ' Ở máy kia, mở Terminal, gõ bash và một dấu cách, kéo file vào rồi bấm Enter.'}`, 'Tải file', { danger: false })) return;
     download(`/api/sync/installer/${os}`, 'Đang tải file cài về máy');
   };
-  const draw = () => box.replaceChildren(section('Danh sách chung',
-    h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua Google Drive. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,
-    h('div', { class: 'set-list' },
-      h('div', { class: 'set-row' }, input,
-        h('button', { type: 'button', class: 'btn primary', onclick: (e) => act('PUT', { folder: input.value }, input.value.trim() ? 'Đã kết nối' : 'Đã ngắt')(e) }, 'Lưu'),
-        data.folder && h('button', { type: 'button', class: 'btn', onclick: act('POST', {}, 'Đã đồng bộ') }, 'Đồng bộ ngay')),
-      data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
-      data.folder && data.at && h('p', { class: 'muted' }, `Đồng bộ lúc ${when(data.at)}. Nhận ${data.received} mã, gửi ${data.sent} mã.`),
-      data.web && h('div', { class: 'set-row' },
-        h('div', { class: 'grow' }, h('b', {}, 'Cài app cho máy khác'), h('small', {}, 'File cài có sẵn link này: chạy xong là máy đó tự nối danh sách chung. Máy đã có app thì chạy cũng được, dữ liệu giữ nguyên.')),
-        h('button', { type: 'button', class: 'btn', onclick: () => installer('windows') }, icon('down'), 'Windows'),
-        h('button', { type: 'button', class: 'btn', onclick: () => installer('mac-linux') }, icon('down'), 'Mac, Linux')),
-      data.web && h('p', { class: 'muted' }, 'Máy đã cài app cũng có thể dán link ở ô trên. Ai có link hoặc file cài này đều sửa được danh sách, nên đừng gửi ra ngoài công ty.'),
-      !data.folder && h('p', { class: 'muted' }, 'Chưa kết nối. Người tạo cầu nối làm một lần ở dưới, máy khác chỉ dán link.'),
-      !data.folder && h('div', { class: 'set-row' }, folder, h('button', { type: 'button', class: 'btn', onclick: script }, 'Lấy mã Apps Script')))));
+  const linkRow = () => h('div', { class: 'set-row' }, input,
+    h('button', { type: 'button', class: 'btn primary', onclick: (e) => save()(e) }, 'Lưu'),
+    data.connected && h('button', { type: 'button', class: 'btn', onclick: change }, 'Hủy'));
+  const joined = () => [
+    h('div', { class: 'set-row' },
+      h('div', { class: 'grow' }, h('b', {}, 'Đã nối'), h('small', {}, data.web ? 'Qua Google Drive. Link được giữ kín, app không hiện lại.' : data.folder)),
+      h('button', { type: 'button', class: 'btn', disabled: data.running, onclick: act('POST', {}, 'Đã đồng bộ') }, 'Đồng bộ ngay'),
+      !changing && h('button', { type: 'button', class: 'btn', onclick: change }, 'Đổi link'),
+      h('button', { type: 'button', class: 'btn', onclick: leave }, 'Ngắt')),
+    changing && linkRow(),
+    data.running && h('p', { class: 'muted' }, 'Đang đồng bộ, lần đầu mất vài phút.'),
+    data.error && h('p', { class: 'warn-text' }, icon('alert'), data.error),
+    data.at && h('p', { class: 'muted' }, `Đồng bộ lúc ${when(data.at)}. Nhận ${data.received} mã, gửi ${data.sent} mã.`),
+    data.web && h('div', { class: 'set-row' },
+      h('div', { class: 'grow' }, h('b', {}, 'Cài app cho máy khác'), h('small', {}, 'Chạy file này ở máy khác là máy đó tự nối, không phải dán link. Máy đã có app thì chạy cũng được, dữ liệu giữ nguyên.')),
+      h('button', { type: 'button', class: 'btn', onclick: () => installer('windows') }, icon('down'), 'Windows'),
+      h('button', { type: 'button', class: 'btn', onclick: () => installer('mac-linux') }, icon('down'), 'Mac, Linux')),
+    data.web && h('p', { class: 'muted' }, 'Ai có file cài này đều sửa được danh sách, nên đừng gửi ra ngoài công ty.')];
+  const apart = () => [
+    linkRow(),
+    h('p', { class: 'muted' }, 'Máy này chưa nối. Dễ nhất là chạy file cài tải từ máy đã nối (Cài đặt > Danh sách chung ở máy đó), hoặc dán link kết nối vào ô trên.'),
+    h('div', { class: 'set-row' }, folder, h('button', { type: 'button', class: 'btn', onclick: script }, 'Lấy mã Apps Script')),
+    h('p', { class: 'muted' }, 'Lấy mã Apps Script chỉ dành cho người tạo danh sách chung, làm một lần.')];
+  const draw = () => {
+    box.replaceChildren(section('Danh sách chung',
+      h('p', {}, 'Thiết bị, mã, ảnh và link được dùng chung qua Google Drive. Dự án và phiếu vẫn chỉ nằm ở máy này.'), null,
+      h('div', { class: 'set-list' }, data.connected ? joined() : apart())));
+    watch();
+  };
   draw();
   return box;
 }
@@ -324,4 +356,5 @@ export async function settingsView(root, focus) {
   root.replaceChildren(h('div', { class: 'page settings' }, h('div', { class: 'page-head' }, h('h1', {}, 'Cài đặt')),
     h('div', { class: 'set-cols' }, h('div', { class: 'set-tabs', role: 'tablist', 'aria-label': 'Các phần cài đặt' }, tabs), h('div', {}, sections))));
   show(parts.some(([k]) => k === focus) ? focus : parts[0][0]);
+  if (focus === 'chung') document.getElementById('link-ket-noi')?.focus();
 }

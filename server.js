@@ -118,7 +118,7 @@ async function sendExcel(res, wb, name) {
   });
   res.end(buffer);
 }
-const soon = (work) => Promise.race([work, new Promise((r) => { setTimeout(r, 20_000).unref(); })]).then((x) => x || { running: true });
+const soon = (work) => Promise.race([work, new Promise((r) => { setTimeout(r, 20_000).unref(); })]);
 const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // Gọi được khi chưa đăng nhập.
@@ -578,11 +578,19 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
     ['POST', /^\/api\/backups$/, async (req) => { await readJson(req); store.backup.daily(); return store.backup.list(); }],
     ['POST', /^\/api\/backups\/restore$/, async (req) => { store.backup.restore((await readJson(req)).name); return store.backup.list(); }],
     // Danh sách thiết bị dùng chung qua một thư mục đã đồng bộ lên mạng (Google Drive).
-    ['GET', /^\/api\/sync$/, () => store.sync.status()],
+    ['GET', /^\/api\/sync$/, () => store.sync.view()],
+    // Ai cũng xem được máy này đã nối hay chưa, để biết thiết bị vừa sửa có tới máy khác không.
+    ['GET', /^\/api\/shared$/, () => ({ connected: store.sync.view().connected })],
     // Lượt đầu nối qua web có thể lâu vì gửi nhiều ảnh, nên chờ tối đa vài giây rồi để chạy tiếp ở nền.
-    ['PUT', /^\/api\/sync$/, async (req) => { store.sync.configure((await readJson(req)).folder); return soon(store.sync.cycle()); }],
-    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); return soon(store.sync.cycle()); }],
-    ['POST', /^\/api\/sync\/script$/, async (req) => ({ code: store.sync.script((await readJson(req)).folder) })],
+    ['PUT', /^\/api\/sync$/, async (req) => { await soon(store.sync.connect((await readJson(req)).folder)); return store.sync.view(); }],
+    ['DELETE', /^\/api\/sync$/, () => { store.sync.configure(''); return store.sync.view(); }],
+    ['POST', /^\/api\/sync$/, async (req) => { await readJson(req); await soon(store.sync.cycle()); return store.sync.view(); }],
+    ['POST', /^\/api\/sync\/script$/, async (req) => {
+      const { folder } = await readJson(req);
+      // Mã này có khóa, chỉ cần lúc chưa nối.
+      if (store.sync.view().web) throw new HttpError(409, 'Máy này đã nối danh sách chung. Muốn làm lại từ đầu thì ngắt trước.');
+      return { code: store.sync.script(folder) };
+    }],
     ['GET', /^\/api\/updates$/, (req) => ({ news: store.sync.news(), app: updater.status(), recent: updater.recent?.() || null, canUpdate: Boolean(onRestart) && mayStop(req) })],
     ['POST', /^\/api\/updates\/seen$/, async (req) => { const { until, app } = await readJson(req); if (app) updater.seen(); else store.sync.seen(until); return {}; }],
     // launch.js gọi khi người dùng bấm mở app mà app đang chạy ẩn. Có trang đang mở thì không cập nhật, để không cắt ngang việc đang làm.
@@ -758,10 +766,17 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, allowe
   server.on('close', () => { clearTimeout(pushTimer); zalo.stop(); store.close(); });
   server.backup = store.backup;
   server.sync = store.sync;
-  /** Bộ cài kèm sẵn link kết nối trong ket-noi.txt: máy mới nối một lần, ngắt rồi thì không tự nối lại. */
+  /**
+   * Bộ cài kèm sẵn link kết nối trong ket-noi.txt: máy chưa nối thì nối một lần cho mỗi lần chạy file cài.
+   * Người dùng tự ngắt thì lần mở sau không nối lại, trừ khi chạy lại file cài (file được ghi mới). Đang nối thì không đổi link.
+   */
   server.defaultLink = (file) => {
-    if (store.getMeta('syncDefaultUsed') || store.sync.status().folder || !existsSync(file)) return;
-    try { store.sync.configure(readFileSync(file, 'utf8').trim()); store.setMeta('syncDefaultUsed', '1'); } catch (e) { console.error('Link kết nối kèm theo app:', e.message); }
+    const at = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+    const used = store.getMeta('syncDefaultUsed');
+    if (!at || used === String(at)) return;
+    // Bản app trước chỉ ghi '1', không biết là lần cài nào: file vừa ghi xong thì là lần cài này.
+    if (store.sync.status().folder || (used === '1' && Date.now() - at > 600_000)) { store.setMeta('syncDefaultUsed', String(at)); return; }
+    try { store.sync.configure(readFileSync(file, 'utf8').trim()); store.setMeta('syncDefaultUsed', String(at)); } catch (e) { console.error('Link kết nối kèm theo app:', e.message); }
   };
   server.updater = updater;
   return server;

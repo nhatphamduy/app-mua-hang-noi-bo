@@ -288,13 +288,17 @@ Người giữ thư mục làm một lần:
 2. Trong app, mở Cài đặt > Danh sách chung, dán link thư mục, bấm "Lấy mã Apps Script" và làm theo các bước hiện ra.
 3. Dán URL ứng dụng web vào ô "Link kết nối", bấm Lưu. Nối máy có dữ liệu đầy đủ nhất trước.
 
-Để máy mới khỏi phải dán link: trên máy đã nối, mở Cài đặt > Danh sách chung, bấm "Windows" hoặc "Mac, Linux" ở dòng "Cài app cho máy khác". File tải về có sẵn link, chạy xong là máy đó tự nối danh sách chung. Máy đã có app thì chạy file này cũng được: app lấy bản mới, mở lại và tự nối, dữ liệu giữ nguyên (máy đã nối rồi tự ngắt thì không tự nối lại). File chứa khóa: chỉ gửi trong công ty.
+Nối xong thì app giữ kín link: trang Cài đặt chỉ ghi "Đã nối", không hiện lại link, kể cả với quản trị. Bấm "Đổi link" để dán link khác; link mới không dùng được thì app giữ kết nối cũ. Bấm "Ngắt" thì app xóa link khỏi máy đó.
+
+Để máy mới khỏi phải dán link: trên máy đã nối, mở Cài đặt > Danh sách chung, bấm "Windows" hoặc "Mac, Linux" ở dòng "Cài app cho máy khác". File tải về có sẵn link, chạy xong là máy đó tự nối danh sách chung. Máy đã có app thì chạy file này cũng được: app lấy bản mới, mở lại và tự nối, dữ liệu giữ nguyên. Máy đang nối thì giữ kết nối đang có. Máy đã tự ngắt thì mở app không tự nối lại, chạy lại file cài mới nối. File chứa khóa: chỉ gửi trong công ty.
+
+Link không có sẵn trong bản app trên GitHub, vì ai xem được GitHub cũng sẽ sửa được danh sách. Máy chưa nối thì trang Thiết bị có dòng nhắc, bấm "Nối ngay" là tới ô dán link.
 
 Cách khác, dùng khi máy kia không tải được từ GitHub: chạy `node server.js make-setup` trên máy đã nối. App tạo file `bo-cai/app-mua-hang.zip` kèm sẵn link kết nối; máy khác giải nén, cài [Node.js](https://nodejs.org) rồi bấm `mo-app.bat` (Mac, Linux: `sh mo-app.sh`). File này chứa khóa, chỉ gửi trong công ty.
 
 Lệnh này cũng tạo `bo-cai/cai-dat.bat`: máy khác chỉ cần tải đúng file này và bấm đúp, nó tự cài Node.js, Git (bằng winget), tải bản mới nhất, nối danh sách chung, tạo lối tắt ngoài màn hình và mở app. File `bo-cai/cai-dat-mac-linux.sh` làm việc đó cho Mac và Linux. Cả hai file cũng chứa khóa: chỉ gửi trong công ty, không đưa lên GitHub. File `cai-dat.sh` trên GitHub không có khóa, cài xong thì dán link kết nối trong app.
 
-Máy khác cũng có thể dán link kết nối (chép từ ô đó ở máy đã nối). Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
+Máy khác cũng có thể dán link kết nối: người giữ thư mục lấy URL ứng dụng web trong Apps Script, thêm `?key=` và giá trị `KEY` ở đầu đoạn mã. Ai có link này đều sửa được danh sách, nên giữ kín như mật khẩu. Máy đã cài Google Drive cho máy tính thì có thể dán đường dẫn thư mục thay cho link.
 
 - App chỉ đồng bộ lúc mở: khi khởi động và mỗi lần mở lại trang. Muốn gửi hay nhận ngay thì bấm "Đồng bộ ngay" trong Cài đặt. Ai cũng thêm và sửa được; hai người sửa cùng một mã thì bản sửa sau cùng được giữ.
 - Xóa món hoặc mã cần mật khẩu quyền xóa (đặt một lần trên một máy, các máy khác nhận khi đồng bộ). Món đã xóa cũng mất ở các máy khác khi họ đồng bộ, kể cả máy nối sau; phiếu đã lập giữ nguyên. Nếu có người sửa món đó sau lúc xóa thì mọi máy đều giữ lại món.
@@ -339,7 +343,7 @@ Món đang thiếu ảnh mà máy còn giữ ảnh cũ của đúng món đó (t
 
 App chỉ điền thông tin tra sẵn (hãng, quy cách, link, ảnh) vào ô còn trống, không đè lên gì bạn đã ghi. Máy đang nối danh sách chung thì các máy khác nhận theo.
 
-Món bạn tự thêm không có trong thông tin tra sẵn của app thì dùng file bổ sung: Thiết bị > Gợi ý > "Nạp file bổ sung", chọn file `.json`, xem từng món rồi mới ghi. App cũng chỉ điền ô trống; ảnh minh họa có sẵn của app thì thay được bằng ảnh đúng mã, ảnh bạn tự thêm thì không. Mỗi lần nạp, app sao lưu trước. File có dạng `{"kind":"bo-sung-thiet-bi","items":[{"name":"","code":"","was":"quy cách đang ghi","brand":"","spec":"","link":""}]}`. File này chứa danh sách riêng của bạn, đừng đưa lên GitHub.
+Món bạn tự thêm không có trong thông tin tra sẵn của app thì dùng file bổ sung: Thiết bị > Gợi ý > "Nạp file bổ sung", chọn file `.json`, xem từng món rồi mới ghi. App cũng chỉ điền ô trống; ảnh minh họa có sẵn của app thì thay được bằng ảnh đúng mã, ảnh bạn tự thêm thì không. Mỗi lần nạp, app sao lưu trước. Nên nối danh sách chung trước rồi mới nạp: nạp trên máy chưa nối thì thông tin chỉ nằm ở máy đó, nối xong phải nạp lại. File có dạng `{"kind":"bo-sung-thiet-bi","items":[{"name":"","code":"","was":"quy cách đang ghi","brand":"","spec":"","link":""}]}`. File này chứa danh sách riêng của bạn, đừng đưa lên GitHub.
 
 Khi thêm ảnh vào `seed`, tăng `INFO_VERSION` trong `lib/db.js` để máy đang dùng app nhận ảnh mới.
 

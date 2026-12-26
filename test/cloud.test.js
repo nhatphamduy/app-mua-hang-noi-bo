@@ -104,3 +104,47 @@ test('ảnh và thông tin app tra sẵn đi qua Google Drive tới máy khác',
   const files = google.root.folders.find((f) => f.name === 'anh').files.map((f) => f.name);
   assert.ok(files.includes(got[0].image) && existsSync(path.join(b.imageDir, got[0].image)));
 });
+
+test('đổi link: link mới không dùng được thì giữ kết nối cũ; lưu ô trống không làm mất kết nối', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cloud-'));
+  const google = fakeGoogle();
+  const a = openStore({ dataDir: path.join(dir, 'a'), seedDir, fetchImpl: google.fetch });
+  t.after(() => { a.close(); rmSync(dir, { recursive: true, force: true }); });
+  google.deploy(a.sync.script(FOLDER));
+  await a.sync.connect(LINK);
+  const link = a.sync.status().folder;
+  assert.equal(a.sync.status().error, '');
+  const joined = a.getMeta('syncJoined');
+  await assert.rejects(a.sync.connect(link.replace(/key=.*/, 'key=sai-khoa-sai-khoa-sai')), /giữ kết nối đang có.*Sai khóa/);
+  for (const wrong of ['', '  ', undefined, 'https://example.com/exec', 'khong/co']) await assert.rejects(a.sync.connect(wrong), { status: 400 });
+  assert.deepEqual([a.sync.status().folder, a.sync.status().error, joined], [link, '', '1']);
+  // Lưu lại đúng link đang dùng: không quên những gì đã đồng bộ.
+  await a.sync.connect(link);
+  assert.deepEqual([a.sync.status().folder, a.getMeta('syncJoined'), a.sync.status().error], [link, '1', '']);
+  // Phần trả về trang không có link.
+  assert.deepEqual([a.sync.view().connected, a.sync.view().web, a.sync.view().folder], [true, true, '']);
+  assert.doesNotMatch(JSON.stringify(a.sync.view()), /script\.google|AKfy|key/);
+  a.sync.configure('');
+  assert.equal(a.sync.view().connected, false);
+});
+
+test('nạp file bổ sung trên máy chưa nối: nối xong bản chung được ưu tiên nên phải nạp lại', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'cloud-'));
+  const stores = [];
+  t.after(() => { for (const s of stores) s.close(); rmSync(dir, { recursive: true, force: true }); });
+  const google = fakeGoogle();
+  const machine = (n) => { const s = openStore({ dataDir: path.join(dir, n), seedDir, fetchImpl: google.fetch }); stores.push(s); return s; };
+  const [a, b] = [machine('a'), machine('b')];
+  google.deploy(a.sync.script(FOLDER));
+  a.saveDevice(null, { name: 'Món chung', variants: [{ code: 'BS-1' }] });
+  await a.sync.connect(LINK);
+  b.saveDevice(null, { name: 'Món chung', variants: [{ code: 'BS-1' }] });
+  const file = { kind: 'bo-sung-thiet-bi', items: [{ name: 'Món chung', code: 'BS-1', link: 'https://vi-du.vn/a' }] };
+  const one = (s) => s.catalog().flatMap((d) => d.variants).find((v) => v.code === 'BS-1');
+  b.supplement.apply(file, [one(b).id]);
+  await b.sync.connect(a.sync.status().folder);
+  assert.equal(one(b).link, '');
+  b.supplement.apply(file, [one(b).id]);
+  await b.sync.cycle(); await a.sync.cycle();
+  assert.equal(one(a).link, 'https://vi-du.vn/a');
+});
