@@ -71,7 +71,7 @@ Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệ
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
-- **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
+- **Người mua hàng:** không nhập kho; mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
 - **Thủ kho:** nhập hàng về, xác nhận xuất, xem hàng còn; xem dự án, phiếu, đơn hàng nhưng không thấy giá. Không lập, không sửa, không đánh dấu gì trên phiếu, không sửa danh mục thiết bị, kể cả khi tài khoản có thêm vai trò khác. Muốn lập phiếu thì đổi vai trò.
 
 ### Thủ kho không thấy giá
@@ -350,7 +350,12 @@ Máy khác cũng có thể dán link kết nối: người giữ thư mục lấ
 
 Ba mục ở thanh bên trái: Nhập hàng, Xuất hàng, Hàng còn. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh thì để trống.
 
-- **Nhập hàng** (người mua hàng, thủ kho): chọn món của phiếu mua vừa về, sửa số thật về rồi bấm "Nhập kho"; app tự ghi "Về" ở phiếu mua. Món không có trong phiếu thì bấm "Ghi tay", tìm trong danh mục hoặc gõ tên. Món ghi tay mà phiếu cùng dự án đang chờ thì app hiện phiếu đó và gắn sẵn để phiếu tự ghi "Về", bỏ dấu được; phần dư vẫn vào kho. Chưa ghi dự án hoặc một mã khớp nhiều món khác nhau thì app chỉ nhắc, bạn tự chọn (`public/receive-plan.js`). Hàng người mua đã tự ghi "Về" ở mục Cần mua hay Đơn hàng thì nằm ở thẻ "Đã ghi về, chưa nhập kho", nhập vào không bị cộng hai lần.
+- **Nhập hàng** (chỉ thủ kho): mở dự án, bấm "Nhập hàng", ghi nhà cung cấp và số phiếu giao, rồi thêm từng món theo phiếu. Mở từ mục Nhập hàng cũng được, khi đó chọn dự án trong cửa sổ hoặc chọn sẵn các món vừa về. Một dự án nhập bao nhiêu phiếu, từ bao nhiêu nhà cung cấp cũng được; thẻ "Đã nhập kho" ở trang dự án liệt kê các phiếu đó.
+  - Mọi thứ trong cửa sổ là bản nháp. Bấm "Xác nhận nhập hàng" thì mới ghi, một lần cho cả phiếu.
+  - App gợi ý các món dự án đang chờ. Món khớp với phiếu mua cùng dự án thì gắn sẵn vào phiếu để phiếu tự ghi "Về", bỏ dấu được; phần dư vẫn vào kho. Chưa ghi dự án, hoặc một mã khớp nhiều món khác nhau, thì app chỉ nhắc (`public/receive-plan.js`).
+  - Ảnh phiếu giao (tối đa 10, dán bằng Ctrl+V được) giữ kèm phiếu nhập, nằm trong `data/images/`. App chưa đọc chữ trên ảnh. File Excel, CSV của nhà cung cấp thì app điền sẵn các dòng để kiểm tra; giá trong file không được đọc.
+  - Nhập lại số phiếu đã nhập của cùng nhà cung cấp thì app dừng và hỏi. Hai cách viết như "Công ty TNHH Minh Phát" và "Minh Phát" được coi là một.
+  - Nút "Về" của người mua hàng không đổi số trong kho. Món họ đã ghi "Về" nằm ở thẻ "Đã ghi về, chưa nhập kho"; thủ kho nhập vào thì phiếu không bị cộng hai lần.
 - **Hàng còn** (mọi người xem): mỗi món của mỗi dự án một dòng, kèm số đang có người chờ xuất. Tải được ra Excel.
 - **Yêu cầu xuất:** chọn món ở Hàng còn, ghi số lượng, xuất cho ai, dự án nào, cần lúc nào, ghi chú cho thủ kho. Số còn chưa trừ. Lấy hàng của dự án khác vẫn được, app báo và ghi rõ ở phiếu.
 - **Xuất hàng:** thủ kho giao xong thì bấm "Đã xuất", lúc đó số còn mới trừ. Hàng về trước ra trước. Không xuất quá số còn. Thủ kho lập phiếu thì có thêm ô "Đã giao hàng rồi, trừ kho luôn".
@@ -358,7 +363,7 @@ Ba mục ở thanh bên trái: Nhập hàng, Xuất hàng, Hàng còn. Kho chỉ
 - **Ghi nhầm:** không xóa, chỉ hủy. Hủy phiếu xuất thì hàng trở lại kho; hủy phiếu nhập thì dấu "Về" ở phiếu mua trở lại như trước. Hàng của phiếu nhập đã xuất đi thì phải hủy phiếu xuất trước.
 - **Tồn đầu:** thủ kho bấm "Lấy tồn đầu" ở Hàng còn để lấy số từ kho Google Sheet, mỗi kho một lần. App liệt kê món mà Sheet chỉ ghi số nhập để bỏ ra nếu không đúng. Từ đó số tồn ở mọi trang là số trong app, sửa Sheet không làm đổi nữa.
 
-Sổ kho nằm trong `data/app.db`, đi cùng bản sao lưu. Số còn luôn tính lại từ các phiếu nhập và xuất, không ghi riêng một con số. Mã ở `lib/warehouse.js` (sổ), `lib/issue-form.js` và `public/issue-rows.js` (phiếu xuất), `public/warehouse.js` (ba trang).
+Sổ kho nằm trong `data/app.db`, đi cùng bản sao lưu. Số còn luôn tính lại từ các phiếu nhập và xuất, không ghi riêng một con số. Mã ở `lib/warehouse.js` (sổ), `lib/issue-form.js` và `public/issue-rows.js` (phiếu xuất), `public/receive.js` (nhập hàng), `public/warehouse.js` (hàng còn, xuất hàng).
 
 ## Tồn kho từ Google Sheet
 

@@ -25,7 +25,7 @@ import { hidePrice } from './lib/price-view.js';
 import { buildIssue, buildStockList } from './lib/issue-form.js';
 import { checkData } from './lib/data-check.js';
 import { projectKey, requestName } from './public/status.js';
-import { readTable } from './lib/import.js';
+import { readTable, slipLines } from './lib/import.js';
 import { buildProject, readProject } from './lib/project-file.js';
 import { buildReport } from './lib/report.js';
 import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
@@ -136,8 +136,7 @@ function needOf(method, pathname) {
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
-  // Kho: người mua và thủ kho nhập hàng về; ai lập phiếu, mua hàng hay giữ kho đều tạo được yêu cầu xuất; còn lại là việc của thủ kho.
-  if (pathname === '/api/kho/in') return 'store';
+  // Kho: ai lập phiếu, mua hàng hay giữ kho đều tạo được yêu cầu xuất; còn lại, gồm cả nhập hàng về, là việc của thủ kho.
   if (pathname === '/api/kho/out' || /^\/api\/kho\/out\/\d+\/cancel$/.test(pathname)) return 'ask';
   if (pathname.startsWith('/api/kho/')) return 'stock';
   return /^\/api\/to-buy\/(order|arrive|note)$/.test(pathname) || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
@@ -145,7 +144,6 @@ function needOf(method, pathname) {
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
   if (!need || has(need)) return true;
-  if (need === 'store') return has('buy') || has('stock') || has('admin');
   if (need === 'ask') return has('request') || has('buy') || has('stock') || has('admin');
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request', 'stock'].includes(need) && has('admin');
 }
@@ -167,6 +165,32 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     return { ...data, stocks: stocks.map(({ link, ...s }) => ({ ...s, ...(full && { link }) })) };
   };
 
+  /** Nhận một ảnh gửi lên, trả về tên file đã lưu. */
+  async function takeImage(req) {
+    const type = req.headers['content-type'];
+    const [, w, h] = /^(\d{1,5})x(\d{1,5})$/.exec(req.headers['x-image-size'] || '') || [];
+    if (!['image/png', 'image/jpeg'].includes(type) || !Number(w) || !Number(h)) throw new HttpError(415, 'Chỉ nhận ảnh PNG hoặc JPG.');
+    const body = await readBody(req);
+    if (!body.toString('hex', 0, 4).startsWith(SIGNATURES[type])) throw new HttpError(415, 'File này không phải ảnh PNG hoặc JPG.');
+    // Tên theo nội dung: cùng một ảnh gửi lên nhiều lần chỉ lưu một file.
+    const name = `${createHash('sha256').update(body).digest('hex').slice(0, 32)}_${w}x${h}.${type === 'image/png' ? 'png' : 'jpg'}`;
+    saveImage(name, body);
+    return { image: name };
+  }
+  /** Ảnh phiếu giao hàng gửi kèm một lần nhập: phải là ảnh app đã lưu. */
+  function photosOf(list) {
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || list.length > 10) throw new HttpError(400, 'Một phiếu nhập kèm tối đa 10 ảnh.');
+    for (const name of list) if (!IMAGE_NAME.test(name) || !existsSync(path.join(store.imageDir, name))) throw new HttpError(400, 'Có ảnh phiếu chưa lưu được. Hãy bấm Xác nhận lại.');
+    return [...new Set(list)];
+  }
+  async function tableIn(req) {
+    if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Cần gửi file.');
+    const table = await readTable(await readBody(req));
+    // Đổi mã ẩn trong file về mã ẩn của món tương ứng ở máy này, nếu đã biết là một món.
+    for (const x of table.extras || []) if (x.line?.sid) x.line.sid = store.sidOf(x.line.sid);
+    return table;
+  }
   const { auth, approval } = store;
   const { warehouse } = store;
   /** Từ khi đã lấy tồn đầu, hay khi không nối Google Sheet nào mà có hàng trong kho, số tồn ở mọi nơi là số của app. */
@@ -630,8 +654,11 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting() })],
     ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
     ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
-    ['GET', /^\/api\/kho\/in$/, () => warehouse.inDocs()],
-    ['POST', /^\/api\/kho\/in$/, async (req) => { const input = await readJson(req); return { id: warehouse.receive(input, keeperOf(req, input), localDay()) }; }],
+    ['GET', /^\/api\/kho\/in$/, (req) => { const name = URL.parse(req.url, 'http://x').searchParams.get('project'); return name === null ? warehouse.inDocs() : warehouse.inDocs().filter((d) => d.lines.some((l) => projectKey(l.project) === projectKey(name))); }],
+    ['POST', /^\/api\/kho\/in$/, async (req) => { const input = await readJson(req); return { id: warehouse.receive({ ...input, photos: photosOf(input.photos) }, keeperOf(req, input), localDay()) }; }],
+    ['POST', /^\/api\/kho\/photo$/, takeImage],
+    // Đọc file Excel, CSV của nhà cung cấp để điền sẵn cửa sổ nhập hàng. Chỉ trả tên, mã, hãng, quy cách, đơn vị, số lượng; không trả giá.
+    ['POST', /^\/api\/kho\/read$/, async (req) => { const table = await tableIn(req); return slipLines(table); }],
     ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { const input = await readJson(req); warehouse.cancelIn(Number(id), keeperOf(req, input), input); return { ok: true }; }],
     ['GET', /^\/api\/kho\/out$/, () => warehouse.outDocs()],
     ['POST', /^\/api\/kho\/out$/, async (req) => {
@@ -741,24 +768,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['GET', /^\/api\/kits$/, () => store.kits()],
     ['POST', /^\/api\/kits$/, async (req) => { store.createKit(await readJson(req)); return store.kits(); }],
     ['DELETE', /^\/api\/kits\/(\d+)$/, (req, id) => { store.deleteKit(Number(id)); return store.kits(); }],
-    ['POST', /^\/api\/import$/, async (req) => {
-      if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Cần gửi file.');
-      const table = await readTable(await readBody(req));
-      // Đổi mã ẩn trong file về mã ẩn của món tương ứng ở máy này, nếu đã biết là một món.
-      for (const x of table.extras || []) if (x.line?.sid) x.line.sid = store.sidOf(x.line.sid);
-      return table;
-    }],
-    ['POST', /^\/api\/images$/, async (req) => {
-      const type = req.headers['content-type'];
-      const [, w, h] = /^(\d{1,5})x(\d{1,5})$/.exec(req.headers['x-image-size'] || '') || [];
-      if (!['image/png', 'image/jpeg'].includes(type) || !Number(w) || !Number(h)) throw new HttpError(415, 'Chỉ nhận ảnh PNG hoặc JPG.');
-      const body = await readBody(req);
-      if (!body.toString('hex', 0, 4).startsWith(SIGNATURES[type])) throw new HttpError(415, 'File này không phải ảnh PNG hoặc JPG.');
-      // Tên theo nội dung: cùng một ảnh gửi lên nhiều lần chỉ lưu một file.
-      const name = `${createHash('sha256').update(body).digest('hex').slice(0, 32)}_${w}x${h}.${type === 'image/png' ? 'png' : 'jpg'}`;
-      saveImage(name, body);
-      return { image: name };
-    }],
+    ['POST', /^\/api\/import$/, tableIn],
+    ['POST', /^\/api\/images$/, takeImage],
   ];
 
   const server = http.createServer(async (req, res) => {

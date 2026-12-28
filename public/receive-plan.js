@@ -1,13 +1,13 @@
-// Món ghi tay khi nhập kho mà phiếu mua đang chờ đúng món đó: tìm phiếu và chia số. Không đụng tới trang nên kiểm thử được bằng Node.
+// Phiếu giao hàng của nhà cung cấp: món nào thuộc phiếu mua nào, phiếu này đã nhập chưa. Không đụng tới trang nên kiểm thử được bằng Node.
 import { fold } from './util.js';
-import { codeKey } from './match.js';
+import { codeKey, loose } from './match.js';
 import { projectKey } from './status.js';
 import { unitKey } from './units.js';
 
 const round = (n) => Math.round(n * 1e6) / 1e6;
 export const waitKey = (x) => `${x.requestId}|${x.uid}`;
 /** Cùng mã ẩn hoặc cùng mã hàng là một món; không có mã thì phải cùng tên. Hai món khác nhau trong danh mục mang chung một mã thì không phải. */
-function sameThing(a, b) {
+export function sameThing(a, b) {
   if (a.sid && b.sid) return a.sid === b.sid;
   const [x, y] = [codeKey(a.code), codeKey(b.code)];
   return x || y ? x === y : Boolean(fold(a.name)) && fold(a.name) === fold(b.name);
@@ -49,4 +49,22 @@ export function linkedLines(plans) {
     if (old) old.qty = round(old.qty + qty); else out.set(waitKey(x), { requestId: x.requestId, uid: x.uid, from: x.issued, stocked: x.stocked, qty });
   }
   return [...out.values()];
+}
+
+/** Chữ chỉ loại công ty, viết hay bỏ đều được: "Công ty TNHH Minh Phát" và "Minh Phát" là một. */
+const FIRM = new Set('cong ty cty ctcp tnhh co phan cp mtv mot thanh vien thuong mai tm dich vu dv san xuat sx va'.split(' '));
+export function supplierKey(name) {
+  const words = fold(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const own = words.filter((w) => !FIRM.has(w));
+  return (own.length ? own : words).join('');
+}
+/**
+ * Các phiếu nhập còn hiệu lực mang cùng số phiếu giao hàng. same: cùng nhà cung cấp, rất có thể là nhập trùng; other: của nhà cung cấp khác.
+ * docs: [{ supplier, slip, cancelledAt }].
+ */
+export function samePaper(docs, { supplier, slip }) {
+  const key = loose(slip);
+  const list = key ? docs.filter((d) => !d.cancelledAt && loose(d.slip) === key) : [];
+  const mine = (d) => supplierKey(d.supplier) === supplierKey(supplier);
+  return { same: list.filter(mine), other: list.filter((d) => !mine(d)) };
 }

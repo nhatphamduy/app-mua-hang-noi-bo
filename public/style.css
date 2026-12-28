@@ -831,6 +831,15 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 .kho-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
 .kho-move{display:flex;gap:14px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}.kho-move time{width:84px;color:var(--ink2)}.kho-move b,.kho-move small{display:block}.kho-move strong{font-variant-numeric:tabular-nums}
 .kho-doubt{display:grid;max-height:300px;overflow:auto;margin:8px 0 12px;border:1px solid var(--line);border-radius:10px}.kho-doubt label{display:flex;gap:12px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}.kho-doubt b,.kho-doubt small{display:block}.kho-doubt label:last-child{border:0}
+/* Cửa sổ nhập hàng: ảnh phiếu bên trái, bản nháp bên phải. */
+.slip-main{display:grid;gap:12px;min-width:0;align-content:start}.slip-main .kho-fields,.slip-main .kho-add{margin:0}.slip-side{display:none}
+.slip-pick{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.slip-warn{display:grid;gap:6px}.slip-warn:empty{display:none}.slip-warn .warn-text,.kho-links .warn-text{color:#8a4b00}.slip-warn .check{margin:0}
+.slip-near{display:grid!important;gap:4px}.slip-near .act{justify-self:start}
+.with-slip{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}.with-slip .slip-side{display:grid;gap:8px;align-content:start;position:sticky;top:0;align-self:start}
+.with-slip .kho-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.with-slip .order-item{grid-template-columns:56px minmax(0,1fr)}.with-slip .order-lines{grid-column:1/-1}
+.slip-big{padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f3f4f8;cursor:zoom-in}.slip-big img{display:block;width:100%;max-height:56vh;object-fit:contain}
+.slip-thumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.slip-thumbs>button:not(.act){width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#f3f4f8;cursor:pointer}.slip-thumbs>button.on{border-color:var(--navy)}.slip-thumbs img{width:100%;height:100%;object-fit:cover}
+.slip-full{display:block;max-width:100%;margin:auto}
 @container stage (max-width:900px){
   .kho-row{grid-template-columns:56px minmax(0,1fr) auto}.kho-row.pickable{grid-template-columns:22px 56px minmax(0,1fr) auto}
   .kho-row .kho-where{grid-column:2/3;grid-row:2}.kho-row.pickable .kho-where{grid-column:3/4}.kho-row .acts{grid-row:2;grid-column:-2/-1}
@@ -838,6 +847,7 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 @media (max-width:700px){
   .kho-fields{grid-template-columns:1fr 1fr}.kho-hand-item{grid-template-columns:1fr 1fr}.kho-hand-item .in:first-child{grid-column:1/-1}
   .kho-row,.kho-row.pickable{gap:8px 10px;padding:10px 12px}.kho-doc-head{flex-wrap:wrap}.kho-bar{flex-wrap:wrap;bottom:8px}
+  .with-slip{grid-template-columns:minmax(0,1fr)}.with-slip .slip-side{position:static}.slip-big img{max-height:40vh}
   .chips:has(.kho-project){flex-wrap:wrap;overflow:visible}.kho-hand .order-lines>div{flex-wrap:wrap}.kho-hand .order-lines .grow{flex:1 0 100%}
 }
 /* Bản in phiếu xuất kho: chỉ in tờ phiếu, giấu phần còn lại của app. */

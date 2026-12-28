@@ -1,0 +1,66 @@
+// Các mảnh dùng chung của những trang kho.
+import { h, icon, iconBtn, toast, thumb, dmy, fold, openDialog, confirmBox, enterMovesDown } from './util.js';
+import { me, work } from './session.js';
+import { WORK } from './roles.js';
+import { projectKey } from './status.js';
+
+/** Tên nhớ riêng cho từng vai trò: một máy có thể vừa gửi yêu cầu vừa xác nhận xuất, và hai việc là của hai người. */
+const nameKey = () => `dnmh-kho-ten-${work.role}`;
+export const NO_PROJECT = 'Không thuộc dự án';
+export const num = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 6 });
+export const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, { bad: true }); return undefined; } };
+export const roleName = (role) => WORK.find(([k]) => k === role)?.[1] || '';
+/** "14:30 ngày 05/01" cho giờ cần hàng dạng 2027-01-05T14:30. */
+export const moment = (v) => (v ? `${v.slice(11, 16)} ngày ${dmy(v)}` : '');
+export const stamp = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '');
+export const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+export const has = (query, ...texts) => { const all = fold(texts.join(' ')); return fold(query).split(/\s+/).filter(Boolean).every((w) => all.includes(w)); };
+export const chip = (on, label, n, onclick) => h('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick }, label, ' ', h('b', {}, n));
+export const searchBox = (label, onInput) => h('div', { class: 'search', style: 'width:240px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
+export const empty = (img, text, ...more) => h('div', { class: 'empty' }, icon(img), h('p', {}, text), more);
+/** Ảnh lấy theo mã. Không có ảnh thì để trống, không vẽ hình thay. */
+export const pic = (x) => (x.image ? thumb(x.image, '', x.name) : h('span', { class: 'no-pic' }));
+export const ident = (x) => [h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.spec && h('div', { class: 'sub', title: x.spec }, x.spec)];
+export const field = (label, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label), input);
+
+/** Tên người làm. Đã đăng nhập thì máy chủ tự ghi tên tài khoản; chưa thì hỏi một lần rồi nhớ trên trình duyệt này. */
+export function myName() {
+  let last = '';
+  try { last = localStorage.getItem(nameKey()) || (work.role === 'request' && JSON.parse(localStorage.getItem('dnmh-me'))?.requester) || ''; } catch { /* chưa lập phiếu lần nào */ }
+  const input = me.user ? null : h('input', { class: 'in', value: last, required: true, maxlength: 100, list: 'dl-person', placeholder: 'Họ tên của bạn' });
+  return {
+    input,
+    get value() { if (input) localStorage.setItem(nameKey(), input.value.trim()); return { by: input?.value.trim() || '', role: work.role }; },
+  };
+}
+/**
+ * Hộp thoại có biểu mẫu: gửi được thì đóng và trả về kết quả, lỗi thì báo ngay trong hộp.
+ * unsaved(): trả về câu hỏi khi đóng sẽ mất phần đang làm dở, trống thì đóng luôn.
+ */
+export function formDialog(title, cls, action, make, submit, { unsaved } = {}) {
+  return new Promise((resolve) => {
+    let result = null;
+    const err = h('span', { class: 'err', role: 'alert' });
+    const go = h('button', { class: `btn ${action.danger ? 'danger' : 'primary'}` }, icon(action.icon), action.label);
+    const form = h('form', { class: 'kho-form', onsubmit: async (e) => {
+      e.preventDefault();
+      go.disabled = true;
+      err.textContent = '';
+      try { result = await submit() ?? true; dlg.close(); } catch (x) { err.textContent = x.message; go.disabled = false; }
+    } }, make({ go, err }), h('div', { class: 'ask-foot sticky' }, err, go));
+    enterMovesDown(form);
+    const dlg = openDialog(title, cls, form);
+    dlg.addEventListener('close', () => resolve(result));
+    if (!unsaved) return;
+    const leave = async () => { const ask = unsaved(); if (!ask || await confirmBox('Bỏ bản nháp này?', ask, 'Bỏ', { cancel: 'Ở lại' })) dlg.close(); };
+    dlg.querySelector('.dlg-head .icon').replaceWith(iconBtn('close', 'Đóng', leave));
+    dlg.addEventListener('cancel', (e) => { if (e.target !== dlg) return; e.preventDefault(); leave(); });
+  });
+}
+/** Lọc theo dự án. names: tên dự án của mọi dòng, có thể trống. */
+export function projectFilter(names, value, change) {
+  const list = [...new Map(names.map((n) => [projectKey(n), n])).entries()].sort((a, b) => (a[0] === '') - (b[0] === '') || a[1].localeCompare(b[1], 'vi'));
+  if (list.length < 2) return null;
+  return h('select', { class: 'in kho-project', 'aria-label': 'Lọc theo dự án', onchange: (e) => change(e.target.value === '*' ? null : e.target.value) },
+    h('option', { value: '*' }, 'Mọi dự án'), list.map(([k, n]) => h('option', { value: k, selected: value === k }, n || NO_PROJECT)));
+}

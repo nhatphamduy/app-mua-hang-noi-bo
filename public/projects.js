@@ -7,6 +7,7 @@ import { costText } from './price.js';
 import { byFile, can } from './session.js';
 import { departmentFilter, inDepartment } from './departments.js';
 import { approvalPill } from './approve.js';
+import { receiptCard, receiveDialog } from './receive.js';
 import { groupProjects, lateness, projectKey, requestName, shownStatus, withoutOrdered, REQUEST_STATUS } from './status.js';
 
 export const projectLink = (name) => `#/project/${encodeURIComponent(name)}`;
@@ -93,6 +94,8 @@ export async function projectView(root, name, { role, newRequest, openFile, read
   let project;
   // Mọi phiếu của dự án kèm các món, cho thẻ Tổng hợp.
   let full = [];
+  /** Các phiếu nhập hàng có món của dự án này. */
+  let docs = [];
   let by = 'all';
   const opened = new Set();
   let status = 'all';
@@ -102,9 +105,10 @@ export async function projectView(root, name, { role, newRequest, openFile, read
   const chips = h('div', { class: 'chips' });
   const head = h('div', { class: 'page-head' });
   const reload = async (first) => {
-    const [all, lists] = await Promise.all([load(first), api('GET', `/api/projects/requests?name=${encodeURIComponent(name)}`)]);
+    const [all, lists, came] = await Promise.all([load(first), api('GET', `/api/projects/requests?name=${encodeURIComponent(name)}`), api('GET', `/api/kho/in?project=${encodeURIComponent(name)}`)]);
     project = all.find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [] };
     full = lists;
+    docs = came;
     draw();
   };
 
@@ -135,6 +139,7 @@ export async function projectView(root, name, { role, newRequest, openFile, read
     await reload();
     toast(`Đã xóa ${nameOf(r)}`, { action: 'Hoàn tác', onAction: guard(async () => { await api('POST', `/api/trash/${r.id}/restore`, {}); await reload(); }) });
   });
+  const receive = guard(async () => { if (await receiveDialog({ project: project.name })) { status = 'came'; await reload(); } });
   const add = guard(() => newRequest('', null, project.name));
   const rename = () => askName('Đổi tên dự án', 'Lưu', project.name, async (to) => {
     await api('PUT', '/api/projects', { name: project.name, newName: to });
@@ -184,13 +189,19 @@ export async function projectView(root, name, { role, newRequest, openFile, read
     const picked = full.filter(inside);
     const n = (s) => all.filter((r) => shownStatus(r) === s).length;
     const merged = projectItems(picked).reduce((sum, g) => sum + g.items.length, 0);
-    if (status === 'total' ? !merged : status !== 'all' && !n(status)) status = 'all';
+    if (status === 'came' ? !docs.length : status === 'total' ? !merged : status !== 'all' && !n(status)) status = 'all';
     chips.replaceChildren(chip(status === 'all', 'Tất cả', all.length, () => { status = 'all'; drawList(); }),
       ...Object.entries(REQUEST_STATUS).filter(([s]) => n(s)).map(([s, label]) => chip(status === s, label, n(s), () => { status = s; drawList(); })),
       ...(merged ? [chip(status === 'total', 'Tổng hợp', merged, () => { status = 'total'; drawList(); })] : []),
-      ...[departmentFilter(values, department, (x) => { department = x; drawList(); })].filter(Boolean));
+      ...(docs.length ? [chip(status === 'came', 'Đã nhập kho', docs.length, () => { status = 'came'; drawList(); })] : []),
+      ...[status !== 'came' && departmentFilter(values, department, (x) => { department = x; drawList(); })].filter(Boolean));
     box.classList.toggle('sums', status === 'total');
     if (status === 'total') { box.replaceChildren(...projectTotal({ name: project.name, requests: picked, department, values, query, by, setBy: (x) => { by = x; drawList(); }, opened })); return; }
+    if (status === 'came') {
+      const found = docs.filter((d) => matches(query, d.supplier, d.slip, d.by, d.note, ...d.lines.flatMap((l) => [l.name, l.code])));
+      box.replaceChildren(...(found.length ? found.map((d) => receiptCard(d, () => reload())) : [h('div', { class: 'empty' }, icon('search'), h('p', {}, 'Không tìm thấy'))]));
+      return;
+    }
     const shown = all.filter((r) => (status === 'all' || shownStatus(r) === status) && matches(query, textOf(r)));
     const none = !project.requests.length;
     box.replaceChildren(...(shown.length ? shown.map(row) : [h('div', { class: 'empty' }, icon(none ? 'sheet' : 'search'), h('p', {}, none ? 'Dự án chưa có phiếu nào' : 'Không tìm thấy'),
@@ -206,6 +217,7 @@ export async function projectView(root, name, { role, newRequest, openFile, read
       h('div', { class: 'right' }, search,
         h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? `Mọi phiếu và thiết bị của dự án trong một file Excel.${can.price ? ' Có đơn giá, chỉ dùng nội bộ' : ''}` : 'Dự án chưa có phiếu nào để xuất',
           onclick: () => download(`/api/projects/excel?name=${encodeURIComponent(project.name)}`, can.price ? 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ' : undefined) }, icon('file'), 'Xuất dữ liệu'),
+        can.store && project.name && h('button', { type: 'button', class: 'btn primary', title: 'Nhập hàng nhà cung cấp vừa giao cho dự án này', onclick: receive }, icon('truck'), 'Nhập hàng'),
         can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile(project.name))),
           ...(project.name ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])], { cls: 'btn' }),
         can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Phiếu mới')));

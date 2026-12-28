@@ -357,17 +357,17 @@ export function confirmBox(title, message, action, { cancel = 'Hủy', danger = 
   });
 }
 
-/** Thu nhỏ ảnh còn tối đa 900px rồi lưu vào app. Trả về tên file ảnh. */
-export async function storeImage(source) {
+/** Thu nhỏ ảnh còn tối đa max px rồi lưu vào app. Trả về tên file ảnh. */
+export async function storeImage(source, { max = 900, url = '/api/images' } = {}) {
   const bmp = await createImageBitmap(source).catch(() => { throw new Error('Không đọc được ảnh này. Hãy dùng ảnh PNG hoặc JPG.'); });
-  const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const canvas = h('canvas', { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)) });
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
-  const res = await fetch('/api/images', { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Image-Size': `${canvas.width}x${canvas.height}` }, body: blob });
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Image-Size': `${canvas.width}x${canvas.height}` }, body: blob });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data.image;
