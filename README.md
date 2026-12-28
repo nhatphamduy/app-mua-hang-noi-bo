@@ -67,11 +67,12 @@ Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho 
 
 ## Vai trò
 
-Nút "Người đề nghị | Người mua hàng" ở thanh bên trái đổi màn hình. Khi chưa bật đăng nhập, đây không phải phân quyền.
+Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệt. Khi chưa bật đăng nhập, vai trò chỉ đổi màn hình, không phải phân quyền. Đã bật đăng nhập thì mỗi người chỉ chọn được trong các vai trò quản trị cho tài khoản của họ.
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
+- **Thủ kho:** xem dự án, phiếu, đơn hàng và hàng đang về; không lập, không sửa, không đánh dấu gì trên phiếu, không sửa danh mục thiết bị, kể cả khi tài khoản có thêm vai trò khác. Muốn lập phiếu thì đổi vai trò.
 
 ## Gửi mua hàng
 
@@ -156,6 +157,7 @@ Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, tr�
 
 - **Người đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
 - **Người mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
+- **Thủ kho:** xem dự án, phiếu, đơn hàng. Chỉ có quyền này thì không sửa được phiếu.
 - **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
 - **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, công tắc cho AI đọc dữ liệu, nhật ký AI, xóa hẳn phiếu.
 

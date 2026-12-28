@@ -272,8 +272,8 @@ export function catalogView(root) {
       h('div', { class: 'acts' },
         past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
         h('span', { class: 'grow' }), buyLink(v.link), can.edit && frequentButton(v, draw),
-        textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
-        moreMenu([textBtn('merge', 'Gộp thẻ', 'Gộp với món cùng loại thành một thẻ', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+        can.edit && textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
+        can.edit && moreMenu([textBtn('merge', 'Gộp thẻ', 'Gộp với món cùng loại thành một thẻ', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
           textBtn('trash', 'Xóa', 'Xóa khỏi danh mục', () => removeProduct(fresh(full), v), 'del')], { label: '', title: 'Gộp, xóa' })));
   };
 
@@ -296,8 +296,8 @@ export function catalogView(root) {
         h('p', { class: 'sub' }, full.variants.map((v) => v.code || v.spec).filter(Boolean).join(', ')), depTags(full)),
       ...kinds(full, full.variants),
       h('div', { class: 'acts' }, h('span', { class: 'grow' }),
-        textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
-        moreMenu([textBtn('merge', 'Gộp thêm', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
+        can.edit && textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
+        can.edit && moreMenu([textBtn('merge', 'Gộp thêm', 'Gộp thêm món cùng loại vào thẻ này', async () => { if (await mergeDialog([fresh(full)])) draw(); }),
           textBtn('split', 'Tách / xóa từng mã', 'Bỏ một mã khỏi nhóm, các mã khác giữ nguyên', open),
           textBtn('trash', 'Xóa cả nhóm', 'Xóa cả nhóm khỏi danh mục', () => removeGroup(fresh(full)), 'del')], { label: '', title: 'Gộp, xóa' })));
   };
@@ -328,7 +328,7 @@ can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''
         'aria-pressed': String(state.filters[f.key] === o.value),
         onclick: () => { state.filters[f.key] = state.filters[f.key] === o.value ? '' : o.value; search(); },
       }, h('span', {}, o.label), h('span', {}, o.count))),
-      f.key === 'brand' && h('button', { type: 'button', class: 'facet edit', onclick: async () => { if (await brandsDialog()) { state.filters.brand = ''; draw(); } } }, h('span', {}, 'Sửa tên hãng'), icon('edit')))));
+      can.edit && f.key === 'brand' && h('button', { type: 'button', class: 'facet edit', onclick: async () => { if (await brandsDialog()) { state.filters.brand = ''; draw(); } } }, h('span', {}, 'Sửa tên hãng'), icon('edit')))));
     const found = filterCatalog(state.query, state.filters);
     const codes = found.reduce((n, d) => n + d.variants.length, 0);
     count.textContent = `${found.length} món${codes > found.length ? ` · ${codes} mã` : ''}`;
@@ -366,7 +366,7 @@ can.edit && textBtn('merge', `Sắp xếp danh mục${messy ? ` (${messy})` : ''
       h('div', { class: 'right' },
         h('div', { class: 'search', style: 'width:260px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': 'Tìm thiết bị', oninput: (e) => { state.query = e.target.value; search(); } })),
         hints,
-        h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm thiết bị'))),
+        can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Thêm thiết bị'))),
     sharedNotice(),
     h('div', { class: 'catalog' }, facets, list)));
   draw();

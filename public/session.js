@@ -1,14 +1,26 @@
 import { h, icon, api, toast, openDialog } from './util.js';
+import { allowedWork, workRights, workRole } from './roles.js';
 
 /** Người đang dùng. enabled: app có bật đăng nhập không; chưa bật thì ai cũng làm được mọi việc như trước. */
 export const me = { enabled: false, user: null, canSetup: false, canStop: false };
 /** Chưa bật đăng nhập thì thường mỗi người một máy, phiếu đi lại bằng file Excel: app nhắc gửi file. Bật rồi thì mọi người chung một app, khỏi nhắc. */
 export const byFile = () => !me.enabled;
-export const ROLES = [['request', 'Người đề nghị'], ['buy', 'Người mua hàng'], ['approve', 'Duyệt'], ['admin', 'Quản trị']];
+export const ROLES = [['request', 'Người đề nghị'], ['buy', 'Người mua hàng'], ['stock', 'Thủ kho'], ['approve', 'Duyệt'], ['admin', 'Quản trị']];
 const has = (r) => Boolean(me.user?.roles.includes(r));
+
+// Vai trò đã chọn được nhớ trên trình duyệt này. Vai trò chỉ đổi cách hiển thị; phân quyền thật là của tài khoản, máy chủ kiểm tra ở needOf.
+const KEY = 'dnmh-role';
+export const work = {
+  /** Các vai trò người đang dùng được chọn. */
+  get allowed() { return allowedWork(me); },
+  get role() { return workRole(localStorage.getItem(KEY) || '', this.allowed); },
+  set role(r) { localStorage.setItem(KEY, r); },
+};
+/** Người này lập hay sửa phiếu được không, không tính vai trò đang chọn. Dùng cho việc app tự làm ở nền. */
+export const mayEdit = () => work.allowed.some((r) => r !== 'stock');
 export const can = {
-  get request() { return !me.enabled || has('request') || has('admin'); },
-  get buy() { return !me.enabled || has('buy') || has('admin'); },
+  get request() { return workRights(work.role, work.allowed).request; },
+  get buy() { return workRights(work.role, work.allowed).buy; },
   get edit() { return this.request || this.buy; },
   get approve() { return me.enabled && has('approve'); },
   get admin() { return !me.enabled || has('admin'); },

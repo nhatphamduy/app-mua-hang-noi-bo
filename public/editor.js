@@ -8,7 +8,7 @@ import { loadHistory, historyOf, repeatTag, historyDialog, isFrequent, frequentT
 import { autosave } from './autosave.js';
 import { liftCommon, firstProblem, isDuplicate, mergeLine, nameOf, stillLinked } from './match.js';
 import { showProblem } from './send.js';
-import { byFile } from './session.js';
+import { byFile, work } from './session.js';
 import { costOf, isPending, requestName, requestStatus, total } from './status.js';
 import { backToProject } from './projects.js';
 import { priceField, costText } from './price.js';
@@ -38,7 +38,7 @@ export function editorView(root, topActions, request, config, start) {
   const { saved, changed, flush, watch, drop } = autosave(request, () => {
     localStorage.setItem('dnmh-me', JSON.stringify(Object.fromEntries(MINE.map((k) => [k, header[k]]))));
     // Phiếu đã gửi mà sửa thì người mua ở máy khác không tự biết. Mỗi lần mở phiếu nhắc một lần.
-    if (request.sentAt && !reminded && byFile() && localStorage.getItem('dnmh-role') !== 'buy') {
+    if (request.sentAt && !reminded && byFile() && work.role !== 'buy') {
       reminded = true;
       toast('Phiếu này đã gửi mua. Sửa xong nhớ gửi lại file Excel cho người mua.', { action: 'Xuất Excel', onAction: () => exportExcel() });
     }

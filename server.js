@@ -139,7 +139,7 @@ function needOf(method, pathname) {
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
   if (!need || has(need)) return true;
-  return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request'].includes(need) && has('admin');
+  return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request', 'stock'].includes(need) && has('admin');
 }
 
 /** sharedLink: link danh sách chung có sẵn trong app (link-chung.txt), trống nếu chưa có. */

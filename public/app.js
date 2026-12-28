@@ -7,7 +7,8 @@ import { editorView } from './editor.js';
 import { buyerView } from './buyer.js';
 import { projectsView, projectView } from './projects.js';
 import { mountChat, setChatFallback } from './ai.js';
-import { me, can, loadMe, askLogin, logout } from './session.js';
+import { me, can, work, mayEdit, loadMe, askLogin, logout } from './session.js';
+import { homeOf } from './roles.js';
 import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
@@ -24,27 +25,8 @@ const topActions = document.getElementById('top-actions');
 export const config = {};
 let leave = null;
 
-// Vai trò chỉ đổi cách hiển thị, không phải phân quyền.
-let role = localStorage.getItem('dnmh-role') === 'buy' ? 'buy' : 'request';
-/** Người mua mở app hay đổi vai ở trang đầu thì vào thẳng Cần mua; mục Dự án vẫn bấm được. */
-const toBuyIfHome = () => { if (role === 'buy' && ['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', '#/to-buy'); };
-const drawRole = () => { for (const b of document.querySelectorAll('[data-role]')) b.setAttribute('aria-pressed', String(b.dataset.role === role)); };
-for (const b of document.querySelectorAll('[data-role]')) {
-  b.prepend(icon(b.dataset.role === 'buy' ? 'cart' : 'pen'));
-  b.addEventListener('click', async () => {
-    if (role === b.dataset.role) return;
-    const before = role;
-    role = b.dataset.role;
-    drawRole();
-    // Trang Theo dõi là của người đề nghị; sang vai trò mua thì mở phiếu đó ở màn hình mua hàng.
-    if (role === 'buy' && location.hash.startsWith('#/track/')) history.replaceState(null, '', location.hash.replace('track', 'request'));
-    toBuyIfHome();
-    if (await route() === false) role = before;
-    localStorage.setItem('dnmh-role', role);
-    drawRole();
-  });
-}
-drawRole();
+/** Mở app thì vào thẳng trang của vai trò đang dùng, ví dụ người mua vào Cần mua; mục Dự án vẫn bấm được. */
+const startAtHome = () => { if (['', '#', '#/'].includes(location.hash)) history.replaceState(null, '', homeOf(work.role)); };
 for (const a of document.querySelectorAll('[data-icon]')) a.prepend(icon(a.dataset.icon));
 mountTips();
 
@@ -86,16 +68,16 @@ async function newRequest(then = '', file = null, inProject = '') {
 async function openFile(inProject = '') {
   const files = await pickExcel();
   if (files.length > 1) {
-    const results = await openMany(files, { buying: role === 'buy' });
+    const results = await openMany(files, { buying: work.role === 'buy' });
     await route();
     await openedDialog(results);
     return;
   }
   const [file] = files;
   if (!file) return;
-  const id = await openOwnFile(file, await api('GET', '/api/requests'), { buying: role === 'buy' });
+  const id = await openOwnFile(file, await api('GET', '/api/requests'), { buying: work.role === 'buy' });
   // Phiếu đã gửi mà mở lại file là để xem người mua làm tới đâu.
-  if (id) location.hash = `#/${role !== 'buy' && (await api('GET', `/api/requests/${id}`)).sentAt ? 'track' : 'request'}/${id}`;
+  if (id) location.hash = `#/${work.role !== 'buy' && (await api('GET', `/api/requests/${id}`)).sentAt ? 'track' : 'request'}/${id}`;
   else await newRequest('/import', file, inProject);
 }
 
@@ -117,7 +99,7 @@ async function openedDialog(results) {
     h('ul', { class: 'opened' }, results.map((r) => h('li', {},
       r.id ? h('a', { href: `#/request/${r.id}`, onclick: () => dlg.close() }, r.name) : h('span', {}, r.name),
       r.error && h('small', {}, r.error)))),
-    drafts.length > 0 && (role === 'buy' ? h('div', { class: 'ask-foot' }, send) : h('p', { class: 'muted' }, 'Phiếu mới mở đang ở mức soạn. Bấm "Gửi mua hàng" trong phiếu thì món mới vào Cần mua.')));
+    drafts.length > 0 && (work.role === 'buy' ? h('div', { class: 'ask-foot' }, send) : h('p', { class: 'muted' }, 'Phiếu mới mở đang ở mức soạn. Bấm "Gửi mua hàng" trong phiếu thì món mới vào Cần mua.')));
 }
 
 const PAGES = new Set(['catalog', 'to-buy', 'orders', 'approve', 'settings']);
@@ -182,7 +164,7 @@ async function route() {
       fillDatalist('dl-supplier', suppliers());
       if (action) { history.replaceState(null, '', `#/request/${id}`); here = location.hash; }
       // Phiếu chưa có món nào thì người mua cũng cần màn hình lập phiếu để thêm món.
-      const buying = role === 'buy' && !action && request.lines.some((l) => l.name);
+      const buying = work.role === 'buy' && !action && request.lines.some((l) => l.name);
       leave = buying ? buyerView(view, topActions, request) : editorView(view, topActions, request, config, action === 'ai' ? pendingRows : action === 'import' && (pendingFile || true));
       project = request.header.project;
       pendingFile = null;
@@ -190,7 +172,7 @@ async function route() {
       // Người mua chỉ đánh dấu đặt, về được sau khi phiếu đã gửi, nên gửi xong thì vẽ lại màn hình.
       topActions.prepend(sendBox(request, () => { if (buying) route(); }, buying), approvalBox(request));
     } else {
-      const tools = { role, newRequest, openFile };
+      const tools = { role: work.role, newRequest, openFile };
       project = page === 'project' ? decodeURIComponent(id || '') : '';
       tools.read = await rememberPeople();
       if (turn !== routing) return;
@@ -206,12 +188,9 @@ async function route() {
   return true;
 }
 
-/** Hiện đúng phần người này được dùng. Chỉ có một trong hai vai trò thì không cần nút đổi. */
+/** Hiện đúng phần người này được dùng, theo quyền của tài khoản và vai trò đang chọn. */
 function applyRights() {
-  if (!can.buy) role = 'request'; else if (!can.request) role = 'buy';
-  document.querySelector('.role').hidden = !(can.buy && can.request);
   document.querySelector('[data-nav=approve]').hidden = !can.approve;
-  drawRole();
   mountChat();
   document.getElementById('account').replaceChildren(...(me.user ? [h('span', { class: 'who', title: me.user.username }, icon('user'), me.user.name), h('button', { type: 'button', class: 'link', onclick: () => logout().catch((e) => toast(e.message, { bad: true })) }, 'Đăng xuất')] : []));
 }
@@ -224,19 +203,19 @@ try {
 applyRights();
 try { Object.assign(config, await api('GET', '/api/config')); } catch (e) { toast(e.message, { bad: true }); }
 addEventListener('hashchange', route);
-toBuyIfHome();
+startAtHome();
 await route();
 
 // Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.
 await api('GET', '/api/stock').catch(() => {});
-const added = !can.edit ? 0 : await fetchPendingImages().catch(() => 0);
+const added = !mayEdit() ? 0 : await fetchPendingImages().catch(() => 0);
 if (added) {
   await loadCatalog().catch(() => {});
   if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) catalogView(view);
   toast(`Đã tải ${added} ảnh mẫu`);
 }
 
-if (can.edit && await findLostImages().catch(() => 0)) {
+if (mayEdit() && await findLostImages().catch(() => 0)) {
   const redraw = () => { if (location.hash === '#/catalog') catalogView(view); };
   if (location.hash === '#/catalog' && !document.querySelector('dialog[open]') && !view.contains(document.activeElement)) redraw();
   toast(`Tìm lại được ảnh cho ${lostImages.length} món đang thiếu ảnh`, { action: 'Xem', onAction: () => lostDialog(redraw) });

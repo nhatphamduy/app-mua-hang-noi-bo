@@ -18,16 +18,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .side{flex:none;width:212px;display:flex;flex-direction:column;gap:4px;padding:18px 12px 14px;background:var(--card);border-right:1px solid var(--line);overflow-y:auto}
 .brand{display:block;padding:0 6px;margin-bottom:18px}
 .brand img{display:block;width:158px;height:32px;object-fit:cover;object-position:left}
-.side nav{display:grid;gap:2px}
+.side nav{display:grid;gap:2px;margin-bottom:auto}
 .side nav a,.side-btn{position:relative;display:flex;align-items:center;gap:11px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;text-decoration:none;color:var(--ink2);font-weight:500;cursor:pointer;text-align:left}
 .side nav a svg,.side-btn svg{width:19px;height:19px;flex:none}
 .side nav a:hover,.side-btn:hover{background:var(--bg);color:var(--ink)}
 .side nav a.on,.side-btn[aria-pressed=true]{background:var(--navy-l);color:var(--navy);font-weight:600}
-.role{display:grid;gap:2px;margin-top:auto;padding:4px;border-radius:12px;background:var(--bg)}
-.role button{display:flex;align-items:center;gap:8px;min-height:34px;padding:0 9px;border:0;border-radius:9px;background:none;color:var(--ink2);font-weight:500;font-size:13px;cursor:pointer;text-align:left}
-.role button[aria-pressed=true]{background:var(--card);color:var(--navy);font-weight:600;box-shadow:var(--sh)}
-.role svg{width:17px;height:17px;flex:none}
-.role[hidden]+.side-btn{margin-top:auto}
 #account{display:grid;gap:2px;padding:10px 12px 0;border-top:1px solid var(--line);margin-top:6px;font-size:13px;justify-items:start}
 #account:empty{display:none}
 .who{display:flex;align-items:center;gap:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
@@ -598,6 +593,19 @@ dialog .dlg-body form{max-height:none}
 .set-tab svg{width:17px;height:17px;flex:none}
 .set-tab:hover{background:#eceef6;color:var(--ink)}
 .set-tab[aria-selected=true]{background:var(--navy-l);color:var(--navy);font-weight:600}
+.work-roles{display:grid;gap:10px}
+.work-role{display:grid;grid-template-columns:40px minmax(0,1fr) 24px;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line2);border-radius:12px;background:var(--card);text-align:left;cursor:pointer}
+.work-role:hover{border-color:var(--navy)}
+.work-role>svg{width:40px;height:40px;padding:9px;border-radius:10px;background:var(--bg);color:var(--ink2)}
+.work-role b,.work-role small{display:block}
+.work-role b{font-weight:600}
+.work-role small{color:var(--ink2);font-size:13px}
+.work-role i{display:grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--line2);border-radius:50%}
+.work-role i svg{width:14px;height:14px;color:#fff;opacity:0}
+.work-role[aria-checked=true]{border-color:var(--navy);background:var(--navy-l)}
+.work-role[aria-checked=true]>svg{background:var(--navy);color:#fff}
+.work-role[aria-checked=true] i{border-color:var(--navy);background:var(--navy)}
+.work-role[aria-checked=true] i svg{opacity:1}
 .set{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:22px 24px}
 .set-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:10px}
 .set-head>div{flex:1;min-width:0}
@@ -722,7 +730,7 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 /* Màn hình vừa: thanh bên thu lại, chữ nằm dưới hình. */
 @media (max-width:1279px){
   .side{width:92px;padding:14px 8px}.brand{padding:0;margin-bottom:12px}.brand img{width:34px;height:34px;margin:0 auto}
-  .side nav a,.side-btn,.role button{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:6px 4px;font-size:12px;line-height:1.25;text-align:center}
+  .side nav a,.side-btn{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:6px 4px;font-size:12px;line-height:1.25;text-align:center}
   #nav-waiting{position:absolute;top:4px;right:16px;margin:0}
   #account{padding:8px 0 0;justify-items:center;text-align:center}.who{flex-direction:column;gap:2px;white-space:normal}
 }
@@ -731,8 +739,8 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media (max-width:700px){
   body{flex-direction:column}
   .side{width:auto;flex-direction:row;align-items:center;gap:6px;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
-  .brand{margin:0}.side nav{display:flex}.side nav a,.side-btn,.role button{min-height:48px;padding:4px 8px;white-space:nowrap}
-  .role{display:flex;margin:0}.role[hidden]+.side-btn{margin:0}#account{border:0;margin:0;padding:0 6px}
+  .brand{margin:0}.side nav{display:flex;margin:0}.side nav a,.side-btn{min-height:48px;padding:4px 8px;white-space:nowrap}
+  #account{border:0;margin:0;padding:0 6px}
   .stage{min-height:0}#top-actions{padding:8px 14px}
 }
 

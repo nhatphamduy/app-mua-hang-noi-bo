@@ -2,7 +2,8 @@ import { h, icon, iconBtn, api, copyText, buyLink, toast, confirmBox, dmy, openD
 import { requestName } from './status.js';
 import { deviceDialog, findDevice, loadCatalog } from './catalog.js';
 import { setChatReading } from './ai.js';
-import { me, can, ROLES, askForm, setupLogin, changePassword } from './session.js';
+import { me, can, work, ROLES, askForm, setupLogin, changePassword } from './session.js';
+import { WORK, homeOf } from './roles.js';
 
 const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`; };
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`);
@@ -300,7 +301,32 @@ async function checkSection() {
   return box;
 }
 
-const NOTES = { request: 'lập và sửa phiếu', buy: 'sửa phiếu, đánh dấu đặt và về', approve: 'duyệt, trả lại phiếu', admin: 'tài khoản, sao lưu, link kho, khóa AI, cho AI đọc dữ liệu' };
+/** Chọn vai trò đang làm. Chỉ hiện các vai trò tài khoản này có; chưa bật đăng nhập thì có đủ ba. */
+function roleSection() {
+  const { allowed } = work;
+  const list = h('div', { class: 'work-roles', role: 'radiogroup', 'aria-label': 'Vai trò' });
+  const pick = (key, name) => () => {
+    if (work.role === key) return;
+    work.role = key;
+    dispatchEvent(new CustomEvent('dnmh-rights'));
+    // Vẽ lại cả trang Cài đặt, vì Thủ kho không có vài mục như Thùng rác.
+    settingsView(document.getElementById('view'), 'vai-tro').then(() => document.querySelector('.work-roles [aria-checked=true]')?.focus());
+    toast(`Đang dùng vai trò ${name}`, { action: 'Mở trang đầu', onAction: () => { location.hash = homeOf(key); } });
+  };
+  const move = (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...list.children];
+    all[(all.indexOf(e.currentTarget) + step + all.length) % all.length].focus();
+  };
+  list.append(...WORK.filter(([k]) => allowed.includes(k)).map(([key, name, img, , note]) => h('button', { type: 'button', class: 'work-role', role: 'radio', 'aria-checked': String(work.role === key), tabindex: work.role === key ? 0 : -1, onclick: pick(key, name), onkeydown: move },
+    icon(img), h('span', {}, h('b', {}, name), h('small', {}, note)), h('i', {}, icon('check')))));
+  return section('Vai trò', h('p', {}, me.enabled ? (allowed.length > 1 ? 'Chọn việc bạn đang làm. Quản trị quyết định tài khoản có những vai trò nào.' : 'Vai trò này do quản trị đặt cho tài khoản của bạn.')
+    : 'Chọn việc bạn đang làm. App nhớ vai trò trên trình duyệt này. Vai trò chỉ đổi màn hình; muốn khóa quyền theo từng người thì bật đăng nhập ở mục Tài khoản.'), null, list);
+}
+
+const NOTES = { request: 'lập và sửa phiếu', buy: 'sửa phiếu, đánh dấu đặt và về', stock: 'xem dự án, phiếu và hàng đang về', approve: 'duyệt, trả lại phiếu', admin: 'tài khoản, sao lưu, link kho, khóa AI, cho AI đọc dữ liệu' };
 /** Ô chọn quyền. Trả về phần tử và hàm đọc các quyền đang chọn. */
 function rolePicker(chosen) {
   const boxes = ROLES.map(([key, label]) => [key, h('input', { type: 'checkbox', checked: chosen.includes(key) }), label]);
@@ -350,7 +376,7 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
 /** Mỗi lần chỉ hiện một phần, chọn ở cột bên trái. focus: phần mở sẵn, ví dụ 'kho'. */
 export async function settingsView(root, focus) {
   const parts = [
-    ['tai-khoan', 'user', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
+    ['vai-tro', 'user', 'Vai trò', roleSection, work.allowed.length > 0], ['tai-khoan', 'key', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
     ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
     ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);

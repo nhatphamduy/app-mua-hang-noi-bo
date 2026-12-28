@@ -1212,23 +1212,25 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     assert.equal((await guest('POST', '/api/auth/setup', { username: 'sep', name: 'Sếp', password: 'ngan' })).status, 400);
 
     const setup = await guest('POST', '/api/auth/setup', { username: 'Sep', name: 'Sếp', password: 'mat-khau-1' });
-    assert.deepEqual([setup.status, setup.data.user.username, setup.data.user.roles], [200, 'sep', ['request', 'buy', 'approve', 'admin']]);
+    assert.deepEqual([setup.status, setup.data.user.username, setup.data.user.roles], [200, 'sep', ['request', 'buy', 'stock', 'approve', 'admin']]);
     assert.match(setup.raw, /HttpOnly; SameSite=Strict/);
     assert.equal((await guest('POST', '/api/auth/setup', { username: 'ke2', name: 'Kẻ', password: 'mat-khau-2' })).status, 409);
     for (const url of ['/api/requests', '/api/catalog', '/api/backups', `/api/requests/${old.id}/excel`, '/images/seed-con-lan_564x220.png']) assert.equal((await guest('GET', url)).status, 401, url);
     assert.equal((await fetch(`${at}/app.js`)).status, 200);
 
     const boss = as(setup.cookie);
-    for (const [username, roles] of [['kysu', ['request']], ['muahang', ['buy']], ['duyet', ['approve']]]) assert.equal((await boss('POST', '/api/users', { username, name: `Người ${username}`, password: 'mat-khau-9', roles })).status, 200);
+    for (const [username, roles] of [['kysu', ['request']], ['muahang', ['buy']], ['duyet', ['approve']], ['thukho', ['stock']]]) assert.equal((await boss('POST', '/api/users', { username, name: `Người ${username}`, password: 'mat-khau-9', roles })).status, 200);
     assert.equal((await boss('POST', '/api/users', { username: 'KYSU', name: 'A', password: 'mat-khau-9', roles: ['buy'] })).status, 409);
     assert.equal((await boss('POST', '/api/users', { username: 'a b', name: 'A', password: 'mat-khau-9', roles: ['buy'] })).status, 400);
     assert.equal((await boss('POST', '/api/users', { username: 'ab', name: 'A', password: 'mat-khau-9', roles: ['vua'] })).status, 400);
     assert.equal(JSON.stringify((await boss('GET', '/api/users')).data).includes('hash'), false);
     const login = async (username, password = 'mat-khau-9') => as((await guest('POST', '/api/auth/login', { username, password })).cookie);
-    const [engineer, buyer, approver] = [await login('kysu'), await login('MuaHang'), await login('duyet')];
+    const [engineer, buyer, approver, keeper] = [await login('kysu'), await login('MuaHang'), await login('duyet'), await login('thukho')];
     const list = [{ requestId: old.id, index: 0, name: 'Van', code: '', spec: '' }];
     const allowed = {
       kysu: [engineer, { edit: 200, order: 403, admin: 403, approve: 403, receive: 200 }], muahang: [buyer, { edit: 200, order: 200, admin: 403, approve: 403, receive: 403 }],
+      // Thủ kho xem được mọi phiếu, chưa sửa gì.
+      thukho: [keeper, { edit: 403, order: 403, admin: 403, approve: 403, receive: 403 }],
       duyet: [approver, { edit: 403, order: 403, admin: 403, approve: 200, receive: 403 }], sep: [boss, { edit: 200, order: 200, admin: 200, approve: 200, receive: 200 }],
     };
     for (const [who, [call, want]] of Object.entries(allowed)) {

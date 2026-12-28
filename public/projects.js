@@ -75,7 +75,7 @@ export async function projectsView(root, tools) {
     // Khi tìm thì tìm trong mọi dự án, kể cả đã xong.
     const shown = query.trim() ? projects.filter((p) => matches(query, p.name, ...p.requests.map(textOf))) : of(closed).filter((p) => !late || isLate(p.requests));
     cards.replaceChildren(...shown.map(card));
-    if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : closed ? 'Chưa có dự án nào đã xong' : 'Chưa có dự án nào. Bấm "Dự án mới", rồi lập phiếu trong dự án.')));
+    if (!cards.children.length) cards.replaceChildren(h('div', { class: 'empty' }, icon(query ? 'search' : 'box'), h('p', {}, query ? 'Không tìm thấy' : closed ? 'Chưa có dự án nào đã xong' : can.edit ? 'Chưa có dự án nào. Bấm "Dự án mới", rồi lập phiếu trong dự án.' : 'Chưa có dự án nào')));
   };
   root.replaceChildren(h('div', { class: 'page' },
     h('div', { class: 'page-head' }, h('h1', {}, 'Dự án'),

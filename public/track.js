@@ -148,7 +148,7 @@ export async function trackView(root, topActions, id, { refresh }) {
       h('p', { class: 'sum' }, h('span', {}, header.project || 'Chưa ghi dự án'), h('span', {}, icon('user'), header.requester || '?'), header.deliveryDate && h('span', {}, icon('calendar'), `Cần ${dmy(header.deliveryDate)}`))),
     h('div', { class: 'right' }, all)),
     !request.sentAt && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đang soạn, chưa gửi mua hàng. Bấm Sửa để xem lại và gửi.'),
-    Boolean(request.sentAt) && byFile() && h('p', { class: 'muted hand-note' }, 'Người mua dùng máy khác: gửi họ file "Xuất Excel". Khi họ gửi file về, bấm "Cập nhật từ Excel" để biết hàng tới đâu.'),
+    can.edit && Boolean(request.sentAt) && byFile() && h('p', { class: 'muted hand-note' }, 'Người mua dùng máy khác: gửi họ file "Xuất Excel". Khi họ gửi file về, bấm "Cập nhật từ Excel" để biết hàng tới đâu.'),
     Boolean(request.sentAt) && followBar(lines, { byFile: byFile(), excel: () => downloadExcel(id) }),
     bars, chips, list));
   draw();
