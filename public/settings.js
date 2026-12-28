@@ -365,6 +365,29 @@ async function accountSection(redraw) {
   return head('Duyệt chỉ để ghi nhận: phiếu chưa duyệt vẫn đặt mua được.', h('div', { class: 'acts' }, mine, h('button', { type: 'button', class: 'btn primary', onclick: edit(null) }, icon('plus'), 'Thêm')), box);
 }
 
+/** Máy khác vào app: đang mở hay đóng, địa chỉ để gõ, và các bước tự làm. App không tự đổi cài đặt này. */
+async function networkSection() {
+  const net = await api('GET', '/api/network');
+  const step = (title, ...more) => h('li', {}, h('b', {}, title), h('span', {}, more));
+  const copy = (text) => iconBtn('copy', `Chép ${text}`, guard(() => copyText(text, 'Đã chép')));
+  const code = (text) => h('span', { class: 'net-code' }, h('code', {}, text), copy(text));
+  const sites = [...net.sites, ...(net.name ? [net.name] : [])];
+  const account = h('button', { type: 'button', class: 'link', onclick: () => settingsView(document.getElementById('view'), 'tai-khoan') }, 'Cài đặt > Tài khoản');
+  const state = net.open ? (net.login ? 'Máy khác trong mạng đang mở được app và phải đăng nhập.' : 'Máy khác trong mạng đang mở được app.') : 'Chỉ máy này mở được app.';
+  const guide = [
+    !net.login && step('Bật đăng nhập trước.', 'Vào ', account, ' trên máy chạy app, bấm "Bật đăng nhập" rồi thêm tài khoản cho từng người. Thủ kho chỉ tích quyền Thủ kho thì máy chủ mới giấu giá.'),
+    !net.open && step('Cho máy khác vào.', 'Mở file ', net.file ? code(net.file) : code('data/cau-hinh.txt'), ' bằng Notepad, thêm một dòng ', code('HOST=0.0.0.0'), ' rồi lưu.'),
+    !net.open && step('Mở lại app.', 'Vào Cài đặt > Tắt app, rồi mở lại bằng biểu tượng App mua hàng.'),
+    step('Cho qua tường lửa.', 'Windows hỏi về Node.js thì chỉ tích mạng riêng (Private), không tích mạng công cộng (Public). Lỡ bấm hủy thì vào Windows Security > Firewall & network protection > Allow an app through firewall, tìm Node.js và tích Private.'),
+    step('Mở từ máy khác.', 'Máy đó dùng chung mạng với máy này, mở trình duyệt và gõ địa chỉ ở trên. Điện thoại nên dùng địa chỉ số.'),
+  ].filter(Boolean);
+  return section('Cho máy khác dùng', h('p', {}, state), null, h('div', { class: 'net' },
+    net.open && !net.login && h('p', { class: 'warn-text' }, icon('alert'), 'App chưa bật đăng nhập, nên ai trong mạng cũng xem được giá và sửa được số tồn.'),
+    sites.length > 0 ? h('div', {}, h('small', { class: 'muted' }, net.open ? 'Địa chỉ gõ ở máy khác:' : 'Khi đã mở, địa chỉ gõ ở máy khác là:'), sites.map(code)) : h('p', { class: 'warn-text' }, icon('alert'), 'Máy này chưa nối mạng nào.'),
+    h('ol', { class: 'net-steps' }, guide),
+    h('ul', { class: 'net-notes' }, h('li', {}, 'Máy này phải bật và không ngủ thì máy khác mới dùng được.'), h('li', {}, 'Địa chỉ số có thể đổi khi cục phát mạng khởi động lại. Không vào được thì xem lại mục này.'), h('li', {}, 'Đường truyền không mã hóa: chỉ dùng trong mạng công ty, đừng mở ra Internet.'))));
+}
+
 /** Tắt app: chỉ hiện trên chính máy đang chạy app. */
 const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên máy này, đóng trình duyệt thì app vẫn chạy để người khác dùng.'),
   h('button', { type: 'button', class: 'btn danger', onclick: guard(async () => {
@@ -376,7 +399,7 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
 /** Mỗi lần chỉ hiện một phần, chọn ở cột bên trái. focus: phần mở sẵn, ví dụ 'kho'. */
 export async function settingsView(root, focus) {
   const parts = [
-    ['vai-tro', 'user', 'Vai trò', roleSection, work.allowed.length > 0], ['tai-khoan', 'key', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
+    ['vai-tro', 'user', 'Vai trò', roleSection, work.allowed.length > 0], ['tai-khoan', 'key', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['may-khac', 'phone', 'Cho máy khác dùng', networkSection, can.admin], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
     ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
     ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);

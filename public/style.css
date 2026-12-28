@@ -867,3 +867,5 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
   .print-root{display:block}
   @page{size:A4 landscape;margin:10mm}
 }
+.net{display:grid;gap:14px}.net-code{display:inline-flex;align-items:center;gap:2px;max-width:100%}.net-code code{padding:3px 8px;border-radius:6px;background:var(--navy-l);overflow-wrap:anywhere;user-select:all}
+.net>div{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}.net-steps{display:grid;gap:12px;margin:0;padding-left:22px}.net-steps b{display:block}.net-notes{display:grid;gap:4px;margin:0;padding-left:20px;color:var(--ink2)}

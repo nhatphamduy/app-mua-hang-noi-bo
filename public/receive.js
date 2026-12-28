@@ -1,5 +1,5 @@
 // Nhập hàng về theo phiếu giao của nhà cung cấp: trang Nhập hàng, cửa sổ nhập và các phiếu đã nhập. Chỉ thủ kho nhập.
-import { h, icon, iconBtn, textBtn, moreMenu, api, toast, thumb, dmy, today, chooseFile, openDialog, staying, storeImage } from './util.js';
+import { h, icon, iconBtn, textBtn, moreMenu, api, toast, thumb, dmy, today, chooseFile, openDialog, staying, storeImage, upload } from './util.js';
 import { can } from './session.js';
 import { catalog, fillDatalist, loadCatalog } from './catalog.js';
 import { matchLine, nameOf } from './match.js';
@@ -7,7 +7,7 @@ import { projectKey, requestName } from './status.js';
 import { unitOf } from './units.js';
 import { linkedLines, planHands, samePaper, sameThing, supplierKey, waitKey } from './receive-plan.js';
 import { PDF_PAGES, pdfPages, photoGray, slipReader } from './slip-load.js';
-import { NO_PROJECT, chip, empty, field, formDialog, guard, has, ident, myName, num, pic, projectFilter, roleName, searchBox } from './kho-parts.js';
+import { NO_PROJECT, chip, empty, field, formDialog, guard, has, ident, myName, num, pic, projectFilter, roleName, searchBox, writer, onKho } from './kho-parts.js';
 
 const FILES = 'image/*,.pdf,.xlsx,.xlsm,.csv';
 const MAX_PHOTOS = 10;
@@ -19,8 +19,9 @@ const PART = { name: 'tên', code: 'mã', unit: 'đơn vị', qty: 'số lượn
 export async function cancelReceipt(d) {
   const who = myName();
   const linked = d.lines.some((l) => l.requestId);
+  const write = writer();
   const ok = await formDialog(`Hủy phiếu nhập #${d.id}?`, 'small', { icon: 'trash', label: 'Hủy phiếu nhập', danger: true }, () => h('div', {}, h('p', {}, `${d.lines.length} món của phiếu này ra khỏi kho${linked ? ', dấu "Về" ở phiếu mua cũng trả lại như trước' : ''}. Phiếu vẫn còn trong lịch sử.`), who.input && field('Người hủy', who.input)),
-    () => api('POST', `/api/kho/in/${d.id}/cancel`, who.value));
+    () => write(`/api/kho/in/${d.id}/cancel`, who.value));
   if (ok) toast('Đã hủy phiếu nhập');
   return Boolean(ok);
 }
@@ -79,6 +80,8 @@ export async function receiveView(root) {
   };
   draw();
   root.replaceChildren(h('div', { class: 'page' }, head, chips, list, bar));
+  // Máy khác vừa nhập hay vừa gửi phiếu mua: lấy số mới, giữ các món đang chọn mà vẫn còn chờ.
+  onKho(list, guard(async () => { [coming, docs] = await load(); for (const k of chosen) if (!coming.some((x) => waitKey(x) === k)) chosen.delete(k); draw(); }));
 }
 
 /**
@@ -96,6 +99,7 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
   const home = fixed || (same.size === 1 ? linked[0].x.project : '');
 
   const who = myName();
+  const write = writer();
   const text = (value, label, props = {}) => h('input', { class: 'in', value, maxlength: 300, 'aria-label': label, placeholder: label, ...props });
   const project = home ? null : text('', 'Dự án', { list: 'dl-project', placeholder: 'Để trống nếu là hàng chung' });
   const target = () => home || project.value.trim();
@@ -220,7 +224,7 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
         textBtn('trash', 'Bỏ ảnh', 'Bỏ ảnh đang xem và các dòng đọc từ ảnh này', () => dropPhoto(p), 'del'))] : []));
   };
   const readSheet = async (file) => {
-    const res = await fetch('/api/kho/read', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    const res = await upload('/api/kho/read', 'application/octet-stream', file);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'App không đọc được file này.');
     for (const line of data.lines) {
@@ -337,7 +341,7 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     if (!lines.length) throw new Error('Chưa có món nào để nhập.');
     for (const p of photos) p.name ||= await storeImage(p.file, PHOTO);
     try {
-      await api('POST', '/api/kho/in', { ...who.value, supplier: supplier.value, slip: slip.value, photos: photos.map((p) => p.name), again, day: day.value, note: note.value, lines });
+      await write('/api/kho/in', { ...who.value, supplier: supplier.value, slip: slip.value, photos: photos.map((p) => p.name), again, day: day.value, note: note.value, lines });
     } catch (e) {
       // Có người vừa nhập phiếu này hoặc vừa ghi vào phiếu mua: lấy lại số mới để bản nháp còn dùng được.
       if (e.status === 409) { [coming, docs] = await Promise.all([api('GET', '/api/kho/coming'), api('GET', '/api/kho/in')]); for (const l of linked) l.x = coming.find((x) => waitKey(x) === waitKey(l.x)) || l.x; checkPaper(); showLinks(); }

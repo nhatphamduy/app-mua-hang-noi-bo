@@ -1,21 +1,21 @@
 // Phần kho: Hàng còn trong kho, Xuất hàng. Trang Nhập hàng ở receive.js. Chỉ có số lượng, không có giá.
-import { h, icon, textBtn, api, toast, dmy, openDialog, download, staying, whenFree } from './util.js';
+import { h, icon, textBtn, api, toast, dmy, openDialog, download, staying } from './util.js';
 import { me, can } from './session.js';
 import { projectKey } from './status.js';
 import { unitOf } from './units.js';
 import { printIssue } from './issue-print.js';
-import { NO_PROJECT, chip, empty, field, formDialog, guard, has, ident, moment, myName, nowLocal, num, pic, projectFilter, searchBox, stamp } from './kho-parts.js';
+import { NO_PROJECT, chip, empty, field, formDialog, guard, has, ident, moment, myName, nowLocal, num, pic, projectFilter, searchBox, stamp, writer, onKho, khoChanged } from './kho-parts.js';
 
 const badge = document.getElementById?.('nav-issues');
-let seen = -1;
-const listeners = new Set();
-/** Số yêu cầu xuất đang chờ, hiện cạnh mục Xuất hàng. Có thay đổi thì trang Xuất hàng đang mở tự vẽ lại. */
+let seen = '';
+/** Số yêu cầu xuất đang chờ, hiện cạnh mục Xuất hàng. Dữ liệu có thay đổi, kể cả từ máy khác, thì trang kho đang mở tự lấy số mới. */
 export async function countIssues() {
-  let n;
-  try { ({ waiting: n } = await api('GET', '/api/kho/waiting')); } catch { return; }
-  badge.textContent = n || '';
-  if (seen !== -1 && seen !== n) for (const f of listeners) f();
-  seen = n;
+  let got;
+  try { got = await api('GET', '/api/kho/waiting'); } catch { return; }
+  badge.textContent = got.waiting || '';
+  const fresh = seen && seen !== got.mark;
+  seen = got.mark;
+  if (fresh) khoChanged();
 }
 
 // ---------------------------------------------------------------- Hàng còn trong kho
@@ -70,6 +70,7 @@ export async function stockView(root) {
   };
   draw();
   root.replaceChildren(h('div', { class: 'page' }, head, chips, list, bar));
+  onKho(list, reload);
 }
 
 /** Các lần nhập, xuất của một dòng. */
@@ -83,6 +84,7 @@ async function movesDialog(r) {
 /** Lập yêu cầu xuất cho các dòng đã chọn. Trả về null nếu thôi, { now } nếu đã gửi. */
 function askIssue(rows) {
   const who = myName();
+  const write = writer();
   const own = [...new Set(rows.map((r) => projectKey(r.project)).filter(Boolean))];
   const project = h('input', { class: 'in', list: 'dl-project', maxlength: 300, value: own.length === 1 ? rows.find((r) => projectKey(r.project) === own[0]).project : '', placeholder: 'Tên dự án' });
   const taker = h('input', { class: 'in', required: true, maxlength: 200, list: 'dl-person', placeholder: 'Người hoặc tổ nhận hàng' });
@@ -105,7 +107,7 @@ function askIssue(rows) {
     check();
     return body;
   }, async () => {
-    await api('POST', '/api/kho/out', { ...who.value, project: project.value, taker: taker.value, needAt: needAt.value, note: note.value, now: now.checked, lines: inputs.map(({ r, input }) => ({ id: r.id, qty: Number(input.value) })) });
+    await write('/api/kho/out', { ...who.value, project: project.value, taker: taker.value, needAt: needAt.value, note: note.value, now: now.checked, lines: inputs.map(({ r, input }) => ({ id: r.id, qty: Number(input.value) })) });
     return { now: now.checked };
   });
 }
@@ -140,18 +142,20 @@ export async function issuesView(root) {
   const act = (fn) => guard(async (d) => { if (await fn(d)) { await reload(); countIssues(); } });
   const finish = act(async (d) => {
     const who = myName();
+    const write = writer();
     const ok = await formDialog(`Đã xuất phiếu #${d.id}?`, 'mid', { icon: 'check', label: 'Đã xuất' }, () => h('div', {},
       h('p', {}, `Giao cho ${d.taker}${d.project ? `, dự án ${d.project}` : ''}. Bấm xong thì số còn trong kho trừ ngay.`), lines(d), who.input && field('Người xuất', who.input)),
-    () => api('POST', `/api/kho/out/${d.id}/done`, who.value));
+    () => write(`/api/kho/out/${d.id}/done`, who.value));
     if (ok) toast('Đã xuất kho', { action: 'In phiếu', onAction: () => print(d.id) });
     return ok;
   });
   const cancel = act(async (d) => {
     const who = myName();
+    const write = writer();
     const reason = h('input', { class: 'in', maxlength: 500, placeholder: 'Không bắt buộc' });
     const ok = await formDialog(d.state === 'done' ? `Hủy phiếu xuất #${d.id}?` : `Hủy yêu cầu #${d.id}?`, 'small', { icon: 'trash', label: d.state === 'done' ? 'Hủy phiếu xuất' : 'Hủy yêu cầu', danger: true },
       () => h('div', { class: 'kho-stack' }, h('p', {}, d.state === 'done' ? 'Số hàng của phiếu này trở lại kho. Phiếu vẫn còn trong lịch sử.' : 'Yêu cầu chưa xuất nên số còn không đổi.'), field('Lý do', reason), who.input && field('Người hủy', who.input)),
-      () => api('POST', `/api/kho/out/${d.id}/cancel`, { ...who.value, reason: reason.value }));
+      () => write(`/api/kho/out/${d.id}/cancel`, { ...who.value, reason: reason.value }));
     if (ok) toast('Đã hủy');
     return ok;
   });
@@ -183,7 +187,5 @@ export async function issuesView(root) {
   draw();
   root.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Xuất hàng'), h('p', {}, can.keep ? 'Giao hàng xong thì bấm "Đã xuất", lúc đó số còn mới trừ.' : 'Yêu cầu chờ thủ kho xác nhận. Thủ kho bấm "Đã xuất" thì số còn mới trừ.')),
     h('div', { class: 'right' }, searchBox('Tìm phiếu xuất', (v) => { query = v; draw(); }), can.ask && h('a', { class: 'btn primary', href: '#/kho' }, icon('plus'), 'Chọn hàng để xuất'))), chips, list));
-  // Rời trang thì danh sách này không còn trong trang, lần báo sau tự thôi theo dõi.
-  const again = () => { if (list.isConnected) whenFree(list, reload); else listeners.delete(again); };
-  listeners.add(again);
+  onKho(list, reload);
 }

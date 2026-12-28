@@ -1,5 +1,6 @@
 // Các mảnh dùng chung của những trang kho.
-import { h, icon, iconBtn, toast, thumb, dmy, fold, openDialog, confirmBox, enterMovesDown } from './util.js';
+import { h, icon, iconBtn, toast, thumb, dmy, fold, openDialog, confirmBox, enterMovesDown, api, whenFree } from './util.js';
+import { newId } from './line-id.js';
 import { me, work } from './session.js';
 import { WORK } from './roles.js';
 import { projectKey } from './status.js';
@@ -31,6 +32,28 @@ export function myName() {
   return {
     input,
     get value() { if (input) localStorage.setItem(nameKey(), input.value.trim()); return { by: input?.value.trim() || '', role: work.role }; },
+  };
+}
+const watching = new Set();
+/** Dữ liệu vừa đổi, có thể từ máy khác: các trang kho đang mở lấy số mới khi người dùng rảnh tay. */
+export const khoChanged = () => { for (const f of [...watching]) f(); };
+/** Theo dõi cho tới khi rời trang. box: phần tử của trang đó. */
+export function onKho(box, reload) {
+  const again = () => { if (box.isConnected) whenFree(box, reload); else watching.delete(again); };
+  watching.add(again);
+}
+
+const WRITE_WAIT_MS = 20_000;
+/**
+ * Hàm ghi vào sổ kho cho một cửa sổ. Mọi lần bấm của cửa sổ đó mang cùng một mã, nên mất mạng rồi bấm lại cũng chỉ ghi một lần.
+ */
+export function writer() {
+  const key = newId() + newId();
+  return async (url, body) => {
+    try { return await api('POST', url, { ...body, key }, '', { wait: WRITE_WAIT_MS }); } catch (e) {
+      if (e.status === 0) e.message = 'Mất kết nối với máy chạy app nên chưa biết đã ghi hay chưa. Cứ để cửa sổ này mở, có mạng lại thì bấm lần nữa: app không ghi hai lần.';
+      throw e;
+    }
   };
 }
 /**

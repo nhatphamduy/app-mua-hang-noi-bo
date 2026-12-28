@@ -36,7 +36,8 @@ import { membersOf, sameSlot, setKey } from './public/sets.js';
 import { depKey, filterLabel, inDepartment } from './public/departments.js';
 import { createStocks, csvUrl } from './lib/stock.js';
 import { createStockList } from './lib/stock-list.js';
-import { applyConfig, isOff, writeTemplate } from './lib/config.js';
+import { CONFIG_FILE, applyConfig, isOff, writeTemplate } from './lib/config.js';
+import { reachOf } from './lib/reach.js';
 import { logToFile } from './lib/log.js';
 import { APP_ID, busyText, openBrowser, siteOf, whoIs } from './lib/running.js';
 
@@ -132,7 +133,7 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const OPEN = new Set(['GET /api/app', 'POST /api/updates/auto', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop|ai\/log|sync|updates\/apply|zalo)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop|network|ai\/log|sync|updates\/apply|zalo)(\/|$)/.test(pathname)) return 'admin';
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
@@ -154,7 +155,7 @@ const onlyKeeper = ({ roles }) => roles.includes('stock') && !['request', 'buy',
 const PRICED_WRITES = /^\/api\/(requests|orders|to-buy|projects|kits|import|trash|ai)(\/|$)/;
 
 /** sharedLink: link danh sách chung có sẵn trong app (link-chung.txt), trống nếu chưa có. */
-export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, sharedLink = () => '', allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {} } = {}) {
+export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, sharedLink = () => '', allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {}, listening = () => ({ host: '127.0.0.1', port: 3210 }) } = {}) {
   const store = openStore({ dataDir, seedDir: path.join(ROOT, 'seed'), backupDir, fetchImpl });
   const stockList = createStockList({ getMeta: store.getMeta, setMeta: store.setMeta, defaultLink: DEFAULT_STOCK_LINK });
   const stock = createStocks({ list: stockList.list, onItems: store.addStockItems, fetchImpl });
@@ -198,6 +199,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   const stockNow = async (force) => (usesOwnStock() ? warehouse.asStock(new Date().toISOString()) : stock.get(force));
   /** Người đang gọi không được thấy giá: tài khoản chỉ là thủ kho, hoặc trang đang ở vai trò Thủ kho. */
   const priceless = (req) => Boolean(auth.enabled() && req.user && onlyKeeper(req.user)) || req.headers['x-vai-tro'] === 'stock' || URL.parse(req.url, 'http://x')?.searchParams.get('vai-tro') === 'stock';
+  /** Một lượt ghi vào sổ kho, gửi lại cũng chỉ ghi một lần. run(input): phần ghi, chạy liền một mạch. */
+  const khoWrite = async (req, run) => {
+    const { key, ...input } = await readJson(req);
+    const body = createHash('sha256').update(JSON.stringify([req.url, req.user?.id ?? null, input])).digest('hex');
+    return warehouse.once({ key, body }, () => run(input));
+  };
   /** Ai đang ghi vào sổ kho. Vai trò lấy theo trang đang mở, nhưng chỉ nhận vai trò tài khoản có. */
   const keeperOf = (req, input) => {
     const role = ['request', 'buy', 'stock'].includes(input.role) ? input.role : '';
@@ -649,30 +656,32 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['POST', /^\/api\/orders$/, async (req) => store.orders.create(await readJson(req), req.user)],
     ['PUT', /^\/api\/orders\/(\d+)$/, async (req, id) => store.orders.update(Number(id), await readJson(req), req.user)],
     ['POST', /^\/api\/orders\/(\d+)\/cancel$/, async (req, id) => store.orders.cancel(Number(id), await readJson(req))],
+    // Máy khác mở app bằng địa chỉ nào. Chỗ của file cài đặt chỉ cho xem trên chính máy đang chạy app.
+    ['GET', /^\/api\/network$/, (req) => ({ ...reachOf(listening()), login: auth.enabled(), here: isLocal(req), ...(isLocal(req) && { file: path.join(dataDir, CONFIG_FILE) }) })],
     // Kho: hàng về, yêu cầu xuất, hàng còn. Không có giá.
     ['GET', /^\/api\/kho$/, () => ({ rows: warehouse.rows(), waiting: warehouse.waiting(), opened: warehouse.opened(), sheets: stockList.list().map(({ id, name, on }) => ({ id, name, on })) })],
-    ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting() })],
+    ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting(), mark: `${boot}.${store.turn()}` })],
     ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
     ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
     ['GET', /^\/api\/kho\/in$/, (req) => { const name = URL.parse(req.url, 'http://x').searchParams.get('project'); return name === null ? warehouse.inDocs() : warehouse.inDocs().filter((d) => d.lines.some((l) => projectKey(l.project) === projectKey(name))); }],
-    ['POST', /^\/api\/kho\/in$/, async (req) => { const input = await readJson(req); return { id: warehouse.receive({ ...input, photos: photosOf(input.photos) }, keeperOf(req, input), localDay()) }; }],
+    ['POST', /^\/api\/kho\/in$/, async (req) => ({ id: await khoWrite(req, (input) => warehouse.receive({ ...input, photos: photosOf(input.photos) }, keeperOf(req, input), localDay())) })],
     ['POST', /^\/api\/kho\/photo$/, takeImage],
     // Đọc file Excel, CSV của nhà cung cấp để điền sẵn cửa sổ nhập hàng. Chỉ trả tên, mã, hãng, quy cách, đơn vị, số lượng; không trả giá.
     ['POST', /^\/api\/kho\/read$/, async (req) => { const table = await tableIn(req); return slipLines(table); }],
-    ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { const input = await readJson(req); warehouse.cancelIn(Number(id), keeperOf(req, input), input); return { ok: true }; }],
+    ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { await khoWrite(req, (input) => warehouse.cancelIn(Number(id), keeperOf(req, input), input)); return { ok: true }; }],
     ['GET', /^\/api\/kho\/out$/, () => warehouse.outDocs()],
-    ['POST', /^\/api\/kho\/out$/, async (req) => {
-      const input = await readJson(req);
+    ['POST', /^\/api\/kho\/out$/, async (req) => ({ id: await khoWrite(req, (input) => {
       if (input.now === true && auth.enabled() && !may(req.user, 'stock')) throw new HttpError(403, 'Chỉ thủ kho xuất hàng ngay được.');
-      return { id: warehouse.ask(input, keeperOf(req, input), localDay()) };
-    }],
-    ['POST', /^\/api\/kho\/out\/(\d+)\/done$/, async (req, id) => { const input = await readJson(req); warehouse.confirm(Number(id), keeperOf(req, input), localDay(), input); return { ok: true }; }],
+      return warehouse.ask(input, keeperOf(req, input), localDay());
+    }) })],
+    ['POST', /^\/api\/kho\/out\/(\d+)\/done$/, async (req, id) => { await khoWrite(req, (input) => warehouse.confirm(Number(id), keeperOf(req, input), localDay(), input)); return { ok: true }; }],
     ['POST', /^\/api\/kho\/out\/(\d+)\/cancel$/, async (req, id) => {
-      const input = await readJson(req);
-      const { state, userId } = warehouse.ownerOf(Number(id));
-      // Người yêu cầu tự hủy được yêu cầu của mình khi chưa xuất. Phiếu đã xuất thì chỉ thủ kho hủy.
-      if (auth.enabled() && !may(req.user, 'stock') && (state !== 'wait' || userId !== req.user.id)) throw new HttpError(403, state === 'wait' ? 'Yêu cầu này của người khác.' : 'Chỉ thủ kho hủy được phiếu đã xuất.');
-      warehouse.cancelOut(Number(id), keeperOf(req, input), input);
+      await khoWrite(req, (input) => {
+        const { state, userId } = warehouse.ownerOf(Number(id));
+        // Người yêu cầu tự hủy được yêu cầu của mình khi chưa xuất. Phiếu đã xuất thì chỉ thủ kho hủy.
+        if (auth.enabled() && !may(req.user, 'stock') && (state !== 'wait' || userId !== req.user.id)) throw new HttpError(403, state === 'wait' ? 'Yêu cầu này của người khác.' : 'Chỉ thủ kho hủy được phiếu đã xuất.');
+        warehouse.cancelOut(Number(id), keeperOf(req, input), input);
+      });
       return { ok: true };
     }],
     // Lấy tồn đầu từ một kho Google Sheet, một lần. Không có go thì chỉ xem trước.
@@ -906,6 +915,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   };
   /** Link có sẵn của app đứng sau link riêng của máy và ket-noi.txt. */
   server.sharedLink = () => store.sync.followDefault(sharedLink());
+  server.hasLogin = () => auth.enabled();
   server.updater = updater;
   return server;
 }
@@ -933,6 +943,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const host = process.env.HOST || '127.0.0.1';
   const server = createApp({
     dataDir,
+    listening: () => ({ host, port }),
     sharedLink: () => { try { return isOff(process.env.LINK_CHUNG) ? '' : sharedLinkIn(readFileSync(path.join(ROOT, 'link-chung.txt'), 'utf8')); } catch { return ''; } },
     onStop: () => stop(),
     onRestart: () => stop(() => {
@@ -968,6 +979,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   server.listen(port, host, () => {
     console.log(`App đang chạy tại ${site}${process.env.APP_LOG ? '' : '  (đóng cửa sổ này để tắt app)'}`);
     writeTemplate(dataDir);
+    if (reachOf({ host, port }).open && !server.hasLogin()) console.log('Máy khác trong mạng đang mở được app mà app chưa bật đăng nhập: ai cũng xem được giá và sửa được số tồn. Hãy bật ở Cài đặt > Tài khoản.');
     if (process.env.OPEN_BROWSER) openBrowser(site);
     server.updater.settled();
     server.backup.daily();

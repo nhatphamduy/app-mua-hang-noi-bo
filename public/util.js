@@ -207,15 +207,21 @@ function askDeletePassword(message) {
 
 /** hidesPrice: trang đang ở vai trò không được thấy giá, xem session.js. */
 export const caller = { hidesPrice: () => false };
-async function send(method, url, body, headers) {
+const onHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+/** Mất kết nối: ở máy chạy app thì app đã tắt, ở máy khác thì thường là mạng. */
+const lost = () => Object.assign(new Error(onHost() ? 'Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.' : 'Không kết nối được với máy chạy app. Hãy kiểm tra mạng của máy này và xem máy chạy app còn bật không.'), { status: 0 });
+/** Gửi thẳng ảnh hay file lên app. */
+export const upload = (url, type, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': type, ...headers }, body }).catch(() => { throw lost(); });
+/** wait: chờ tối đa bao lâu, mili giây. Không ghi thì chờ như trình duyệt. */
+async function send(method, url, body, headers, wait) {
   try {
-    return await fetch(url, { method, headers: { ...headers, ...(caller.hidesPrice() && { 'X-Vai-Tro': 'stock' }) }, body: body && JSON.stringify(body) });
+    return await fetch(url, { method, headers: { ...headers, ...(caller.hidesPrice() && { 'X-Vai-Tro': 'stock' }) }, body: body && JSON.stringify(body), ...(wait && { signal: AbortSignal.timeout(wait) }) });
   } catch {
-    throw Object.assign(new Error('Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.'), { status: 0 });
+    throw lost();
   }
 }
-export async function api(method, url, body, password) {
-  const res = await send(method, url, body, { ...(body && { 'Content-Type': 'application/json' }), ...(password && { 'X-Delete-Password': encodeURIComponent(password) }) });
+export async function api(method, url, body, password, { wait } = {}) {
+  const res = await send(method, url, body, { ...(body && { 'Content-Type': 'application/json' }), ...(password && { 'X-Delete-Password': encodeURIComponent(password) }) }, wait);
   return read(res, method, url, body);
 }
 /** Hỏi lại một danh sách đã có. tag: dấu của lần đọc trước. Trả về null nếu từ đó tới nay không có gì đổi, không thì { data, tag }. */
@@ -367,8 +373,9 @@ export async function storeImage(source, { max = 900, url = '/api/images' } = {}
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Image-Size': `${canvas.width}x${canvas.height}` }, body: blob });
+  const res = await upload(url, 'image/jpeg', blob, { 'X-Image-Size': `${canvas.width}x${canvas.height}` });
   const data = await res.json();
+  if (res.status === 401) dispatchEvent(new CustomEvent('dnmh-login'));
   if (!res.ok) throw new Error(data.error);
   return data.image;
 }

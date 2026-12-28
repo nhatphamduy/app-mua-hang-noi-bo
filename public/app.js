@@ -44,8 +44,8 @@ async function rememberPeople() {
   return [requests, projects];
 }
 
-/** Bao lâu hỏi lại một lần có yêu cầu xuất mới không. */
-const ISSUES_MS = 60_000;
+/** Bao lâu hỏi lại một lần xem máy khác có đổi gì không. */
+const ISSUES_MS = 20_000;
 let pendingFile = null;
 // Dự án của trang đang mở, để phiếu tạo từ chat AI vào đúng dự án.
 let project = '';
@@ -222,6 +222,8 @@ startAtHome();
 await route();
 countIssues();
 setInterval(countIssues, ISSUES_MS);
+// Điện thoại vừa mở khóa, hay vừa quay lại tab này, thì lấy số mới ngay.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) countIssues(); });
 
 // Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.
 await api('GET', '/api/stock').catch(() => {});
