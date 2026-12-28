@@ -33,20 +33,11 @@ function inkBox(src, x0, y0, x1, y1) {
 }
 
 const turned = ({ w, h, px }) => { const out = { w: h, h: w, px: new Uint8Array(w * h) }; for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) out.px[x * h + (h - 1 - y)] = px[y * w + x]; return out; };
-/** Ảnh cắt từng ô của một hàng, để người dùng so ngay cạnh dòng nháp mà không phải dò trên cả tờ phiếu. */
-function cutRow(view, clean, table, row) {
-  return ['name', 'code', 'unit', 'qty'].flatMap((kind) => {
-    const c = table.columns.find((x) => x.kind === kind);
-    const b = c && inkBox(clean, c.x0 + 3, row.y0, c.x1 - 3, row.y1);
-    return b ? [{ kind, ...crop(view, b.x0 - 4, b.y0 - 4, b.x1 + 4, b.y1 + 4, 0) }] : [];
-  });
-}
-
 /**
  * gray: ảnh xám { w, h, px }. page(pgm): đọc cả trang, trả về [{ text, conf, x0, y0, x1, y1 }]. cell(pgm, { chars, lines }): đọc một ô, trả về chữ.
  * words: chữ có sẵn trong file PDF, đúng chỗ trên ảnh gray; có thì không phải đọc ảnh nữa.
  * known: các món app đã biết. force: ảnh mờ vẫn đọc. step(phần đã xong 0..1).
- * Trả về { ok, sharp, blurry, lines: [{ ...toLine, cuts }], missed, slip, supplier }. Mờ quá thì blurry là true và không đọc, vì đọc ra cũng sai nhiều.
+ * Trả về { ok, sharp, blurry, lines: [toLine], missed, slip, supplier }. Mờ quá thì blurry là true và không đọc, vì đọc ra cũng sai nhiều.
  */
 export async function readSlip(gray, { page, cell, words: ready, known, us = '', force = false, step = () => {} }) {
   let source = gray;
@@ -74,7 +65,7 @@ export async function readSlip(gray, { page, cell, words: ready, known, us = '',
     const lines = [];
     for (const [i, row] of table.rows.entries()) {
       const seen = ready ? { exact: true } : await readCells(drawn.clean, table, row, cell);
-      lines.push({ ...toLine(row, known, seen), cuts: cutRow(view, drawn.clean, table, row) });
+      lines.push(toLine(row, known, seen));
       step(0.6 + (0.4 * (i + 1)) / table.rows.length);
     }
     // Ảnh mờ mà vẫn đọc thì không dòng nào được coi là chắc.
