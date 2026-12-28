@@ -12,6 +12,7 @@ import { homeOf } from './roles.js';
 import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
+import { countIssues, issuesView, receiveView, stockView } from './warehouse.js';
 import { sendBox } from './send.js';
 import { trackView } from './track.js';
 import { loadDepartments } from './departments.js';
@@ -42,6 +43,8 @@ async function rememberPeople() {
   return [requests, projects];
 }
 
+/** Bao lâu hỏi lại một lần có yêu cầu xuất mới không. */
+const ISSUES_MS = 60_000;
 let pendingFile = null;
 // Dự án của trang đang mở, để phiếu tạo từ chat AI vào đúng dự án.
 let project = '';
@@ -102,7 +105,7 @@ async function openedDialog(results) {
     drafts.length > 0 && (work.role === 'buy' ? h('div', { class: 'ask-foot' }, send) : h('p', { class: 'muted' }, 'Phiếu mới mở đang ở mức soạn. Bấm "Gửi mua hàng" trong phiếu thì món mới vào Cần mua.')));
 }
 
-const PAGES = new Set(['catalog', 'to-buy', 'orders', 'approve', 'settings']);
+const PAGES = new Set(['catalog', 'to-buy', 'orders', 'approve', 'settings', 'kho', 'nhap', 'xuat']);
 let routing = 0;
 let here = location.hash;
 /** Trả về false nếu phải ở lại vì phiếu đang mở chưa lưu được. */
@@ -154,6 +157,16 @@ async function route() {
       await loadHistory(config.recentDays);
       fillDatalist('dl-supplier', suppliers());
       if (turn === routing) await orderView(view, topActions, Number(id));
+    } else if (page === 'kho') {
+      await rememberPeople();
+      if (turn === routing) await stockView(view);
+    } else if (page === 'nhap' && !can.store) {
+      location.replace('#/kho');
+    } else if (page === 'nhap') {
+      await Promise.all([rememberPeople(), loadCatalog()]);
+      if (turn === routing) await receiveView(view);
+    } else if (page === 'xuat') {
+      await issuesView(view);
     } else if (page === 'settings') {
       await settingsView(view, id);
     } else if (page === 'request' && Number(id)) {
@@ -191,6 +204,7 @@ async function route() {
 /** Hiện đúng phần người này được dùng, theo quyền của tài khoản và vai trò đang chọn. */
 function applyRights() {
   document.querySelector('[data-nav=approve]').hidden = !can.approve;
+  document.querySelector('[data-nav=nhap]').hidden = !can.store;
   mountChat();
   document.getElementById('account').replaceChildren(...(me.user ? [h('span', { class: 'who', title: me.user.username }, icon('user'), me.user.name), h('button', { type: 'button', class: 'link', onclick: () => logout().catch((e) => toast(e.message, { bad: true })) }, 'Đăng xuất')] : []));
 }
@@ -205,6 +219,8 @@ try { Object.assign(config, await api('GET', '/api/config')); } catch (e) { toas
 addEventListener('hashchange', route);
 startAtHome();
 await route();
+countIssues();
+setInterval(countIssues, ISSUES_MS);
 
 // Đọc kho một lần để danh mục đủ món, rồi tải ảnh mẫu ở nền.
 await api('GET', '/api/stock').catch(() => {});

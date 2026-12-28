@@ -1,4 +1,4 @@
-import { h, icon, textBtn, moreMenu, api, toast, thumb, dmy, today, confirmBox, download, fold, openDialog, money, staying } from './util.js';
+import { h, icon, textBtn, moreMenu, api, toast, thumb, dmy, today, confirmBox, download, fileLink, fold, openDialog, money, staying } from './util.js';
 import { loadProject } from './load-project.js';
 import { projectTotal } from './project-total.js';
 import { projectItems } from './group-items.js';
@@ -171,7 +171,7 @@ export async function projectView(root, name, { role, newRequest, openFile, read
     h('div', { class: 'acts' }, approvalPill(r.approval),
       can.edit && role !== 'buy' && actLink('edit', 'Sửa', 'Mở phiếu để sửa', `#/request/${r.id}`),
       r.sentAt && actLink('truck', 'Theo dõi', 'Xem hàng tới đâu và ghi nhận hàng', `#/track/${r.id}`),
-      r.lineCount > 0 && h('a', { class: 'act', href: `/api/requests/${r.id}/excel`, title: `Xuất Excel phiếu #${r.id}`, 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file'), 'Xuất Excel'),
+      r.lineCount > 0 && h('a', { class: 'act', href: fileLink(`/api/requests/${r.id}/excel`), title: `Xuất Excel phiếu #${r.id}`, 'aria-label': `Xuất Excel phiếu #${r.id}` }, icon('file'), 'Xuất Excel'),
       can.edit && moreMenu([textBtn('edit', 'Đổi tên', 'Đổi tên phiếu', () => renameRequest(r)),
         textBtn('copy', 'Tạo bản sao', 'Tạo bản sao', () => copy(r)),
         textBtn('move', 'Chuyển dự án', 'Chuyển dự án', () => move(r)),
@@ -204,8 +204,8 @@ export async function projectView(root, name, { role, newRequest, openFile, read
         h('h1', {}, project.name || NO_PROJECT),
         h('p', {}, `${requests.length} phiếu · về ${sum(requests, 'done')}${noReceipts ? '' : ` · nhận ${sum(requests, 'received')}`} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}`)),
       h('div', { class: 'right' }, search,
-        h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? 'Mọi phiếu và thiết bị của dự án trong một file Excel. Có đơn giá, chỉ dùng nội bộ' : 'Dự án chưa có phiếu nào để xuất',
-          onclick: () => download(`/api/projects/excel?name=${encodeURIComponent(project.name)}`, 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ') }, icon('file'), 'Xuất dữ liệu'),
+        h('button', { type: 'button', class: 'btn', disabled: !requests.length, title: requests.length ? `Mọi phiếu và thiết bị của dự án trong một file Excel.${can.price ? ' Có đơn giá, chỉ dùng nội bộ' : ''}` : 'Dự án chưa có phiếu nào để xuất',
+          onclick: () => download(`/api/projects/excel?name=${encodeURIComponent(project.name)}`, can.price ? 'Đang tải file Excel. File có đơn giá, chỉ dùng nội bộ' : undefined) }, icon('file'), 'Xuất dữ liệu'),
         can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile(project.name))),
           ...(project.name ? [textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), textBtn('trash', 'Xóa', 'Xóa dự án', removeProject, 'del')] : [])], { cls: 'btn' }),
         can.edit && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Phiếu mới')));

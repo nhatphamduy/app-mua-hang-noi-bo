@@ -16,7 +16,7 @@ const section = (title, note, action, body) => h('section', { class: 'set' }, h(
 
 /** Các kho Google Sheet: tên, link, bật tắt, kiểm tra. App chỉ đọc Sheet. */
 async function stocksSection() {
-  let { stocks, reading } = await api('GET', '/api/stock?now');
+  let { stocks, reading } = await api('GET', '/api/stock?sheet=now');
   const box = h('div', { id: 'kho' });
   const save = async (method, url, body) => { ({ stocks } = await api(method, url, body)); reading = false; draw(); };
   const edit = (s) => () => {
@@ -58,7 +58,7 @@ async function stocksSection() {
     !stocks.length && h('p', { class: 'muted' }, 'Chưa có kho nào'))));
   draw();
   // Đọc Google Sheet có khi mất vài giây, nên hiện danh sách kho trước. Trong lúc chờ mà người dùng đã sửa kho thì lấy kết quả của lần sửa.
-  if (reading) api('GET', '/api/stock').then((x) => { if (!reading) return; ({ stocks, reading } = x); draw(); }, () => {});
+  if (reading) api('GET', '/api/stock?sheet').then((x) => { if (!reading) return; ({ stocks, reading } = x); draw(); }, () => {});
   return box;
 }
 

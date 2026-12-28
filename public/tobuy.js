@@ -116,7 +116,7 @@ export async function toBuyView(root, { openFile }) {
         x.spec && h('div', { class: 'sub', title: x.spec }, x.spec),
         h('div', { class: 'pills' }, stockTag(inStock, () => stockDialog(inStock)), short(x.lines.map((l) => h('a', { class: `pill${isLate(l) ? ' bad' : ''}`, href: `#/request/${l.requestId}`, title: ['Mở phiếu', isLate(l) && 'đã quá ngày giao', UNAPPROVED[l.approval?.state]].filter(Boolean).join(' · ') },
           `${fromOf(l)}: ${l.left}`, l.due && ` · cần ${dmy(l.due).slice(0, 5)}`, l.promised && ` · hẹn ${dmy(l.promised).slice(0, 5)}`, UNAPPROVED[l.approval?.state] && ` · ${UNAPPROVED[l.approval.state]}`))),
-          x.set && x.lines.every((l) => l.setName === x.setName) && withTag(x, null, x.setName), x.bundled && h('span', { class: 'pill' }, x.lead ? 'Giá cả bộ' : 'Trong giá bộ'),
+          x.set && x.lines.every((l) => l.setName === x.setName) && withTag(x, null, x.setName), x.bundled && can.price && h('span', { class: 'pill' }, x.lead ? 'Giá cả bộ' : 'Trong giá bộ'),
           followPill(x.lines.find((l) => l.was) || x),
           arrived > 0 && h('span', { class: 'pill' }, icon('truck'), `Đã về ${arrived}`),
           [...new Map(x.lines.flatMap((l) => l.orders).map((o) => [o.id, o])).values()].map((o) => h('a', { class: 'pill', href: `#/order/${o.id}`, title: 'Mở đơn đặt hàng' }, icon('sheet'), o.number)), emptyNote(x)),

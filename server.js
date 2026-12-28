@@ -21,6 +21,8 @@ import { createLedger } from './lib/zalo-ledger.js';
 import { createAsk } from './lib/zalo-ask.js';
 import { usageOf } from './lib/zalo-usage.js';
 import { createLookup } from './lib/ai-data.js';
+import { hidePrice } from './lib/price-view.js';
+import { buildIssue, buildStockList } from './lib/issue-form.js';
 import { checkData } from './lib/data-check.js';
 import { projectKey, requestName } from './public/status.js';
 import { readTable } from './lib/import.js';
@@ -134,13 +136,24 @@ function needOf(method, pathname) {
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
+  // Kho: người mua và thủ kho nhập hàng về; ai lập phiếu, mua hàng hay giữ kho đều tạo được yêu cầu xuất; còn lại là việc của thủ kho.
+  if (pathname === '/api/kho/in') return 'store';
+  if (pathname === '/api/kho/out' || /^\/api\/kho\/out\/\d+\/cancel$/.test(pathname)) return 'ask';
+  if (pathname.startsWith('/api/kho/')) return 'stock';
   return /^\/api\/to-buy\/(order|arrive|note)$/.test(pathname) || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
   const has = (r) => roles.includes(r);
   if (!need || has(need)) return true;
+  if (need === 'store') return has('buy') || has('stock') || has('admin');
+  if (need === 'ask') return has('request') || has('buy') || has('stock') || has('admin');
   return need === 'edit' ? has('request') || has('buy') || has('admin') : ['buy', 'request', 'stock'].includes(need) && has('admin');
 }
+
+/** Tài khoản chỉ có quyền Thủ kho thì không được nhận giá, dù gọi bằng cách nào. */
+const onlyKeeper = ({ roles }) => roles.includes('stock') && !['request', 'buy', 'approve', 'admin'].some((r) => roles.includes(r));
+/** Những việc ghi vào phiếu, đơn, dự án. Trang đang ở vai trò Thủ kho không có giá nên không được ghi các thứ này. */
+const PRICED_WRITES = /^\/api\/(requests|orders|to-buy|projects|kits|import|trash|ai)(\/|$)/;
 
 /** sharedLink: link danh sách chung có sẵn trong app (link-chung.txt), trống nếu chưa có. */
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, sharedLink = () => '', allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {} } = {}) {
@@ -155,6 +168,17 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   };
 
   const { auth, approval } = store;
+  const { warehouse } = store;
+  /** Từ khi đã lấy tồn đầu, hay khi không nối Google Sheet nào mà có hàng trong kho, số tồn ở mọi nơi là số của app. */
+  const usesOwnStock = () => warehouse.opened().length > 0 || (!stockList.list().some((s) => s.on) && warehouse.hasLots());
+  const stockNow = async (force) => (usesOwnStock() ? warehouse.asStock(new Date().toISOString()) : stock.get(force));
+  /** Người đang gọi không được thấy giá: tài khoản chỉ là thủ kho, hoặc trang đang ở vai trò Thủ kho. */
+  const priceless = (req) => Boolean(auth.enabled() && req.user && onlyKeeper(req.user)) || req.headers['x-vai-tro'] === 'stock' || URL.parse(req.url, 'http://x')?.searchParams.get('vai-tro') === 'stock';
+  /** Ai đang ghi vào sổ kho. Vai trò lấy theo trang đang mở, nhưng chỉ nhận vai trò tài khoản có. */
+  const keeperOf = (req, input) => {
+    const role = ['request', 'buy', 'stock'].includes(input.role) ? input.role : '';
+    return { user: req.user, role: !auth.enabled() || may(req.user, role) ? role : ['stock', 'buy', 'request'].find((r) => may(req.user, r)) || '' };
+  };
   // Trạng thái duyệt chỉ có khi đã bật đăng nhập, vì khi đó mới biết ai là người duyệt.
   const withApproval = (request) => (auth.enabled() ? { ...request, approval: approval.of(request) } : request);
   const withApprovals = (list, idOf) => {
@@ -189,13 +213,17 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   const kept = new Map();
   const boot = randomUUID();
   const mark = () => `"${boot}.${store.turn()}.${localDay()}"`;
-  function sendKept(req, res, pathname, handler) {
-    let last = kept.get(pathname);
-    if (last?.tag !== mark()) {
-      const text = JSON.stringify(handler(req));
+  function sendKept(req, res, pathname, handler, noPrice) {
+    // Bản có giá và bản không có giá giữ riêng, dấu cũng khác nhau, để đổi vai trò không nhận nhầm bản kia.
+    const key = `${noPrice ? 'kho ' : ''}${pathname}`;
+    const markOf = () => (noPrice ? mark().replace(/"$/, '.kho"') : mark());
+    let last = kept.get(key);
+    if (last?.tag !== markOf()) {
+      const data = handler(req);
+      const text = JSON.stringify(noPrice ? hidePrice(data) : data);
       // Lấy dấu sau khi đọc, vì đọc phiếu có thể ghi lại phiếu theo thiết bị vừa đổi.
-      last = { text, tag: mark() };
-      kept.set(pathname, last);
+      last = { text, tag: markOf() };
+      kept.set(key, last);
     }
     if (req.headers['if-none-match'] === last.tag) sendText(res, 304, undefined, { ETag: last.tag });
     else sendText(res, 200, last.text, { ETag: last.tag });
@@ -232,7 +260,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   };
   async function aiTurn({ user, messages, open }) {
     const lookup = aiReads() ? createLookup({
-      store, requests: () => withApprovals(store.listRequests(), (r) => r.id), getStock: () => stock.get(), today: localDay,
+      store, requests: () => withApprovals(store.listRequests(), (r) => r.id), getStock: () => stockNow(), today: localDay,
       allowed: (path) => !auth.enabled() || may(user, needOf('GET', path)),
     }) : null;
     const sent = [];
@@ -316,8 +344,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   const aiAgree = async (req) => agreePlan({ user: req.user, input: await readJson(req) });
 
   /** File Excel của phiếu theo form chung. Ô "Người duyệt" còn trống thì ghi tên người đã duyệt đúng nội dung này. */
-  async function requestExcel(id, withPrice = false) {
-    const request = store.getRequest(id);
+  async function requestExcel(id, withPrice = false, noPrice = false) {
+    const request = noPrice ? hidePrice(store.getRequest(id)) : store.getRequest(id);
     const { state, by } = auth.enabled() ? approval.of(request) : {};
     const wb = await buildWorkbook(state === 'approved' && !request.header.approver ? { ...request, header: { ...request.header, approver: by } } : request, { imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice });
     return { wb, name: fileName(request) };
@@ -364,7 +392,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     };
   }
   const zaloChat = createZaloChat({
-    ledger: createLedger({ history: store.history, toBuy: store.toBuy, requests: store.allRequests, receipts: store.receipts, getStock: () => stock.get(), today: localDay }),
+    ledger: createLedger({ history: store.history, toBuy: store.toBuy, requests: store.allRequests, receipts: store.receipts, getStock: () => stockNow(), today: localDay }),
     nicks, arrive: arriveBy, titled: known.titled,
     keep: { load: () => store.getMeta('zaloDraft'), save: (text) => store.setMeta('zaloDraft', text) },
     sendBuy(id, on) { zaloMay('edit', 'gửi mua hàng'); store.sendRequest(id, { on, version: store.getRequest(id).version }); pushSoon(); },
@@ -375,7 +403,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       store.updateRequest(id, { ...r, header: { ...r.header, project, title, deliveryDate: due, contract }, lines });
       pushSoon();
     },
-    status: zaloAsk.answer, today: localDay, ...createAnswers({ history: store.history, getStock: () => stock.get() }),
+    status: zaloAsk.answer, today: localDay, ...createAnswers({ history: store.history, getStock: () => stockNow() }),
     async parse({ text, before, draft }) {
       const key = store.getMeta('aiKey');
       const log = (note) => key && store.aiLog.ask({ user: zaloNow, sent: [{ what: 'text', label: 'Câu nhắn Zalo', rows: 1 + before.length + draft.length }], note });
@@ -469,7 +497,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       return approval.of(request);
     }],
     ['GET', /^\/api\/config$/, () => ({ requestTypes: REQUEST_TYPES, recentDays: RECENT_DAYS })],
-    ['GET', /^\/api\/stock$/, (req) => stockFor(req, req.url.endsWith('?now') ? 'now' : req.url.endsWith('?refresh'))],
+    // Trang cài đặt kho Google Sheet hỏi thẳng Sheet (?sheet), các trang khác lấy số đang dùng.
+    ['GET', /^\/api\/stock$/, (req) => (usesOwnStock() && !req.url.includes('?sheet') ? stockNow() : stockFor(req, req.url.endsWith('now') ? 'now' : req.url.endsWith('refresh')))],
     ['POST', /^\/api\/stocks$/, async (req) => stockFor(req, stockList.add(await readJson(req)))],
     ['POST', /^\/api\/stocks\/check$/, async (req) => {
       const { link } = await readJson(req);
@@ -596,6 +625,39 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['POST', /^\/api\/orders$/, async (req) => store.orders.create(await readJson(req), req.user)],
     ['PUT', /^\/api\/orders\/(\d+)$/, async (req, id) => store.orders.update(Number(id), await readJson(req), req.user)],
     ['POST', /^\/api\/orders\/(\d+)\/cancel$/, async (req, id) => store.orders.cancel(Number(id), await readJson(req))],
+    // Kho: hàng về, yêu cầu xuất, hàng còn. Không có giá.
+    ['GET', /^\/api\/kho$/, () => ({ rows: warehouse.rows(), waiting: warehouse.waiting(), opened: warehouse.opened(), sheets: stockList.list().map(({ id, name, on }) => ({ id, name, on })) })],
+    ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting() })],
+    ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
+    ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
+    ['GET', /^\/api\/kho\/in$/, () => warehouse.inDocs()],
+    ['POST', /^\/api\/kho\/in$/, async (req) => { const input = await readJson(req); return { id: warehouse.receive(input, keeperOf(req, input), localDay()) }; }],
+    ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { const input = await readJson(req); warehouse.cancelIn(Number(id), keeperOf(req, input), input); return { ok: true }; }],
+    ['GET', /^\/api\/kho\/out$/, () => warehouse.outDocs()],
+    ['POST', /^\/api\/kho\/out$/, async (req) => {
+      const input = await readJson(req);
+      if (input.now === true && auth.enabled() && !may(req.user, 'stock')) throw new HttpError(403, 'Chỉ thủ kho xuất hàng ngay được.');
+      return { id: warehouse.ask(input, keeperOf(req, input), localDay()) };
+    }],
+    ['POST', /^\/api\/kho\/out\/(\d+)\/done$/, async (req, id) => { const input = await readJson(req); warehouse.confirm(Number(id), keeperOf(req, input), localDay(), input); return { ok: true }; }],
+    ['POST', /^\/api\/kho\/out\/(\d+)\/cancel$/, async (req, id) => {
+      const input = await readJson(req);
+      const { state, userId } = warehouse.ownerOf(Number(id));
+      // Người yêu cầu tự hủy được yêu cầu của mình khi chưa xuất. Phiếu đã xuất thì chỉ thủ kho hủy.
+      if (auth.enabled() && !may(req.user, 'stock') && (state !== 'wait' || userId !== req.user.id)) throw new HttpError(403, state === 'wait' ? 'Yêu cầu này của người khác.' : 'Chỉ thủ kho hủy được phiếu đã xuất.');
+      warehouse.cancelOut(Number(id), keeperOf(req, input), input);
+      return { ok: true };
+    }],
+    // Lấy tồn đầu từ một kho Google Sheet, một lần. Không có go thì chỉ xem trước.
+    ['POST', /^\/api\/kho\/open$/, async (req) => {
+      const input = await readJson(req);
+      const sheet = stockList.list().find((s) => s.id === input.source);
+      if (!sheet) throw new HttpError(404, 'Không tìm thấy kho Google Sheet này. Hãy thêm ở Cài đặt > Kho Google Sheet.');
+      const { connected, error, items = [] } = await stock.read(sheet.link);
+      if (!connected) throw new HttpError(502, `Chưa đọc được "${sheet.name}". ${error}`);
+      if (input.go !== true) return { name: sheet.name, count: items.filter((i) => i.qty > 0).length, empty: items.filter((i) => !(i.qty > 0)).length, doubt: items.filter((i) => i.qty > 0 && i.fromReceived).map(({ id, name, code, unit, qty, note }) => ({ id, name, code, unit, qty, note })) };
+      return warehouse.open({ source: sheet.id, name: sheet.name, items, skip: Array.isArray(input.skip) ? input.skip : [] }, keeperOf(req, input), input, localDay());
+    }],
     ['GET', /^\/api\/trash$/, () => store.trash()],
     ['POST', /^\/api\/trash\/(\d+)\/restore$/, (req, id) => store.restoreRequest(Number(id))],
     ['DELETE', /^\/api\/trash\/(\d+)$/, (req, id) => { store.purgeRequest(Number(id)); return store.trash(); }],
@@ -713,6 +775,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
         if (!req.user) throw new HttpError(401, 'Hãy đăng nhập.');
         if (!may(req.user, needOf(req.method, pathname))) throw new HttpError(403, 'Tài khoản của bạn không có quyền này.');
       }
+      const noPrice = priceless(req);
+      if (noPrice && req.method !== 'GET' && PRICED_WRITES.test(pathname)) throw new HttpError(403, 'Vai trò Thủ kho chỉ xem dự án và phiếu. Muốn sửa thì đổi vai trò ở Cài đặt.');
       if (req.method === 'PUT' && pathname === '/api/auth/password' && !req.user) throw new HttpError(409, 'App chưa bật đăng nhập.');
       if (req.method === 'POST' && pathname === '/api/web-image') {
         const { link } = await readJson(req);
@@ -738,12 +802,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
         const merged = query.has('merged');
         // Chỉ bảng tổng hợp lọc được theo bộ phận; file "Xuất dữ liệu" luôn đủ phiếu để nạp lại.
         const department = (merged && query.get('department')) || '';
-        const all = store.projectRequests(name);
+        if (noPrice && merged) throw new HttpError(403, 'Báo cáo chi phí có đơn giá nên vai trò Thủ kho không xuất được.');
+        const all = noPrice ? hidePrice(store.projectRequests(name)) : store.projectRequests(name);
         const requests = all.filter((r) => inDepartment(r.header.department, department));
         if (!requests.length) throw new HttpError(404, 'Dự án chưa có phiếu nào để xuất.');
         const saved = store.projects().find((p) => projectKey(p.name) === projectKey(name));
         const project = { name: saved?.name || requests[0].header.project, closed: Boolean(saved?.closed), requests, only: department && filterLabel(department, all.map((r) => r.header.department)) };
-        await sendExcel(res, merged ? buildReport(project, { today: localDay(), imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png') }) : await buildProject(project, { today: localDay(), imageDir: store.imageDir }), `${merged ? 'Báo cáo chi phí' : 'Dữ liệu'} ${safeName([project.name || 'Chưa ghi dự án', project.only].filter(Boolean).join(' '))} ${localDay()}.xlsx`);
+        await sendExcel(res, merged ? buildReport(project, { today: localDay(), imageDir: store.imageDir, logoPath: path.join(PUBLIC, 'assets/logo.png') }) : await buildProject(project, { today: localDay(), imageDir: store.imageDir, withPrice: !noPrice }), `${merged ? 'Báo cáo chi phí' : 'Dữ liệu'} ${safeName([project.name || 'Chưa ghi dự án', project.only].filter(Boolean).join(' '))} ${localDay()}.xlsx`);
         return;
       }
       const os = /^\/api\/sync\/installer\/(windows|mac-linux)$/.exec(pathname)?.[1];
@@ -758,22 +823,35 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       const order = /^\/api\/orders\/(\d+)\/excel$/.exec(pathname);
       if (req.method === 'GET' && order) {
         const data = store.orders.get(Number(order[1]));
-        await sendExcel(res, buildOrder(data, { logoPath: path.join(PUBLIC, 'assets/logo.png') }), `Đơn đặt hàng ${safeName(`${data.number} ${data.supplier}`)}.xlsx`);
+        await sendExcel(res, buildOrder(noPrice ? hidePrice(data) : data, { logoPath: path.join(PUBLIC, 'assets/logo.png'), withPrice: !noPrice }), `Đơn đặt hàng ${safeName(`${data.number} ${data.supplier}`)}.xlsx`);
         return;
       }
       const excel = /^\/api\/requests\/(\d+)\/excel$/.exec(pathname);
       if (req.method === 'GET' && excel) {
-        const { wb, name } = await requestExcel(Number(excel[1]), URL.parse(req.url, 'http://x').searchParams.has('price'));
+        const { wb, name } = await requestExcel(Number(excel[1]), !noPrice && URL.parse(req.url, 'http://x').searchParams.has('price'), noPrice);
         await sendExcel(res, wb, name);
+        return;
+      }
+      const issue = /^\/api\/kho\/out\/(\d+)\/excel$/.exec(pathname);
+      if (req.method === 'GET' && issue) {
+        const doc = warehouse.outDoc(Number(issue[1]));
+        await sendExcel(res, buildIssue(doc), `Phiếu xuất kho ${doc.id} ${safeName(doc.project || 'Chưa ghi dự án')} ${doc.doneDay || localDay()}.xlsx`);
+        return;
+      }
+      if (req.method === 'GET' && pathname === '/api/kho/excel') {
+        const project = URL.parse(req.url, 'http://x').searchParams.get('project');
+        const rows = warehouse.rows().filter((r) => project === null || projectKey(r.project) === projectKey(project));
+        await sendExcel(res, buildStockList(rows, { today: localDay() }), `Hàng còn trong kho ${project ? `${safeName(project)} ` : ''}${localDay()}.xlsx`);
         return;
       }
       for (const [method, pattern, handler] of routes) {
         const match = method === req.method && pattern.exec(pathname);
         if (match) {
-          if (method === 'GET' && KEPT.has(pathname)) { sendKept(req, res, pathname, handler); return; }
+          if (method === 'GET' && KEPT.has(pathname)) { sendKept(req, res, pathname, handler, noPrice); return; }
           const out = await handler(req, ...match.slice(1));
           if (out?.cookie) res.setHeader('Set-Cookie', out.cookie);
-          sendJson(res, 200, out?.cookie ? out.data : out);
+          const data = out?.cookie ? out.data : out;
+          sendJson(res, 200, noPrice ? hidePrice(data) : data);
           if (req.method !== 'GET' && /^\/api\/(devices|variants|brands|departments|ai\/)/.test(pathname)) pushSoon();
           return;
         }

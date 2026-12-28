@@ -252,7 +252,7 @@ export async function orderView(root, topActions, id) {
     h('td', { class: 'val' }, `${x.qty} ${unitOf(x.unit)}`), h('td', { class: 'val' }, order.status === 'cancelled' ? '–' : x.gone ? 'không rõ' : `${x.arrived} / ${x.qty}`,
       // Dòng còn nằm ở đơn khác thì các đợt là của cả dòng, nên nói rõ.
       order.status !== 'cancelled' && batchText(x) && h('small', { class: 'batches' }, `${x.issued === x.arrived ? '' : 'Cả dòng: '}${batchText(x)}`)),
-    h('td', { class: 'val' }, inSetPrice(x) ? 'trong giá bộ' : x.price > 0 ? [money(x.price), x.bundled && h('small', { class: 'batches' }, 'cả bộ')] : '–'), h('td', { class: 'val' }, x.price > 0 ? money(Math.round(x.price * x.qty)) : '–'));
+    can.price && h('td', { class: 'val' }, inSetPrice(x) ? 'trong giá bộ' : x.price > 0 ? [money(x.price), x.bundled && h('small', { class: 'batches' }, 'cả bộ')] : '–'), can.price && h('td', { class: 'val' }, x.price > 0 ? money(Math.round(x.price * x.qty)) : '–'));
   const page = h('div', { class: 'page' });
   function draw() {
     const live = can.buy && order.status !== 'cancelled';
@@ -269,8 +269,8 @@ export async function orderView(root, topActions, id) {
       troubles(order) > 0 && h('p', { class: 'warn-text draft-note' }, icon('alert'), 'Phiếu đã đổi sau khi đặt. Đơn giữ nguyên nội dung lúc đặt, hãy xem các dòng có cảnh báo rồi bấm "Sửa đơn" nếu cần.',
         can.buy && order.status === 'waiting' && order.lines.some((x) => x.stale) && h('button', { type: 'button', class: 'btn', onclick: renew }, icon('refresh'), 'Cập nhật đơn theo phiếu')),
       order.note && h('p', {}, h('b', {}, 'Ghi chú gửi nhà cung cấp: '), order.note),
-      h('div', { class: 'g-table review' }, h('table', {}, h('thead', {}, h('tr', {}, ['', 'Thiết bị', 'Phiếu', 'Số lượng', 'Đã về', 'Đơn giá', 'Thành tiền'].map((x) => h('th', {}, x)))), h('tbody', {}, order.lines.map(row)))),
-      h('p', { class: 'order-sum' }, order.cost > 0 ? h('b', {}, money(order.cost)) : 'Chưa có đơn giá', order.cost > 0 && ` · ${TAX.toLowerCase()}${order.unpriced ? `, ${order.unpriced} dòng chưa có giá` : ''}`),
+      h('div', { class: 'g-table review' }, h('table', {}, h('thead', {}, h('tr', {}, ['', 'Thiết bị', 'Phiếu', 'Số lượng', 'Đã về', ...(can.price ? ['Đơn giá', 'Thành tiền'] : [])].map((x) => h('th', {}, x)))), h('tbody', {}, order.lines.map(row)))),
+      can.price && h('p', { class: 'order-sum' }, order.cost > 0 ? h('b', {}, money(order.cost)) : 'Chưa có đơn giá', order.cost > 0 && ` · ${TAX.toLowerCase()}${order.unpriced ? `, ${order.unpriced} dòng chưa có giá` : ''}`),
       order.edits?.length > 0 && h('details', { class: 'order-edits' }, h('summary', {}, `Đã sửa ${order.edits.length} lần, gần nhất ${new Date(order.edits.at(-1).at).toLocaleDateString('vi-VN')}`),
         h('ul', {}, order.edits.toReversed().map((x) => h('li', {}, h('b', {}, [new Date(x.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }), x.by].filter(Boolean).join(' · ')), h('ul', {}, x.changes.map((c) => h('li', {}, c))))))),
       h('p', { class: 'muted' }, 'Bấm "Hàng về" để ghi cả đơn một lần. Số đã về nằm trong phiếu, nên đánh dấu "Về" ở phiếu cũng được.'),

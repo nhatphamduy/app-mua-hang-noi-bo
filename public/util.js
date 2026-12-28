@@ -55,6 +55,8 @@ const PATHS = {
   refresh: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6',
   link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17',
   filter: 'M4 6h16M7 12h10M10 18h4',
+  download: 'M4 14v6h16v-6M12 4v11m0 0-4-4m4 4 4-4',
+  shelf: 'M4 3v18M20 3v18M4 11h16M4 19h16M7 11V6h4v5M14 19v-5h4v5',
   scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8',
   history: 'M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4l3 2',
   kit: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
@@ -203,9 +205,11 @@ function askDeletePassword(message) {
   });
 }
 
+/** hidesPrice: trang đang ở vai trò không được thấy giá, xem session.js. */
+export const caller = { hidesPrice: () => false };
 async function send(method, url, body, headers) {
   try {
-    return await fetch(url, { method, headers, body: body && JSON.stringify(body) });
+    return await fetch(url, { method, headers: { ...headers, ...(caller.hidesPrice() && { 'X-Vai-Tro': 'stock' }) }, body: body && JSON.stringify(body) });
   } catch {
     throw Object.assign(new Error('Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.'), { status: 0 });
   }
@@ -254,9 +258,11 @@ export const today = () => {
 
 export const money = (n) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
 
+/** Link tải file. Trình duyệt tự tải nên không gửi kèm vai trò được, phải ghi vào link. */
+export const fileLink = (href) => (caller.hidesPrice() ? `${href}${href.includes('?') ? '&' : '?'}vai-tro=stock` : href);
 export const downloadExcel = (id, withPrice = false) => download(`/api/requests/${id}/excel${withPrice ? '?price' : ''}`);
 export function download(href, message = 'Đang tải file Excel về máy') {
-  const a = h('a', { href, download: '' });
+  const a = h('a', { href: fileLink(href), download: '' });
   document.body.append(a);
   a.click();
   a.remove();

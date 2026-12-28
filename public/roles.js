@@ -2,9 +2,9 @@
 
 /** [mã, tên, hình, trang mở đầu tiên, làm được gì]. Mã cũng là tên quyền của tài khoản, xem ROLES trong lib/auth.js. */
 export const WORK = [
-  ['request', 'Người đề nghị', 'pen', '#/', 'Lập dự án, lập phiếu, gửi mua hàng, theo dõi và ghi "Đã nhận".'],
-  ['buy', 'Người mua hàng', 'cart', '#/to-buy', 'Mở phiếu, tạo đơn đặt hàng, đánh dấu "Đặt" và "Về".'],
-  ['stock', 'Thủ kho', 'box', '#/', 'Xem dự án, phiếu và hàng đang về. Không lập, không sửa phiếu.'],
+  ['request', 'Người đề nghị', 'pen', '#/', 'Lập dự án, lập phiếu, gửi mua hàng, theo dõi, ghi "Đã nhận" và yêu cầu xuất kho.'],
+  ['buy', 'Người mua hàng', 'cart', '#/to-buy', 'Mở phiếu, tạo đơn đặt hàng, đánh dấu "Đặt" và "Về", nhập hàng về kho.'],
+  ['stock', 'Thủ kho', 'box', '#/kho', 'Nhập hàng về, xác nhận xuất, xem hàng còn. Không thấy giá, không sửa phiếu.'],
 ];
 export const homeOf = (role) => WORK.find(([k]) => k === role)?.[3] || '#/';
 
@@ -22,3 +22,7 @@ export const workRights = (role, allowed) => {
   const [request, buy] = ['request', 'buy'].map((k) => !keeper && allowed.includes(k));
   return { request, buy };
 };
+/** Việc trong kho theo vai trò đang dùng. ask: yêu cầu xuất; store: nhập hàng về; keep: xác nhận xuất, hủy phiếu, lấy tồn đầu. */
+export const stockRights = (role) => ({ ask: Boolean(role), store: role === 'buy' || role === 'stock', keep: role === 'stock' });
+/** Thủ kho không cần biết giá nên màn hình không hiện, máy chủ cũng không gửi. */
+export const seesPrice = (role) => role !== 'stock';

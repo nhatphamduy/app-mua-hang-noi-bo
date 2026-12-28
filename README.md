@@ -72,7 +72,14 @@ Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệ
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
-- **Thủ kho:** xem dự án, phiếu, đơn hàng và hàng đang về; không lập, không sửa, không đánh dấu gì trên phiếu, không sửa danh mục thiết bị, kể cả khi tài khoản có thêm vai trò khác. Muốn lập phiếu thì đổi vai trò.
+- **Thủ kho:** nhập hàng về, xác nhận xuất, xem hàng còn; xem dự án, phiếu, đơn hàng nhưng không thấy giá. Không lập, không sửa, không đánh dấu gì trên phiếu, không sửa danh mục thiết bị, kể cả khi tài khoản có thêm vai trò khác. Muốn lập phiếu thì đổi vai trò.
+
+### Thủ kho không thấy giá
+
+Ở vai trò Thủ kho, đơn giá, thành tiền, tổng tiền, khoảng giá và báo cáo chi phí không hiện ở trang nào, cũng không có trong file Excel tải về. Máy chủ bỏ giá ra trước khi trả dữ liệu (`lib/price-view.js`), không phải chỉ giấu trên màn hình.
+
+- **Đã bật đăng nhập:** tài khoản chỉ có quyền Thủ kho không lấy được giá bằng cách nào, kể cả gọi thẳng địa chỉ của máy chủ.
+- **Chưa bật đăng nhập:** ai cũng tự đổi được vai trò, nên đổi sang vai trò khác là lại thấy giá. Muốn khóa thật thì bật đăng nhập.
 
 ## Gửi mua hàng
 
@@ -157,7 +164,7 @@ Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, tr�
 
 - **Người đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
 - **Người mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
-- **Thủ kho:** xem dự án, phiếu, đơn hàng. Chỉ có quyền này thì không sửa được phiếu.
+- **Thủ kho:** nhập kho, xác nhận xuất, hủy phiếu kho; xem dự án, phiếu, đơn hàng. Chỉ có quyền này thì không sửa được phiếu và máy chủ không trả giá.
 - **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
 - **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, công tắc cho AI đọc dữ liệu, nhật ký AI, xóa hẳn phiếu.
 
@@ -339,7 +346,23 @@ Máy khác cũng có thể dán link kết nối: người giữ thư mục lấ
 - Tắt tự cập nhật: thêm dòng `AUTO_UPDATE=0` vào `data/cau-hinh.txt`.
 - Tự cập nhật và nút "Cập nhật" chỉ chạy khi máy có [Git](https://git-scm.com/downloads) và app được cài bằng `git clone https://github.com/nhatphamduy/app-mua-hang-noi-bo`, không phải tải file zip.
 
+## Kho
+
+Ba mục ở thanh bên trái: Nhập hàng, Xuất hàng, Hàng còn. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh thì để trống.
+
+- **Nhập hàng** (người mua hàng, thủ kho): chọn món của phiếu mua vừa về, sửa số thật về rồi bấm "Nhập kho"; app tự ghi "Về" ở phiếu mua. Món không có trong phiếu thì bấm "Ghi tay", tìm trong danh mục hoặc gõ tên. Hàng người mua đã tự ghi "Về" ở mục Cần mua hay Đơn hàng thì nằm ở thẻ "Đã ghi về, chưa nhập kho", nhập vào không bị cộng hai lần.
+- **Hàng còn** (mọi người xem): mỗi món của mỗi dự án một dòng, kèm số đang có người chờ xuất. Tải được ra Excel.
+- **Yêu cầu xuất:** chọn món ở Hàng còn, ghi số lượng, xuất cho ai, dự án nào, cần lúc nào, ghi chú cho thủ kho. Số còn chưa trừ. Lấy hàng của dự án khác vẫn được, app báo và ghi rõ ở phiếu.
+- **Xuất hàng:** thủ kho giao xong thì bấm "Đã xuất", lúc đó số còn mới trừ. Hàng về trước ra trước. Không xuất quá số còn. Thủ kho lập phiếu thì có thêm ô "Đã giao hàng rồi, trừ kho luôn".
+- **Phiếu xuất kho:** nút "Excel" và "In phiếu" ở từng phiếu ra đúng mẫu của công ty. SLN là số nhập của lần về đó, SLX là số xuất, "Người oder" là người yêu cầu xuất. Mẫu không có cột mã nên mã viết sau tên vật tư. Một món lấy từ hai lần về thì là hai dòng.
+- **Ghi nhầm:** không xóa, chỉ hủy. Hủy phiếu xuất thì hàng trở lại kho; hủy phiếu nhập thì dấu "Về" ở phiếu mua trở lại như trước. Hàng của phiếu nhập đã xuất đi thì phải hủy phiếu xuất trước.
+- **Tồn đầu:** thủ kho bấm "Lấy tồn đầu" ở Hàng còn để lấy số từ kho Google Sheet, mỗi kho một lần. App liệt kê món mà Sheet chỉ ghi số nhập để bỏ ra nếu không đúng. Từ đó số tồn ở mọi trang là số trong app, sửa Sheet không làm đổi nữa.
+
+Sổ kho nằm trong `data/app.db`, đi cùng bản sao lưu. Số còn luôn tính lại từ các phiếu nhập và xuất, không ghi riêng một con số. Mã ở `lib/warehouse.js` (sổ), `lib/issue-form.js` và `public/issue-rows.js` (phiếu xuất), `public/warehouse.js` (ba trang).
+
 ## Tồn kho từ Google Sheet
+
+Chưa lấy tồn đầu vào mục Kho thì số tồn vẫn đọc từ Sheet như dưới đây.
 
 App đọc trang tính tồn kho khi mở phiếu, rồi đọc lại vài phút một lần. Mở trang thì hiện ngay số đọc lần trước kèm giờ đọc và chữ "đang đọc lại", Google trả lời xong thì số tự đổi; số đọc quá 30 phút thì không hiện nữa. App chỉ đọc, không ghi vào Sheet. Sheet phải cho phép người có link xem.
 

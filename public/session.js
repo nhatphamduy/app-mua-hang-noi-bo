@@ -1,5 +1,5 @@
-import { h, icon, api, toast, openDialog } from './util.js';
-import { allowedWork, workRights, workRole } from './roles.js';
+import { h, icon, api, toast, openDialog, caller } from './util.js';
+import { allowedWork, seesPrice, stockRights, workRights, workRole } from './roles.js';
 
 /** Người đang dùng. enabled: app có bật đăng nhập không; chưa bật thì ai cũng làm được mọi việc như trước. */
 export const me = { enabled: false, user: null, canSetup: false, canStop: false };
@@ -16,12 +16,18 @@ export const work = {
   get role() { return workRole(localStorage.getItem(KEY) || '', this.allowed); },
   set role(r) { localStorage.setItem(KEY, r); },
 };
+// Mọi lời gọi tới máy chủ nói rõ trang đang ở vai trò Thủ kho, để máy chủ không gửi giá về.
+caller.hidesPrice = () => !can.price;
 /** Người này lập hay sửa phiếu được không, không tính vai trò đang chọn. Dùng cho việc app tự làm ở nền. */
 export const mayEdit = () => work.allowed.some((r) => r !== 'stock');
 export const can = {
   get request() { return workRights(work.role, work.allowed).request; },
   get buy() { return workRights(work.role, work.allowed).buy; },
   get edit() { return this.request || this.buy; },
+  get price() { return seesPrice(work.role); },
+  get ask() { return stockRights(work.role).ask; },
+  get store() { return stockRights(work.role).store; },
+  get keep() { return stockRights(work.role).keep; },
   get approve() { return me.enabled && has('approve'); },
   get admin() { return !me.enabled || has('admin'); },
 };

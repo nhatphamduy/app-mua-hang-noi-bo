@@ -1,0 +1,301 @@
+// Kho: nhập hàng về, yêu cầu xuất, hàng còn, phiếu xuất theo mẫu, tồn đầu, sao lưu, và giá không tới tay thủ kho.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import ExcelJS from 'exceljs';
+import { createApp } from '../server.js';
+import { ISSUE_ROWS, issueRows } from '../public/issue-rows.js';
+
+const CSV = ['TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE,THÙNG SỐ', 'Rơ le kho,TD-1,Omron,Cái,9,7,,A1', 'Dây kho,TD-2,Lapp,Mét,50,,Xuất 5 cho anh Ba,', 'Hết rồi,TD-3,Omron,Cái,4,0,,'].join('\n');
+const fetchImpl = async (url) => (String(url).includes('docs.google.com') ? new Response(CSV, { headers: { 'content-type': 'text/csv' } }) : new Response('', { status: 404 }));
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const TODAY = localDay();
+const servers = [];
+async function open() {
+  const server = createApp({ dataDir: mkdtempSync(path.join(tmpdir(), 'dnmh-kho-')), fetchImpl });
+  servers.push(server);
+  await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (headers = {}) => async (method, url, body) => {
+    const r = await fetch(base + url, { method, headers: { ...(body && { 'Content-Type': 'application/json' }), ...headers }, body: body && JSON.stringify(body) });
+    return { status: r.status, data: await r.json(), cookie: r.headers.get('set-cookie')?.split(';')[0] };
+  };
+  const excel = async (url, headers = {}) => {
+    const r = await fetch(base + url, { headers });
+    assert.equal(r.status, 200, url);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await r.arrayBuffer());
+    return wb;
+  };
+  return { server, base, call, api: call(), excel };
+}
+let app;
+let api;
+before(async () => { app = await open(); api = app.api; });
+after(() => { for (const s of servers) { s.closeAllConnections(); s.close(); } });
+
+const line = (name, code, qty, more = {}) => ({ name, code, brand: 'H', spec: '', unit: 'Cái', qty, sets: 1, issued: 0, note: '', ...more });
+async function sent(call, project, lines) {
+  const { data: r } = await call('POST', '/api/requests', { header: { project, requester: 'An' }, lines });
+  return (await call('POST', `/api/requests/${r.id}/send`, { on: true, version: r.version })).data;
+}
+const request = async (id) => (await api('GET', `/api/requests/${id}`)).data;
+const coming = async (r) => (await api('GET', '/api/kho/coming')).data.filter((x) => x.requestId === r.id);
+const rows = async (code) => (await api('GET', '/api/kho')).data.rows.filter((r) => r.code === code);
+const left = async (code) => (await rows(code)).map((r) => [r.project, r.left, r.waiting]);
+/** Nhập món của phiếu mua đúng như màn hình đang thấy. */
+const take = async (r, i, qty, day = TODAY) => { const x = (await coming(r)).find((c) => c.uid === r.lines[i].uid); return api('POST', '/api/kho/in', { by: 'Kho', role: 'stock', day, lines: [{ requestId: r.id, uid: x.uid, from: x.issued, stocked: x.stocked, qty }] }); };
+const hand = async (project, code, qty, day = TODAY, more = {}) => { const r = await api('POST', '/api/kho/in', { by: 'Kho', role: 'stock', day, lines: [{ project, name: `Món ${code}`, code, unit: 'Cái', qty, ...more }] }); assert.equal(r.status, 200, r.data.error); return r.data.id; };
+const ASK = { by: 'Bình', role: 'request', taker: 'Tổ điện', needAt: `${TODAY}T14:30`, note: 'Giao trước 15 giờ' };
+const issue = async (code, qty, more = {}) => { const [r] = await rows(code); return api('POST', '/api/kho/out', { ...ASK, project: r?.project ?? '', lines: [{ id: r?.id ?? 'x', qty }], ...more }); };
+const done = (id) => api('POST', `/api/kho/out/${id}/done`, { by: 'Kho' });
+
+test('nhập hàng của phiếu mua: phiếu tự ghi "Về", nhập thiếu thì phần còn lại vẫn chờ, hủy phiếu nhập thì trả lại như cũ', async () => {
+  const r = await sent(api, 'Máy A', [line('Rơ le', 'NK-1', 10)]);
+  assert.deepEqual((await coming(r)).map((x) => [x.left, x.ready]), [[10, 0]]);
+  assert.equal((await take(r, 0, 4)).status, 200);
+  let l = (await request(r.id)).lines[0];
+  assert.deepEqual([l.issued, l.actualDate], [4, TODAY]);
+  assert.deepEqual(await left('NK-1'), [['Máy A', 4, 0]]);
+  const second = await take(r, 0, 6);
+  assert.deepEqual(await coming(r), []);
+  assert.equal((await request(r.id)).lines[0].issued, 10);
+  assert.equal((await api('POST', `/api/kho/in/${second.data.id}/cancel`, { by: 'Kho' })).status, 200);
+  l = (await request(r.id)).lines[0];
+  assert.equal(l.issued, 4);
+  assert.deepEqual(await left('NK-1'), [['Máy A', 4, 0]]);
+  assert.equal((await api('POST', `/api/kho/in/${second.data.id}/cancel`, { by: 'Kho' })).status, 409, 'hủy hai lần');
+});
+
+test('người mua đã ghi "Về" rồi mới nhập kho thì phiếu không bị cộng hai lần; hai người cùng nhập một lần hàng về thì người sau bị dừng', async () => {
+  const r = await sent(api, 'Máy A', [line('Van', 'NK-2', 5)]);
+  await api('POST', '/api/to-buy/arrive', { lines: [{ requestId: r.id, uid: r.lines[0].uid, from: 0, add: 3, day: TODAY }] });
+  const [seen] = await coming(r);
+  assert.deepEqual([seen.left, seen.ready, seen.issued], [2, 3, 3]);
+  const body = { by: 'Kho', day: TODAY, lines: [{ requestId: r.id, uid: seen.uid, from: seen.issued, stocked: seen.stocked, qty: 4 }] };
+  const both = await Promise.all([api('POST', '/api/kho/in', body), api('POST', '/api/kho/in', body)]);
+  assert.deepEqual(both.map((x) => x.status).sort(), [200, 409]);
+  assert.equal((await request(r.id)).lines[0].issued, 4, 'chỉ phần vượt số đã ghi về mới cộng thêm');
+  const { id } = both.find((x) => x.status === 200).data;
+  await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' });
+  assert.equal((await request(r.id)).lines[0].issued, 3, 'hủy phiếu nhập giữ phần người mua tự ghi');
+});
+
+test('nhập sai thì không ghi gì cả', async () => {
+  const before = (await api('GET', '/api/kho/in')).data.length;
+  const base = { by: 'Kho', day: TODAY };
+  const good = { name: 'Tốt', code: 'NS-1', unit: 'Cái', qty: 1 };
+  for (const [input, status] of [
+    [{ ...base, lines: [] }, 400], [{ ...base, lines: [good, { ...good, qty: 0 }] }, 400], [{ ...base, lines: [good, { ...good, name: '' }] }, 400], [{ ...base, lines: [{ ...good, qty: '5' }] }, 400],
+    [{ ...base, day: '2999-01-01', lines: [good] }, 400], [{ ...base, day: 'hôm qua', lines: [good] }, 400], [{ ...base, by: '', lines: [good] }, 400], [{ ...base, lines: [good, { requestId: 9999, uid: 'x', from: 0, stocked: 0, qty: 1 }] }, 409],
+  ]) assert.equal((await api('POST', '/api/kho/in', input)).status, status, JSON.stringify(input));
+  assert.equal((await api('GET', '/api/kho/in')).data.length, before);
+  assert.deepEqual(await rows('NS-1'), []);
+});
+
+test('yêu cầu xuất: chưa xác nhận thì số còn chưa trừ, thủ kho bấm đã xuất mới trừ, lô về trước ra trước', async () => {
+  await hand('Máy B', 'X-1', 3, '2026-01-05');
+  await hand('Máy B', 'X-1', 4, '2026-01-09');
+  assert.deepEqual(await left('X-1'), [['Máy B', 7, 0]]);
+  const { data: { id } } = await issue('X-1', 5);
+  assert.deepEqual(await left('X-1'), [['Máy B', 7, 5]], 'chỉ ghi là đang chờ');
+  const wait = (await api('GET', '/api/kho/out')).data.find((o) => o.id === id);
+  assert.deepEqual([wait.state, wait.by, wait.taker, wait.needAt], ['wait', 'Bình', 'Tổ điện', ASK.needAt]);
+  assert.equal((await done(id)).status, 200);
+  assert.deepEqual(await left('X-1'), [['Máy B', 2, 0]]);
+  const out = (await api('GET', '/api/kho/out')).data.find((o) => o.id === id);
+  assert.deepEqual([out.state, out.doneDay, out.doneBy, out.lines[0].picks], ['done', TODAY, 'Kho', [{ day: '2026-01-05', lot: 3, qty: 3 }, { day: '2026-01-09', lot: 4, qty: 2 }]]);
+  assert.equal((await done(id)).status, 409, 'xuất hai lần');
+  // Hủy phiếu xuất thì trả đúng lô, và lịch sử vẫn còn.
+  assert.equal((await api('POST', `/api/kho/out/${id}/cancel`, { by: 'Kho', reason: 'ghi nhầm' })).status, 200);
+  assert.deepEqual(await left('X-1'), [['Máy B', 7, 0]]);
+  const [row] = await rows('X-1');
+  const { data: moves } = await api('GET', `/api/kho/moves?id=${encodeURIComponent(row.id)}`);
+  assert.deepEqual(moves.map((m) => [m.kind, m.qty, m.off]).sort(), [['in', 3, false], ['in', 4, false], ['out', -5, true]]);
+});
+
+test('không xuất quá số còn, kể cả khi hai người cùng xuất món cuối', async () => {
+  await hand('Máy B', 'X-2', 5);
+  assert.equal((await issue('X-2', 6)).status, 409);
+  const ids = (await Promise.all([issue('X-2', 5), issue('X-2', 5)])).map((x) => x.data.id);
+  assert.deepEqual(await left('X-2'), [['Máy B', 5, 10]], 'hai yêu cầu cùng chờ thì được, app hiện rõ số đang chờ');
+  assert.deepEqual((await Promise.all(ids.map(done))).map((x) => x.status).sort(), [200, 409]);
+  assert.deepEqual(await rows('X-2'), []);
+  assert.equal((await issue('X-2', 1)).status, 409);
+  for (const more of [{ needAt: '' }, { needAt: '2026-13-40T10:00' }, { taker: '' }, { by: '' }, { lines: [] }]) { await hand('Máy B', 'X-3', 1); assert.equal((await issue('X-3', 1, more)).status, 400, JSON.stringify(more)); }
+});
+
+test('hàng đã xuất thì không hủy được phiếu nhập; xuất luôn không cần chờ', async () => {
+  const id = await hand('Máy C', 'X-4', 2);
+  const { data } = await issue('X-4', 1, { now: true, role: 'stock' });
+  assert.deepEqual(await left('X-4'), [['Máy C', 1, 0]]);
+  const stop = await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' });
+  assert.deepEqual([stop.status, /đã xuất 1/.test(stop.data.error)], [409, true]);
+  await api('POST', `/api/kho/out/${data.id}/cancel`, { by: 'Kho' });
+  assert.equal((await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' })).status, 200);
+});
+
+test('xuất cho dự án khác thì ghi rõ; đổi tên dự án thì hàng trong kho đi theo; cùng món khác dự án là hai dòng', async () => {
+  await api('POST', '/api/projects', { name: 'Máy D' });
+  await hand('Máy D', 'X-5', 2);
+  await hand('Máy E', 'X-5', 1);
+  await hand('', 'X-5', 1);
+  assert.equal((await rows('X-5')).length, 3);
+  const mine = (await rows('X-5')).find((r) => r.project === 'Máy D');
+  const { data: { id } } = await api('POST', '/api/kho/out', { ...ASK, project: 'Máy E', lines: [{ id: mine.id, qty: 1 }] });
+  await api('PUT', '/api/projects', { name: 'Máy D', newName: 'Máy D2' });
+  const doc = (await api('GET', '/api/kho/out')).data.find((o) => o.id === id);
+  assert.deepEqual([doc.project, doc.lines[0].project, doc.lines[0].cross, doc.lines[0].short], ['Máy E', 'Máy D2', true, 0]);
+  assert.equal((await done(id)).status, 200);
+  assert.ok((await left('X-5')).some(([p, n]) => p === 'Máy D2' && n === 1));
+  const own = (await rows('X-5')).find((r) => !r.project);
+  const free = await api('POST', '/api/kho/out', { ...ASK, project: 'Máy E', lines: [{ id: own.id, qty: 1 }] });
+  assert.equal((await api('GET', '/api/kho/out')).data.find((o) => o.id === free.data.id).lines[0].cross, false, 'hàng không thuộc dự án nào thì không phải xuất chéo');
+});
+
+test('phiếu xuất kho đúng mẫu của công ty', async () => {
+  await hand('Máy F', 'PX-1', 3, '2026-02-01');
+  await hand('Máy F', 'PX-1', 3, '2026-02-08');
+  const { data: { id } } = await issue('PX-1', 4);
+  let ws = (await app.excel(`/api/kho/out/${id}/excel`)).worksheets[0];
+  assert.equal(ws.getCell('E5').value, null, 'chưa xuất thì ngày xuất để trống');
+  await done(id);
+  ws = (await app.excel(`/api/kho/out/${id}/excel`)).worksheets[0];
+  const [y, m, d] = TODAY.split('-');
+  assert.deepEqual(['A1', 'A2', 'A3'].map((c) => ws.getCell(c).value), ['PHIẾU XUẤT KHO', `Ngày ${d} tháng ${m} năm ${y}`, 'Dự Án: Máy F']);
+  assert.deepEqual(ws.getRow(4).values.slice(1), ['STT', 'Tên vật tư', 'Ngày về', 'SLN', 'Ngày xuất', 'SLX', 'Người oder', 'Ghi chú']);
+  const at = (r) => ws.getRow(r).values.slice(1).map((v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v));
+  assert.deepEqual(at(5), [1, 'Món PX-1', '2026-02-01', 3, TODAY, 3, 'Bình', 'Xuất cho Tổ điện. Giao trước 15 giờ']);
+  assert.deepEqual(at(6).slice(0, 7), [2, 'Món PX-1', '2026-02-08', 3, TODAY, 1, 'Bình']);
+  assert.equal(ws.getCell(`A${4 + ISSUE_ROWS}`).value, 17);
+  assert.equal(ws.getCell(`A${5 + ISSUE_ROWS}`).value, null);
+  const many = { by: 'A', taker: 'A', note: '', state: 'wait', doneDay: '', lines: Array.from({ length: 20 }, (_, i) => ({ name: `M${i}`, code: `C${i}`, qty: 1, project: '', cross: false, picks: [] })) };
+  assert.deepEqual([issueRows(many).length, issueRows(many)[3].name, issueRows(many)[3].note], [20, 'M3 C3', '']);
+});
+
+test('tồn đầu lấy từ Google Sheet đúng một lần, sau đó mọi nơi dùng số của app', async () => {
+  const own = await open();
+  const kho = async () => (await own.api('GET', '/api/kho')).data;
+  assert.equal((await own.api('GET', '/api/stock')).data.items.find((i) => i.code === 'TD-1').qty, 7);
+  const look = (await own.api('POST', '/api/kho/open', { source: 'kho1' })).data;
+  assert.deepEqual([look.count, look.empty, look.doubt.map((x) => x.code)], [2, 1, ['TD-2']]);
+  assert.equal((await kho()).rows.length, 0, 'xem trước thì chưa ghi gì');
+  assert.equal((await own.api('POST', '/api/kho/open', { source: 'kho1', go: true, by: 'Kho', skip: [look.doubt[0].id] })).data.count, 1);
+  assert.equal((await own.api('POST', '/api/kho/open', { source: 'kho1', go: true, by: 'Kho' })).status, 409);
+  const { rows: all, opened } = await kho();
+  assert.deepEqual([all.map((r) => [r.code, r.left, r.places]), opened.length], [[['TD-1', 7, ['Thùng A1']]], 1]);
+  await own.api('POST', '/api/kho/out', { ...ASK, project: 'Máy A', now: true, lines: [{ id: all[0].id, qty: 2 }] });
+  const stock = (await own.api('GET', '/api/stock?now')).data;
+  assert.deepEqual([stock.items.length, stock.items[0].qty, stock.connected], [1, 5, true]);
+  assert.equal((await own.api('GET', '/api/stock?sheet')).data.stocks[0].count, 3, 'mục Cài đặt vẫn xem được Google Sheet');
+  await own.api('POST', '/api/kho/out/1/cancel', { by: 'Kho' });
+  await own.api('POST', `/api/kho/in/${opened[0].id}/cancel`, { by: 'Kho' });
+  assert.equal((await own.api('GET', '/api/stock')).data.items.length, 3, 'hủy tồn đầu thì trở lại số của Google Sheet');
+});
+
+test('khôi phục bản sao lưu ra đúng số tồn; bản cũ chưa có phần kho thì kho trống', async () => {
+  const own = await open();
+  const put = (qty) => own.api('POST', '/api/kho/in', { by: 'Kho', day: TODAY, lines: [{ name: 'Món', code: 'SL-1', unit: 'Cái', qty, project: 'P' }] });
+  await put(5);
+  const [{ id }] = (await own.api('GET', '/api/kho')).data.rows;
+  await own.api('POST', '/api/kho/out', { ...ASK, project: 'P', now: true, lines: [{ id, qty: 2 }] });
+  own.server.backup.daily();
+  const { items: [{ name }] } = own.server.backup.list();
+  await put(100);
+  own.server.backup.restore(name);
+  const { rows: all } = (await own.api('GET', '/api/kho')).data;
+  assert.deepEqual(all.map((r) => r.left), [3]);
+  assert.equal((await own.api('GET', '/api/kho/out')).data[0].lines[0].picks[0].qty, 2);
+  const { dir } = own.server.backup.list();
+  const { DatabaseSync } = await import('node:sqlite');
+  const old = new DatabaseSync(path.join(dir, name));
+  for (const t of ['stock_in', 'stock_lots', 'stock_out', 'stock_out_lines', 'stock_picks']) old.exec(`DROP TABLE ${t}`);
+  old.close();
+  own.server.backup.restore(name);
+  assert.deepEqual((await own.api('GET', '/api/kho')).data.rows, []);
+  assert.ok(readdirSync(dir).some((f) => f.includes('truoc-khoi-phuc')), 'vẫn có bản an toàn để quay lại');
+});
+
+/** Tìm mọi dấu vết của giá trong dữ liệu trả về. Giá dùng để thử là số lạ, không trùng số nào khác. */
+const PRICE = 7654321;
+const leaks = (x) => { const s = JSON.stringify(x); return [/"(price|prices|cost|unpriced)"/, /7654321|7\.654\.321|15308642|15\.308\.642/, /đơn giá/i].filter((re) => re.test(s)).map(String); };
+async function leaksIn(wb) {
+  const found = [];
+  wb.eachSheet((ws) => ws.eachRow((row) => row.eachCell((c) => { const s = JSON.stringify([c.value, c.result]); if (/7654321|15308642|7\.654\.321|15\.308\.642|đơn giá|thành tiền|tổng tiền|chưa có giá/i.test(s)) found.push(`${ws.name}!${c.address} ${s}`); })));
+  return found;
+}
+async function priced(call) {
+  const r = await sent(call, 'Máy giá', [line('Biến tần', 'G-1', 2, { price: PRICE, supplier: 'NCC', note: 'đơn giá 7.654.321 đ. Gấp' }), line('Cáp', 'G-2', 1)]);
+  const { data: o } = await call('POST', '/api/orders', { date: TODAY, supplier: 'NCC', lines: [{ requestId: r.id, uid: r.lines[0].uid, qty: 2, price: PRICE }] });
+  await call('PUT', `/api/orders/${o.id}`, { number: o.number, date: o.date, supplier: o.supplier, due: '', note: '', version: o.version, items: [{ requestId: r.id, uid: r.lines[0].uid, qty: 1, price: PRICE + 1 }] });
+  return { r, o };
+}
+const PLACES = ({ r, o }) => ['/api/requests', `/api/requests/${r.id}`, `/api/projects/requests?name=${encodeURIComponent('Máy giá')}`, '/api/projects', '/api/to-buy', '/api/orders', `/api/orders/${o.id}`, '/api/history', '/api/kits', '/api/trash', '/api/data-check', '/api/catalog', '/api/stock?now', '/api/kho', '/api/kho/coming', '/api/kho/in', '/api/kho/out'];
+const FILES = ({ r, o }) => [`/api/requests/${r.id}/excel?price`, `/api/requests/${r.id}/excel`, `/api/projects/excel?name=${encodeURIComponent('Máy giá')}`, `/api/orders/${o.id}/excel`, '/api/to-buy/excel', '/api/kho/excel'];
+
+test('bật đăng nhập: máy chủ không trả giá cho tài khoản Thủ kho ở bất cứ địa chỉ nào, người khác vẫn thấy như cũ', async () => {
+  const own = await open();
+  const admin = own.call({ Cookie: (await own.api('POST', '/api/auth/setup', { username: 'quantri', name: 'Quản Trị', password: 'mat-khau-9' })).cookie });
+  const login = async (username, roles) => {
+    assert.equal((await admin('POST', '/api/users', { username, name: username, roles, password: 'mat-khau-9' })).status, 200);
+    return (await own.api('POST', '/api/auth/login', { username, password: 'mat-khau-9' })).cookie;
+  };
+  const [kho, mua, denghi, duyet] = [await login('thukho', ['stock']), await login('muahang', ['buy']), await login('denghi', ['request']), await login('duyet', ['approve'])];
+  const at = await priced(admin);
+  for (const url of PLACES(at)) {
+    const { status, data } = await own.call({ Cookie: kho })('GET', url);
+    assert.equal(status, 200, url);
+    assert.deepEqual(leaks(data), [], `lộ giá ở ${url}`);
+  }
+  // Mọi địa chỉ GET trong server.js phải có mặt ở trên hoặc trong danh sách không liên quan tới giá, để địa chỉ thêm sau không bị quên.
+  const known = [...PLACES(at).map((u) => u.split('?')[0].replace(/\d+/g, '1')), ...['app', 'auth', 'users', 'requests/1/approval', 'config', 'pending-images', 'variants/lost-images', 'departments', 'brands', 'devices/arrange', 'orders/next', 'backups', 'sync', 'shared', 'updates', 'ai', 'ai/log', 'zalo', 'kho/waiting', 'kho/moves'].map((x) => `/api/${x}`)];
+  const declared = [...readFileSync(new URL('../server.js', import.meta.url), 'utf8').matchAll(/\['GET', \/\^(\S+?)\$\/,/g)].map((m) => m[1].replaceAll('\\/', '/').replaceAll('(\\d+)', '1'));
+  assert.ok(declared.length > 25);
+  assert.deepEqual(declared.filter((u) => !known.includes(u)), [], 'địa chỉ mới chưa được xét có lộ giá không');
+  for (const url of FILES(at)) assert.deepEqual(await leaksIn(await own.excel(url, { Cookie: kho })), [], `file lộ giá: ${url}`);
+  assert.equal((await fetch(`${own.base}/api/projects/excel?merged&name=${encodeURIComponent('Máy giá')}`, { headers: { Cookie: kho } })).status, 403);
+  for (const [who, cookie] of Object.entries({ mua, denghi, duyet })) assert.equal((await own.call({ Cookie: cookie })('GET', `/api/requests/${at.r.id}`)).data.lines[0].price, PRICE + 1, who);
+  assert.ok((await leaksIn(await own.excel(FILES(at)[2], { Cookie: mua }))).length > 5, 'người mua vẫn có giá trong file');
+  // Danh sách giữ sẵn: người mua đọc trước, thủ kho đọc sau với dấu của người mua, vẫn không nhận bản có giá.
+  const first = await fetch(`${own.base}/api/requests`, { headers: { Cookie: mua } });
+  const again = await fetch(`${own.base}/api/requests`, { headers: { Cookie: kho, 'If-None-Match': first.headers.get('etag') } });
+  assert.equal(again.status, 200);
+  assert.deepEqual(leaks(await again.json()), []);
+  assert.equal((await own.call({ Cookie: kho })('POST', '/api/ai/chat', { messages: [] })).status, 403);
+
+  // Ai làm được gì trong kho.
+  const by = Object.fromEntries(Object.entries({ kho, mua, denghi, duyet }).map(([k, c]) => [k, own.call({ Cookie: c })]));
+  const lineIn = { day: TODAY, role: 'stock', lines: [{ name: 'Món', code: 'Q-1', unit: 'Cái', qty: 9, project: 'P' }] };
+  assert.deepEqual(await Promise.all(['kho', 'mua', 'denghi', 'duyet'].map(async (k) => (await by[k]('POST', '/api/kho/in', lineIn)).status)), [200, 200, 403, 403]);
+  const docs = (await by.kho('GET', '/api/kho/in')).data;
+  assert.deepEqual(docs.map((d) => [d.by, d.role]).sort(), [['muahang', 'buy'], ['thukho', 'stock']], 'vai trò ghi trong sổ là vai trò tài khoản thật có');
+  const [row] = (await by.kho('GET', '/api/kho')).data.rows;
+  const want = { ...ASK, project: 'P', lines: [{ id: row.id, qty: 1 }] };
+  const asks = {};
+  for (const k of ['denghi', 'mua', 'kho', 'duyet']) asks[k] = await by[k]('POST', '/api/kho/out', want);
+  assert.deepEqual(Object.values(asks).map((x) => x.status), [200, 200, 200, 403]);
+  assert.equal((await by.denghi('POST', '/api/kho/out', { ...want, now: true })).status, 403);
+  assert.equal((await by.denghi('POST', `/api/kho/out/${asks.denghi.data.id}/done`, {})).status, 403);
+  assert.equal((await by.denghi('POST', `/api/kho/out/${asks.mua.data.id}/cancel`, {})).status, 403, 'yêu cầu của người khác');
+  assert.equal((await by.mua('POST', `/api/kho/out/${asks.mua.data.id}/cancel`, {})).status, 200);
+  assert.equal((await by.kho('POST', `/api/kho/out/${asks.denghi.data.id}/done`, {})).status, 200);
+  assert.equal((await by.denghi('POST', `/api/kho/out/${asks.denghi.data.id}/cancel`, {})).status, 403, 'đã xuất thì chỉ thủ kho hủy');
+  assert.equal((await by.mua('POST', `/api/kho/in/${docs[0].id}/cancel`, {})).status, 403);
+  assert.equal((await by.mua('POST', '/api/kho/open', { source: 'kho1' })).status, 403);
+  assert.equal((await by.kho('GET', '/api/kho/out')).data.find((o) => o.id === asks.denghi.data.id).by, 'denghi', 'người yêu cầu là tài khoản đang dùng, không theo tên gửi lên');
+});
+
+test('chưa bật đăng nhập: trang ở vai trò Thủ kho cũng không nhận giá, và không ghi đè mất giá đã có', async () => {
+  const own = await open();
+  const at = await priced(own.api);
+  const kho = own.call({ 'X-Vai-Tro': 'stock' });
+  for (const url of PLACES(at)) assert.deepEqual(leaks((await kho('GET', url)).data), [], `lộ giá ở ${url}`);
+  for (const url of FILES(at)) assert.deepEqual(await leaksIn(await own.excel(`${url}${url.includes('?') ? '&' : '?'}vai-tro=stock`)), [], `file lộ giá: ${url}`);
+  const { data: bare } = await kho('GET', `/api/requests/${at.r.id}`);
+  assert.equal(bare.lines[0].note, 'Gấp', 'câu "đơn giá" app tự thêm vào ghi chú cũng bỏ');
+  assert.equal((await kho('PUT', `/api/requests/${at.r.id}`, bare)).status, 403);
+  assert.equal((await own.api('PUT', `/api/requests/${at.r.id}`, bare)).status, 200);
+  assert.equal((await own.api('GET', `/api/requests/${at.r.id}`)).data.lines[0].price, PRICE + 1, 'bản không có giá được lưu lại thì giá cũ vẫn còn');
+});
