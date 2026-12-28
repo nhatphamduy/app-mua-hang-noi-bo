@@ -6,12 +6,14 @@ import { matchLine, nameOf } from './match.js';
 import { projectKey, requestName } from './status.js';
 import { unitOf } from './units.js';
 import { linkedLines, planHands, samePaper, sameThing, supplierKey, waitKey } from './receive-plan.js';
+import { PDF_PAGES, pdfPages, photoGray, slipReader } from './slip-load.js';
 import { NO_PROJECT, chip, empty, field, formDialog, guard, has, ident, myName, num, pic, projectFilter, roleName, searchBox } from './kho-parts.js';
 
-const FILES = 'image/*,.xlsx,.xlsm,.csv';
+const FILES = 'image/*,.pdf,.xlsx,.xlsm,.csv';
 const MAX_PHOTOS = 10;
 /** Đủ nét để đọc chữ nhỏ trên phiếu A4. */
 const PHOTO = { max: 2400, url: '/api/kho/photo' };
+const PART = { name: 'tên', code: 'mã', unit: 'đơn vị', qty: 'số lượng' };
 
 /** Hủy một phiếu nhập ghi nhầm. Trả về true nếu đã hủy. */
 export async function cancelReceipt(d) {
@@ -121,11 +123,17 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
   const extra = [];
   const box = h('div', { class: 'order-items' });
   const flat = catalog.devices.flatMap((d) => d.variants.map((v) => ({ name: nameOf(d, v), code: v.code, brand: v.brand, spec: v.spec, unit: d.unit, sid: v.sid, image: v.image })));
-  /** Thêm một dòng. from: món đã biết; typed: chữ gõ hoặc đọc từ file; near: các món gần giống trong danh mục để người dùng chọn. */
-  const add = ({ from = null, typed = {}, qty = '', near = [] }, quiet = false) => {
-    const x = { from, near, picks: new Map(), links: h('div', { class: 'kho-links' }), qty: h('input', { class: 'in', type: 'number', min: 0, step: 'any', required: true, value: qty || '', 'data-col': 'qty', placeholder: 'Số', 'aria-label': `Số nhập${from ? ` của ${from.name}` : ''}` }) };
+  /** Ô gõ tay của một dòng. */
+  const byHand = (x, typed) => Object.assign(x, { from: null, spec: typed.spec || '', name: text(typed.name || '', 'Tên món', { required: true }), code: text(typed.code || '', 'Mã hàng'), brand: text(typed.brand || '', 'Hãng', { list: 'dl-brand' }) });
+  /**
+   * Thêm một dòng. from: món đã biết; typed: chữ gõ hoặc đọc từ phiếu; near: các món gần giống trong danh mục để người dùng chọn.
+   * read: dòng đọc từ ảnh, { photo, cuts, why }; why là những chỗ đọc chưa chắc, còn chỗ nào chưa xem thì chưa xác nhận được phiếu.
+   */
+  const add = ({ from = null, typed = {}, qty = '', near = [], read = null }, quiet = false) => {
+    const x = { from, near, typed, read, picks: new Map(), links: h('div', { class: 'kho-links' }), qty: h('input', { class: 'in', type: 'number', min: 0, step: 'any', required: true, value: qty || '', 'data-col': 'qty', placeholder: 'Số', 'aria-label': `Số nhập${from ? ` của ${from.name}` : ''}` }) };
     x.unit = text(unitOf(from?.unit || typed.unit || '') || 'Cái', 'Đơn vị', { list: 'dl-unit', maxlength: 50 });
-    if (!from) Object.assign(x, { spec: typed.spec || '', name: text(typed.name || '', 'Tên món', { required: true }), code: text(typed.code || '', 'Mã hàng'), brand: text(typed.brand || '', 'Hãng', { list: 'dl-brand' }) });
+    if (!from) byHand(x, typed);
+    if (read?.why.has('qty')) x.qty.placeholder = 'Gõ số';
     extra.push(x);
     if (quiet) return;
     draw();
@@ -147,16 +155,28 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     }), ...(asked && rest > 0 && offers.some((o) => o.on) ? [h('p', { class: 'muted' }, `Còn ${num(rest)} ${unit} dư, vào kho mà không thuộc phiếu nào.`)] : []));
   });
   const nearBox = (x) => x.near.length > 0 && h('div', { class: 'slip-near' }, h('small', {}, 'Trong danh mục có món gần giống:'),
-    x.near.map((v) => h('button', { type: 'button', class: 'kho-hit', onclick: () => { x.from = v; x.near = []; draw(); } }, v.image && thumb(v.image, '', v.name), h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))))),
+    x.near.map((v) => h('button', { type: 'button', class: 'kho-hit', onclick: () => { x.from = v; x.near = []; for (const k of ['name', 'code']) x.read?.why.delete(k); draw(); } }, v.image && thumb(v.image, '', v.name), h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))))),
     textBtn('close', 'Không phải các món này', 'Giữ nguyên như đã đọc', () => { x.near = []; draw(); }));
+  /** Ảnh cắt từ phiếu của đúng dòng này, và những chỗ app đọc chưa chắc. */
+  const cutOf = ({ kind, w, h: tall, px }, why) => {
+    const canvas = h('canvas', { width: w, height: tall, class: why.has(kind) ? 'doubt' : '', title: `Ô ${PART[kind]} trên phiếu`, style: `width:${Math.round(w / 2)}px` });
+    const data = new ImageData(w, tall);
+    for (let i = 0, j = 0; i < px.length; i += 1, j += 4) { data.data[j] = px[i]; data.data[j + 1] = px[i]; data.data[j + 2] = px[i]; data.data[j + 3] = 255; }
+    canvas.getContext('2d').putImageData(data, 0, 0);
+    return canvas;
+  };
+  const readBox = (x) => x.read && h('div', { class: 'slip-read' }, h('div', { class: 'slip-cuts' }, h('small', {}, 'Trên phiếu:'), x.read.cuts.map((c) => cutOf(c, x.read.why))),
+    x.read.why.size > 0 && h('div', { class: 'slip-doubt' }, icon('alert'), h('span', { class: 'grow' }, `Hãy xem lại ${['name', 'code', 'unit', 'qty'].filter((k) => x.read.why.has(k)).map((k) => PART[k]).join(', ')}.${x.read.why.has('code') ? x.read.fresh ? ' Mã này chưa có trong danh mục.' : x.near.length ? ' Danh mục có món gần giống, hãy chọn ở dưới.' : '' : ''}`),
+      x.from && textBtn('close', 'Không phải món này', 'Ghi đúng chữ đọc được trên phiếu', () => { byHand(x, x.typed); draw(); }),
+      textBtn('check', 'Đã xem, đúng', 'Dòng này đã khớp với phiếu', () => { if (!(Number(x.qty.value) > 0)) { x.qty.focus(); toast('Hãy gõ số lượng trên phiếu.', { bad: true }); return; } x.read.why.clear(); draw(); })));
   const drop = (x) => iconBtn('close', 'Bỏ dòng này', () => { extra.splice(extra.indexOf(x), 1); draw(); }, 'del');
   const draw = () => {
     box.replaceChildren(
       ...linked.map(({ x, input, warn }) => h('article', { class: 'order-item' }, pic(x), h('div', { class: 'info' }, ident(x)),
         h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }, `${x.project || 'Chưa ghi dự án'} · #${x.requestId}`), input, h('small', {}, `/ ${num(x[part] || x.left || x.ready)} ${unitOf(x.unit)}`), warn)))),
-      ...extra.map((x) => h('article', { class: 'order-item kho-hand' }, x.from ? pic(x.from) : h('span', { class: 'no-pic' }),
+      ...extra.map((x) => h('article', { class: `order-item kho-hand${x.read?.why.size ? ' unsure' : ''}` }, x.from ? pic(x.from) : h('span', { class: 'no-pic' }),
         x.from ? h('div', { class: 'info' }, ident(x.from)) : h('div', { class: 'kho-hand-item' }, x.name, x.code, x.brand),
-        h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }), x.qty, h('span', { class: 'kho-unit' }, x.unit), drop(x)), x.links, nearBox(x)))));
+        h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }), x.qty, h('span', { class: 'kho-unit' }, x.unit), drop(x)), readBox(x), x.links, nearBox(x)))));
     showLinks();
     look();
   };
@@ -197,7 +217,7 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     const p = photos[shown];
     slipBox.replaceChildren(...(p ? [h('button', { type: 'button', class: 'slip-big', title: 'Bấm để phóng to', onclick: () => showPhoto(p.url) }, h('img', { src: p.url, alt: `Ảnh phiếu giao ${shown + 1}` })),
       h('div', { class: 'slip-thumbs' }, photos.map((x, i) => h('button', { type: 'button', class: i === shown ? 'on' : '', 'aria-label': `Ảnh phiếu ${i + 1}`, onclick: () => { shown = i; drawPhotos(); } }, h('img', { src: x.url, alt: '' }))),
-        textBtn('trash', 'Bỏ ảnh', 'Bỏ ảnh đang xem', () => { URL.revokeObjectURL(p.url); photos.splice(shown, 1); drawPhotos(); }, 'del'))] : []));
+        textBtn('trash', 'Bỏ ảnh', 'Bỏ ảnh đang xem và các dòng đọc từ ảnh này', () => dropPhoto(p), 'del'))] : []));
   };
   const readSheet = async (file) => {
     const res = await fetch('/api/kho/read', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
@@ -211,14 +231,84 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     draw();
     toast(`Đã điền ${data.lines.length} dòng từ file${data.cut ? ', file quá dài nên chưa đủ' : ''}. Hãy kiểm tra từng dòng với phiếu.`);
   };
+  const dropPhoto = (p) => {
+    URL.revokeObjectURL(p.url);
+    photos.splice(photos.indexOf(p), 1);
+    const mine = extra.filter((x) => x.read?.photo === p);
+    for (const x of mine) extra.splice(extra.indexOf(x), 1);
+    drawPhotos();
+    drawReading();
+    if (mine.length) { draw(); toast(`Đã bỏ ảnh và ${mine.length} dòng đọc từ ảnh đó`); }
+  };
+
+  // ---- Đọc chữ trên ảnh. Chạy ngay trên máy đang mở trang, không gửi ảnh đi đâu.
+  const reader = slipReader();
+  const reading = h('div', { class: 'slip-warn', role: 'status' });
+  const busy = () => photos.some((p) => p.part !== undefined);
+  /** Mỗi ảnh một dòng: đang đọc tới đâu, mờ quá, hay không thấy bảng. */
+  const drawReading = () => reading.replaceChildren(...photos.filter((p) => p.part !== undefined || p.trouble).map((p) => {
+    const name = photos.length > 1 ? `Ảnh ${photos.indexOf(p) + 1}` : 'Ảnh phiếu';
+    if (p.part !== undefined) return h('div', { class: 'slip-reading' }, h('span', {}, `${name}: đang đọc ${Math.round(p.part * 100)}%`), h('progress', { max: 1, value: p.part }), textBtn('close', 'Thôi đọc', 'Dừng đọc, nhập tay theo ảnh', () => { for (const x of photos) delete x.part; reader.stop(); drawReading(); }));
+    return h('div', { class: 'slip-reading' }, h('p', { class: 'warn-text' }, icon('alert'), `${name}: ${p.trouble}`), p.blurry && textBtn('search', 'Vẫn đọc thử', 'Dòng nào đọc ra cũng phải xem lại', () => readPhoto(p, true)));
+  }));
+  /** Các món để so mã: món dự án này đang chờ trước, rồi món phiếu khác đang chờ, rồi cả danh mục. Mỗi món một lần. */
+  const knownItems = () => {
+    const at = projectKey(target());
+    const list = [];
+    const sids = new Set();
+    for (const x of [...coming.filter((c) => projectKey(c.project) === at), ...coming, ...flat]) {
+      if (!x.code || (x.sid ? sids.has(x.sid) : list.some((k) => sameThing(k, x)))) continue;
+      if (x.sid) sids.add(x.sid);
+      list.push(x);
+    }
+    return list;
+  };
+  const readPhoto = async (p, force = false) => {
+    Object.assign(p, { part: 0, trouble: '', blurry: false });
+    drawReading();
+    try {
+      const r = await reader.read(p.gray, { words: p.words, known: knownItems(), force, step: (part) => { if (p.part === undefined) return; p.part = part; drawReading(); } });
+      if (!photos.includes(p) || p.part === undefined) return;
+      if (r.blurry && !force) Object.assign(p, { blurry: true, trouble: 'ảnh mờ nên app chưa đọc. Hãy chụp lại gần hơn, giữ chắc tay, đủ sáng.' });
+      else if (!r.lines.length) p.trouble = 'app không thấy bảng hàng. Hãy chụp trọn tờ phiếu, hoặc nhập tay theo ảnh.';
+      else if (r.missed) p.trouble = `phiếu có vẻ có ${r.lines.length + r.missed} dòng mà app chỉ đọc được ${r.lines.length}. Hãy so với phiếu rồi thêm dòng còn thiếu.`;
+      for (const l of r.lines) {
+        const why = new Set(l.why);
+        add({ from: l.item && { ...l.item, unit: l.unit || l.item.unit }, typed: { name: l.name, code: l.code, unit: l.unit }, qty: why.has('qty') ? '' : l.qty, near: l.near, read: { photo: p, cuts: l.cuts, why, fresh: !l.item && !l.near.length && Boolean(l.code) } }, true);
+      }
+      if (r.slip && !slip.value.trim()) slip.value = r.slip;
+      if (r.supplier && !supplier.value.trim()) supplier.value = suppliers.find((x) => supplierKey(x) === supplierKey(r.supplier)) || r.supplier;
+      checkPaper();
+      draw();
+      const doubt = r.lines.filter((l) => l.why.length).length;
+      if (r.lines.length) toast(`Đã điền ${r.lines.length} dòng từ ảnh${doubt ? `, ${doubt} dòng cần xem lại` : ''}. Hãy so từng dòng với phiếu.`);
+    } catch (e) {
+      if (!e.stopped) p.trouble = e.message;
+    } finally {
+      delete p.part;
+      drawReading();
+    }
+  };
+  /** Giữ một ảnh phiếu rồi đọc nó. */
+  const keep = (blob, gray, words = null) => {
+    const p = { file: blob, url: URL.createObjectURL(blob), name: '', gray, words };
+    photos.push(p);
+    shown = photos.length - 1;
+    drawPhotos();
+    readPhoto(p);
+  };
+  const full = () => { if (photos.length >= MAX_PHOTOS) throw new Error(`Một phiếu nhập kèm tối đa ${MAX_PHOTOS} ảnh.`); };
   const take = guard(async (files) => {
     for (const f of files) {
       if (/\.(xlsx|xlsm|csv)$/i.test(f.name)) { await readSheet(f); continue; }
-      if (photos.length >= MAX_PHOTOS) throw new Error(`Một phiếu nhập kèm tối đa ${MAX_PHOTOS} ảnh.`);
-      await createImageBitmap(f).then((b) => b.close()).catch(() => { throw new Error(`Không đọc được "${f.name}". App nhận ảnh PNG, JPG và file Excel, CSV.`); });
-      photos.push({ file: f, url: URL.createObjectURL(f), name: '' });
-      shown = photos.length - 1;
-      drawPhotos();
+      full();
+      if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+        const { pages, cut } = await pdfPages(f);
+        for (const p of pages) { full(); keep(p.blob, p.gray, p.words); }
+        if (cut) toast(`File PDF dài, app chỉ đọc ${PDF_PAGES} trang đầu.`, { bad: true });
+        continue;
+      }
+      keep(f, await photoGray(f).catch(() => { throw new Error(`Không đọc được "${f.name}". App nhận ảnh PNG, JPG và file PDF, Excel, CSV.`); }));
     }
   });
   const pick = h('button', { type: 'button', class: 'btn', onclick: async () => take(await chooseFile(FILES, { multiple: true })) }, icon('image'), 'Tải ảnh hoặc file phiếu');
@@ -230,7 +320,7 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
   };
   const main = h('div', { class: 'slip-main', oninput: (e) => { if (e.target !== find) changed(); }, onchange: (e) => { if (e.target === project) look(); } },
     h('div', { class: 'kho-fields' }, project && field('Dự án', project), field('Nhà cung cấp', supplier), field('Số phiếu giao', slip), field('Ngày về', day), who.input && field('Người nhập', who.input), field('Ghi chú', note)), paper,
-    h('div', { class: 'slip-pick' }, pick, h('small', { class: 'muted' }, 'File Excel, CSV: app điền sẵn các dòng. Ảnh: app giữ kèm phiếu, bạn nhập tay theo ảnh.')),
+    h('div', { class: 'slip-pick' }, pick, h('small', { class: 'muted' }, 'Ảnh chụp, PDF, Excel, CSV. App tự điền các dòng để bạn kiểm tra, không gửi phiếu đi đâu. Ảnh cần rõ và trọn tờ phiếu.')), reading,
     box, h('div', { class: 'kho-add' }, h('div', { class: 'search' }, icon('search'), find), found),
     h('p', { class: 'muted' }, 'Đây là bản nháp. Bấm Xác nhận thì hàng mới vào kho và phiếu mua mới ghi "Về".'));
   const body = h('div', { class: 'slip-body', onpaste: (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); take(files); } } }, slipBox, main);
@@ -238,6 +328,9 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
 
   const started = () => extra.length > 0 || photos.length > 0;
   const asked = formDialog(home ? `Nhập hàng vào ${home}` : 'Nhập hàng', 'wide', { icon: 'check', label: 'Xác nhận nhập hàng' }, () => body, async () => {
+    if (busy()) throw new Error('App đang đọc ảnh. Chờ đọc xong hoặc bấm Thôi đọc.');
+    const doubt = extra.filter((x) => x.read?.why.size).length;
+    if (doubt) throw new Error(`Còn ${doubt} dòng cần xem lại. So với phiếu rồi bấm "Đã xem, đúng" ở từng dòng.`);
     const plans = plan();
     const lines = [...linked.map(({ x, input }) => ({ requestId: x.requestId, uid: x.uid, from: x.issued, stocked: x.stocked, qty: Number(input.value) })).filter((x) => x.qty > 0), ...linkedLines(plans),
       ...extra.map((x, i) => ({ x, qty: Number(x.qty.value) > 0 ? plans[i].rest : Number(x.qty.value), whole: plans[i].offers.some((o) => o.qty > 0) })).filter(({ qty, whole }) => qty > 0 || !whole).map(({ x, qty }) => ({ ...factsOf(x), project: target(), qty }))];
@@ -256,6 +349,7 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
   drawPhotos();
   (project || supplier).focus();
   const ok = await asked;
+  reader.stop();
   for (const p of photos) URL.revokeObjectURL(p.url);
   if (ok) toast(`Đã nhập hàng${home ? ` vào ${home}` : ''}`, { action: 'Xem kho', onAction: () => { location.hash = '#/kho'; } });
   return Boolean(ok);
