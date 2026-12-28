@@ -74,6 +74,8 @@ export function formDialog(title, cls, action, make, submit, { unsaved } = {}) {
     enterMovesDown(form);
     const dlg = openDialog(title, cls, form);
     dlg.addEventListener('close', () => resolve(result));
+    // Không có dòng này thì con trỏ nằm ở nút Đóng, gõ vào không ra gì. Điện thoại thì để yên, kẻo bàn phím che nửa màn hình.
+    if (matchMedia('(pointer: fine)').matches) [...form.querySelectorAll('input:not([type=checkbox]),textarea')].find((x) => !x.value)?.focus();
     if (!unsaved) return;
     const leave = async () => { const ask = unsaved(); if (!ask || await confirmBox('Bỏ bản nháp này?', ask, 'Bỏ', { cancel: 'Ở lại' })) dlg.close(); };
     dlg.querySelector('.dlg-head .icon').replaceWith(iconBtn('close', 'Đóng', leave));

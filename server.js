@@ -668,13 +668,13 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting(), mark: `${boot}.${store.turn()}` })],
     ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
     ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
-    ['GET', /^\/api\/kho\/in$/, (req) => { const name = URL.parse(req.url, 'http://x').searchParams.get('project'); return name === null ? warehouse.inDocs() : warehouse.inDocs().filter((d) => d.lines.some((l) => projectKey(l.project) === projectKey(name))); }],
+    ['GET', /^\/api\/kho\/in$/, (req) => warehouse.inDocs(URL.parse(req.url, 'http://x').searchParams.get('project'))],
     ['POST', /^\/api\/kho\/in$/, async (req) => ({ id: await khoWrite(req, (input) => warehouse.receive({ ...input, photos: photosOf(input.photos) }, keeperOf(req, input), localDay())) })],
     ['POST', /^\/api\/kho\/photo$/, takeImage],
     // Đọc file Excel, CSV của nhà cung cấp để điền sẵn cửa sổ nhập hàng. Chỉ trả tên, mã, hãng, quy cách, đơn vị, số lượng; không trả giá.
     ['POST', /^\/api\/kho\/read$/, async (req) => { const table = await tableIn(req); return slipLines(table); }],
     ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { await khoWrite(req, (input) => warehouse.cancelIn(Number(id), keeperOf(req, input), input)); return { ok: true }; }],
-    ['GET', /^\/api\/kho\/out$/, (req) => { const name = URL.parse(req.url, 'http://x').searchParams.get('project'); const mine = (p) => projectKey(p) === projectKey(name); return name === null ? warehouse.outDocs() : warehouse.outDocs().filter((d) => mine(d.project) || d.lines.some((l) => mine(l.project))); }],
+    ['GET', /^\/api\/kho\/out$/, (req) => warehouse.outDocs(URL.parse(req.url, 'http://x').searchParams.get('project'))],
     ['POST', /^\/api\/kho\/out$/, async (req) => ({ id: await khoWrite(req, (input) => {
       if (input.now === true && auth.enabled() && !may(req.user, 'stock')) throw new HttpError(403, 'Chỉ thủ kho xuất hàng ngay được.');
       return warehouse.ask(input, keeperOf(req, input), localDay());

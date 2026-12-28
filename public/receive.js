@@ -360,7 +360,6 @@ export async function receiveDialog({ project: home }) {
   }, { unsaved: () => started() && `Bản nháp có ${extra.length} dòng và ${photos.length} ảnh, chưa ghi vào kho.` });
   draw();
   drawPhotos();
-  supplier.focus();
   const ok = await asked;
   reader.stop();
   for (const p of photos) URL.revokeObjectURL(p.url);
