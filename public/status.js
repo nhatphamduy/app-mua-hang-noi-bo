@@ -122,7 +122,7 @@ export const projectKey = (name) => fold(name).replace(/\s+/g, ' ').trim();
 /** Tên phiếu: tên người dùng đặt, chưa đặt thì là số phiếu. */
 export const requestName = (id, title) => title || `Phiếu #${id}`;
 
-export function groupProjects(requests, saved) {
+export function groupProjects(requests, saved, stock = []) {
   const groups = new Map(saved.map((p) => [projectKey(p.name), { name: p.name, closed: p.closed, at: p.createdAt, requests: [] }]));
   for (const r of requests) {
     const key = projectKey(r.header.project);
@@ -131,5 +131,11 @@ export function groupProjects(requests, saved) {
     g.requests.push(r);
     if (r.updatedAt > g.at) g.at = r.updatedAt;
   }
+  for (const { name, gone } of stock) {
+    const key = projectKey(name);
+    if (!groups.has(key)) groups.set(key, { name, closed: false, at: '', requests: [], gone });
+  }
   return [...groups.values()].sort((a, b) => (a.name === '') - (b.name === '') || b.at.localeCompare(a.at));
 }
+/** Đường tới trang một dự án. tab: 'phieu', 'kho', 'nhap', 'xuat'; trống thì trang tự chọn. */
+export const projectLink = (name, tab = '') => `#/project/${encodeURIComponent(name)}${tab && `/${tab}`}`;

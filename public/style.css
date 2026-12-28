@@ -19,6 +19,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand{display:block;padding:0 6px;margin-bottom:18px}
 .brand img{display:block;width:158px;height:32px;object-fit:cover;object-position:left}
 .side nav{display:grid;gap:2px;margin-bottom:auto}
+#role{display:grid;gap:1px;padding:8px 12px;margin-bottom:12px;border:1px solid #c9cfee;border-radius:10px;background:var(--navy-l);color:var(--navy);text-decoration:none;line-height:1.3}#role small{font-size:12px;color:var(--ink2)}#role b{font-weight:600}
+#role:hover{border-color:var(--navy)}
 .side nav a,.side-btn{position:relative;display:flex;align-items:center;gap:11px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;text-decoration:none;color:var(--ink2);font-weight:500;cursor:pointer;text-align:left}
 .side nav a svg,.side-btn svg{width:19px;height:19px;flex:none}
 .side nav a:hover,.side-btn:hover{background:var(--bg);color:var(--ink)}
@@ -730,6 +732,7 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 /* Màn hình vừa: thanh bên thu lại, chữ nằm dưới hình. */
 @media (max-width:1279px){
   .side{width:92px;padding:14px 8px}.brand{padding:0;margin-bottom:12px}.brand img{width:34px;height:34px;margin:0 auto}
+  #role{padding:7px 4px;margin-bottom:8px;text-align:center;font-size:12px}#role small{font-size:11px}
   .side nav a,.side-btn{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:6px 4px;font-size:12px;line-height:1.25;text-align:center}
   #nav-waiting,#nav-issues{position:absolute;top:4px;right:16px;margin:0}
   #account{padding:8px 0 0;justify-items:center;text-align:center}.who{flex-direction:column;gap:2px;white-space:normal}
@@ -739,7 +742,8 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media (max-width:700px){
   body{flex-direction:column}
   .side{width:auto;flex-direction:row;align-items:center;gap:6px;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
-  .brand{margin:0}.side nav{display:flex;margin:0}.side nav a,.side-btn{min-height:48px;padding:4px 8px;white-space:nowrap}
+  .brand{display:none}#role{position:sticky;left:0;z-index:2;flex:none;margin:0;box-shadow:-10px 0 0 var(--card),-10px 8px 0 var(--card),-10px -8px 0 var(--card);padding:6px 10px;white-space:nowrap}
+  .side nav{display:flex;margin:0}.side nav a,.side-btn{min-height:48px;padding:4px 8px;white-space:nowrap}
   #account{border:0;margin:0;padding:0 6px}
   .stage{min-height:0}#top-actions{padding:8px 14px}
 }
@@ -809,7 +813,13 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 .kho-row .need-qty{display:grid;justify-items:center;gap:1px}
 .no-pic{width:56px}
 .kho-where{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}.kho-where b{font-weight:500}
-.kho-project{width:auto;max-width:260px;margin-left:auto;flex:none}
+.kho-hint{margin:0 0 10px}
+.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--line2);overflow-x:auto;scrollbar-width:none}
+.tabs a{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-bottom:3px solid transparent;color:var(--ink2);font-weight:500;text-decoration:none;white-space:nowrap}.tabs a:hover{color:var(--ink)}
+.tabs a.on{border-color:var(--navy);color:var(--navy);font-weight:600}
+.tabs b{min-width:22px;padding:0 6px;border-radius:9px;background:#e7e9f1;color:var(--ink2);font-size:12px;line-height:19px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}.tabs b.wait{background:var(--red);color:#fff}
+.card-wait{display:flex;gap:8px;align-items:center;padding:10px 18px;border-top:1px solid var(--line);background:#fff6e0;color:#6b3c00;font-size:13px;font-weight:500;text-decoration:none}.card-wait:hover{text-decoration:underline}.card-wait svg{width:17px;height:17px;flex:none}.card-wait.late{background:#fbe3e1;color:var(--red)}
+.kho-hits{display:grid;gap:6px;margin-top:12px}.kho-hits:empty{display:none}.kho-hits h2{margin:8px 0 2px}.kho-hits a{text-decoration:none;color:inherit;min-height:52px}.kho-hits strong{min-width:110px;text-align:right;font-variant-numeric:tabular-nums}.hit-at{width:30%;overflow-wrap:anywhere}.hit-at b{font-weight:500}
 .kho-bar{position:sticky;bottom:16px;z-index:5;display:flex;gap:10px;align-items:center;margin-top:14px;padding:10px 12px 10px 18px;background:var(--card);border:1px solid var(--navy);border-radius:var(--r);box-shadow:var(--sh2);font-weight:600}
 .kho-open{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;margin-bottom:12px;background:var(--navy-l);border:1px solid #c9cfee;border-radius:var(--r)}.kho-open svg{width:20px;height:20px;flex:none}.kho-open .grow{min-width:200px}
 .kho-form{overflow:visible}
@@ -850,9 +860,10 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 }
 @media (max-width:700px){
   .kho-fields{grid-template-columns:1fr 1fr}.kho-hand-item{grid-template-columns:1fr 1fr}.kho-hand-item .in:first-child{grid-column:1/-1}
+  .kho-hits a{flex-wrap:wrap;gap:4px 12px}.kho-hits .grow{flex:1 0 calc(100% - 60px)}.hit-at{width:auto;flex:1 0 50%}.tabs a{padding:0 9px;gap:5px}.kho-doc-head .grow{flex:1 1 190px}
   .kho-row,.kho-row.pickable{gap:8px 10px;padding:10px 12px}.kho-doc-head{flex-wrap:wrap}.kho-bar{flex-wrap:wrap;bottom:8px}
   .with-slip{grid-template-columns:minmax(0,1fr)}.with-slip .slip-side{position:static}.slip-big img{max-height:40vh}
-  .chips:has(.kho-project){flex-wrap:wrap;overflow:visible}.kho-hand .order-lines>div{flex-wrap:wrap}.kho-hand .order-lines .grow{flex:1 0 100%}
+.kho-hand .order-lines>div{flex-wrap:wrap}.kho-hand .order-lines .grow{flex:1 0 100%}
 }
 /* Bản in phiếu xuất kho: chỉ in tờ phiếu, giấu phần còn lại của app. */
 .print-root{display:none}

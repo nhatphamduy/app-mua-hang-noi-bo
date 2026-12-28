@@ -131,6 +131,8 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 // Gọi được khi chưa đăng nhập.
 const OPEN = new Set(['GET /api/app', 'POST /api/updates/auto', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
+/** Việc với dự án mà Thủ kho cũng làm được: tạo, xóa, khôi phục. Đổi tên và đánh dấu xong thì sửa cả phiếu mua nên không gồm. */
+const KEEPER_PROJECTS = /^((POST|DELETE) \/api\/projects|POST \/api\/trash\/projects\/\d+\/restore)$/;
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
   if (/^\/api\/(backups|users|stocks|stop|network|ai\/log|sync|updates\/apply|zalo)(\/|$)/.test(pathname)) return 'admin';
@@ -140,6 +142,7 @@ function needOf(method, pathname) {
   // Kho: ai lập phiếu, mua hàng hay giữ kho đều tạo được yêu cầu xuất; còn lại, gồm cả nhập hàng về, là việc của thủ kho.
   if (pathname === '/api/kho/out' || /^\/api\/kho\/out\/\d+\/cancel$/.test(pathname)) return 'ask';
   if (pathname.startsWith('/api/kho/')) return 'stock';
+  if (KEEPER_PROJECTS.test(`${method} ${pathname}`)) return 'ask';
   return /^\/api\/to-buy\/(order|arrive|note)$/.test(pathname) || /^\/api\/orders(\/|$)/.test(pathname) ? 'buy' : 'edit';
 }
 function may({ roles }, need) {
@@ -153,6 +156,8 @@ function may({ roles }, need) {
 const onlyKeeper = ({ roles }) => roles.includes('stock') && !['request', 'buy', 'approve', 'admin'].some((r) => roles.includes(r));
 /** Những việc ghi vào phiếu, đơn, dự án. Trang đang ở vai trò Thủ kho không có giá nên không được ghi các thứ này. */
 const PRICED_WRITES = /^\/api\/(requests|orders|to-buy|projects|kits|import|trash|ai)(\/|$)/;
+/** Hai mục Cần mua, Đơn hàng không dành cho Thủ kho. */
+const BUYING = /^\/api\/(orders|to-buy)(\/|$)/;
 
 /** sharedLink: link danh sách chung có sẵn trong app (link-chung.txt), trống nếu chưa có. */
 export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, sharedLink = () => '', allowedHosts = [], backupDir, onStop, onRestart, updater = createUpdater({ root: ROOT, dataDir }), quietMs = QUIET_MS, zaloOptions = {}, listening = () => ({ host: '127.0.0.1', port: 3210 }) } = {}) {
@@ -659,7 +664,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     // Máy khác mở app bằng địa chỉ nào. Chỗ của file cài đặt chỉ cho xem trên chính máy đang chạy app.
     ['GET', /^\/api\/network$/, (req) => ({ ...reachOf(listening()), login: auth.enabled(), here: isLocal(req), ...(isLocal(req) && { file: path.join(dataDir, CONFIG_FILE) }) })],
     // Kho: hàng về, yêu cầu xuất, hàng còn. Không có giá.
-    ['GET', /^\/api\/kho$/, () => ({ rows: warehouse.rows(), waiting: warehouse.waiting(), opened: warehouse.opened(), sheets: stockList.list().map(({ id, name, on }) => ({ id, name, on })) })],
+    ['GET', /^\/api\/kho$/, () => ({ rows: warehouse.rows(), projects: store.stockProjects(), waits: warehouse.waits(), opened: warehouse.opened(), sheets: stockList.list().map(({ id, name, on }) => ({ id, name, on })) })],
     ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting(), mark: `${boot}.${store.turn()}` })],
     ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
     ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
@@ -669,7 +674,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     // Đọc file Excel, CSV của nhà cung cấp để điền sẵn cửa sổ nhập hàng. Chỉ trả tên, mã, hãng, quy cách, đơn vị, số lượng; không trả giá.
     ['POST', /^\/api\/kho\/read$/, async (req) => { const table = await tableIn(req); return slipLines(table); }],
     ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { await khoWrite(req, (input) => warehouse.cancelIn(Number(id), keeperOf(req, input), input)); return { ok: true }; }],
-    ['GET', /^\/api\/kho\/out$/, () => warehouse.outDocs()],
+    ['GET', /^\/api\/kho\/out$/, (req) => { const name = URL.parse(req.url, 'http://x').searchParams.get('project'); const mine = (p) => projectKey(p) === projectKey(name); return name === null ? warehouse.outDocs() : warehouse.outDocs().filter((d) => mine(d.project) || d.lines.some((l) => mine(l.project))); }],
     ['POST', /^\/api\/kho\/out$/, async (req) => ({ id: await khoWrite(req, (input) => {
       if (input.now === true && auth.enabled() && !may(req.user, 'stock')) throw new HttpError(403, 'Chỉ thủ kho xuất hàng ngay được.');
       return warehouse.ask(input, keeperOf(req, input), localDay());
@@ -695,6 +700,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       return warehouse.open({ source: sheet.id, name: sheet.name, items, skip: Array.isArray(input.skip) ? input.skip : [] }, keeperOf(req, input), input, localDay());
     }],
     ['GET', /^\/api\/trash$/, () => store.trash()],
+    ['GET', /^\/api\/trash\/projects$/, () => store.trashedProjects()],
+    ['POST', /^\/api\/trash\/projects\/(\d+)\/restore$/, (req, id) => store.restoreProject(Number(id))],
     ['POST', /^\/api\/trash\/(\d+)\/restore$/, (req, id) => store.restoreRequest(Number(id))],
     ['DELETE', /^\/api\/trash\/(\d+)$/, (req, id) => { store.purgeRequest(Number(id)); return store.trash(); }],
     ['GET', /^\/api\/backups$/, () => store.backup.list()],
@@ -796,7 +803,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
         if (!may(req.user, needOf(req.method, pathname))) throw new HttpError(403, 'Tài khoản của bạn không có quyền này.');
       }
       const noPrice = priceless(req);
-      if (noPrice && req.method !== 'GET' && PRICED_WRITES.test(pathname)) throw new HttpError(403, 'Vai trò Thủ kho chỉ xem dự án và phiếu. Muốn sửa thì đổi vai trò ở Cài đặt.');
+      if (noPrice && BUYING.test(pathname)) throw new HttpError(403, 'Vai trò Thủ kho không dùng Cần mua và Đơn hàng. Muốn xem thì đổi vai trò ở Cài đặt.');
+      if (noPrice && req.method !== 'GET' && PRICED_WRITES.test(pathname) && !KEEPER_PROJECTS.test(`${req.method} ${pathname}`)) throw new HttpError(403, 'Vai trò Thủ kho không sửa phiếu mua. Muốn sửa thì đổi vai trò ở Cài đặt.');
       if (req.method === 'PUT' && pathname === '/api/auth/password' && !req.user) throw new HttpError(409, 'App chưa bật đăng nhập.');
       if (req.method === 'POST' && pathname === '/api/web-image') {
         const { link } = await readJson(req);
@@ -861,7 +869,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       if (req.method === 'GET' && pathname === '/api/kho/excel') {
         const project = URL.parse(req.url, 'http://x').searchParams.get('project');
         const rows = warehouse.rows().filter((r) => project === null || projectKey(r.project) === projectKey(project));
-        await sendExcel(res, buildStockList(rows, { today: localDay() }), `Hàng còn trong kho ${project ? `${safeName(project)} ` : ''}${localDay()}.xlsx`);
+        await sendExcel(res, buildStockList(rows, { today: localDay() }), `Hàng còn trong kho ${project === null ? '' : `${safeName(project || 'Kho chung')} `}${localDay()}.xlsx`);
         return;
       }
       for (const [method, pattern, handler] of routes) {

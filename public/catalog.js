@@ -270,7 +270,7 @@ export function catalogView(root) {
         v.spec && h('p', { class: 'sub', title: v.spec }, v.spec), depTags(full)),
       ...kinds(full, [v]),
       h('div', { class: 'acts' },
-        past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
+        can.papers && past.length > 0 && h('button', { type: 'button', class: 'pill act', title: 'Lịch sử mua', 'aria-label': `Lịch sử mua: ${past.length} lần`, onclick: () => historyDialog({ variantId: v.id, name: d.name, code: v.code, brand: v.brand }) }, icon('history'), past.length),
         h('span', { class: 'grow' }), buyLink(v.link), can.edit && frequentButton(v, draw),
         can.edit && textBtn('edit', 'Sửa', 'Sửa thông tin, thêm mã', async () => { if (await deviceDialog(fresh(full))) draw(); }),
         can.edit && moreMenu([textBtn('merge', 'Gộp thẻ', 'Gộp với món cùng loại thành một thẻ', async () => { if (await mergeDialog([fresh(full)])) draw(); }),

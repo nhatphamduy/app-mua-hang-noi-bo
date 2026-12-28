@@ -4,7 +4,7 @@
 export const WORK = [
   ['request', 'Người đề nghị', 'pen', '#/', 'Lập dự án, lập phiếu, gửi mua hàng, theo dõi, ghi "Đã nhận" và yêu cầu xuất kho.'],
   ['buy', 'Người mua hàng', 'cart', '#/to-buy', 'Mở phiếu, tạo đơn đặt hàng, đánh dấu "Đặt" và "Về", yêu cầu xuất kho.'],
-  ['stock', 'Thủ kho', 'box', '#/kho', 'Nhập hàng vào dự án theo phiếu giao, xác nhận xuất, xem hàng còn. Không thấy giá, không sửa phiếu.'],
+  ['stock', 'Thủ kho', 'box', '#/', 'Nhập hàng, xem hàng còn, xác nhận xuất trong từng dự án; tạo và xóa dự án. Không thấy giá, không thấy phiếu mua.'],
 ];
 export const homeOf = (role) => WORK.find(([k]) => k === role)?.[3] || '#/';
 
@@ -14,7 +14,7 @@ export const allowedWork = ({ enabled, user }) => WORK.map(([k]) => k).filter((k
 export const workRole = (saved, allowed) => (allowed.includes(saved) ? saved : allowed[0] || '');
 
 /**
- * Việc làm được trên màn hình. Thủ kho chỉ xem dự án và phiếu, kể cả khi tài khoản có thêm quyền khác, nên lập hay sửa phiếu thì phải đổi vai trò.
+ * Việc làm được trên màn hình với phiếu mua. Thủ kho không lập, không sửa phiếu, kể cả khi tài khoản có thêm quyền khác, nên muốn làm thì phải đổi vai trò.
  * Hai vai trò kia không giới hạn nhau, như trước.
  */
 export const workRights = (role, allowed) => {
@@ -26,3 +26,5 @@ export const workRights = (role, allowed) => {
 export const stockRights = (role) => ({ ask: Boolean(role), store: role === 'stock', keep: role === 'stock' });
 /** Thủ kho không cần biết giá nên màn hình không hiện, máy chủ cũng không gửi. */
 export const seesPrice = (role) => role !== 'stock';
+/** Thủ kho làm việc theo dự án và số hàng, nên màn hình không hiện phiếu mua, Cần mua và Đơn hàng. */
+export const seesPapers = (role) => role !== 'stock';

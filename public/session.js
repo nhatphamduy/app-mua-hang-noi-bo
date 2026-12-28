@@ -1,5 +1,5 @@
 import { h, icon, api, toast, openDialog, caller } from './util.js';
-import { allowedWork, seesPrice, stockRights, workRights, workRole } from './roles.js';
+import { allowedWork, seesPapers, seesPrice, stockRights, workRights, workRole } from './roles.js';
 
 /** Người đang dùng. enabled: app có bật đăng nhập không; chưa bật thì ai cũng làm được mọi việc như trước. */
 export const me = { enabled: false, user: null, canSetup: false, canStop: false };
@@ -25,6 +25,7 @@ export const can = {
   get buy() { return workRights(work.role, work.allowed).buy; },
   get edit() { return this.request || this.buy; },
   get price() { return seesPrice(work.role); },
+  get papers() { return seesPapers(work.role); },
   get ask() { return stockRights(work.role).ask; },
   get store() { return stockRights(work.role).store; },
   get keep() { return stockRights(work.role).keep; },

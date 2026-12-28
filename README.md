@@ -67,12 +67,12 @@ Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho 
 
 ## Vai trò
 
-Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệt. Khi chưa bật đăng nhập, vai trò chỉ đổi màn hình, không phải phân quyền. Đã bật đăng nhập thì mỗi người chỉ chọn được trong các vai trò quản trị cho tài khoản của họ.
+Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệt. Khi chưa bật đăng nhập, vai trò chỉ đổi màn hình, không phải phân quyền. Đã bật đăng nhập thì mỗi người chỉ chọn được trong các vai trò quản trị cho tài khoản của họ. Vai trò đang dùng luôn hiện ở thanh bên, bấm vào đó để đổi.
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** không nhập kho; mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
-- **Thủ kho:** nhập hàng về, xác nhận xuất, xem hàng còn; xem dự án, phiếu, đơn hàng nhưng không thấy giá. Không lập, không sửa, không đánh dấu gì trên phiếu, không sửa danh mục thiết bị, kể cả khi tài khoản có thêm vai trò khác. Muốn lập phiếu thì đổi vai trò.
+- **Thủ kho:** nhập hàng về, xác nhận xuất, xem hàng còn của từng dự án; tạo, xóa và khôi phục dự án. Không thấy giá, phiếu mua, Cần mua, Đơn hàng và lịch sử mua. Không sửa danh mục thiết bị, kể cả khi tài khoản có thêm quyền khác: muốn làm thì đổi vai trò.
 
 ### Thủ kho không thấy giá
 
@@ -164,7 +164,7 @@ Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, tr�
 
 - **Người đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
 - **Người mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
-- **Thủ kho:** nhập kho, xác nhận xuất, hủy phiếu kho; xem dự án, phiếu, đơn hàng. Chỉ có quyền này thì không sửa được phiếu và máy chủ không trả giá.
+- **Thủ kho:** nhập kho, xác nhận xuất, hủy phiếu kho; tạo, xóa, khôi phục dự án. Chỉ có quyền này thì không sửa được phiếu mua, không mở được Cần mua và Đơn hàng, và máy chủ không trả giá.
 - **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
 - **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, công tắc cho AI đọc dữ liệu, nhật ký AI, xóa hẳn phiếu.
 
@@ -285,7 +285,13 @@ Khi đang chạy, app tự sao lưu mỗi ngày một bản vào `data/backups/`
 
 Nên để bản sao lưu ở ổ khác: sửa dòng `BACKUP_DIR` trong `data/cau-hinh.txt`. Dòng `BACKUP_DIR` đã sửa trong `start.bat` từ trước vẫn được đọc. Khi đó ảnh cũng được chép theo. Bản sao lưu không chứa khóa AI.
 
-Phiếu bị xóa vào thùng rác trong mục Cài đặt, khôi phục được cho tới khi xóa hẳn. Xóa một dự án còn phiếu thì app hỏi xác nhận, rồi đưa mọi phiếu của dự án vào thùng rác.
+Phiếu và dự án bị xóa vào thùng rác trong mục Cài đặt, khôi phục được. Xóa một dự án thì app nói rõ dự án còn bao nhiêu phiếu mua và bao nhiêu món trong kho rồi mới hỏi xác nhận:
+
+- Phiếu mua của dự án vào thùng rác cùng dự án. Khôi phục dự án thì các phiếu đó cũng trở lại.
+- Số còn, lịch sử nhập xuất và các yêu cầu đang chờ không đổi. Xem ở danh sách dự án, nhóm "Đã xóa, còn sổ kho".
+- Tạo lại dự án cùng tên thì hàng còn trong kho tự nối lại.
+
+Thủ kho thấy các dự án đã xóa trong thùng rác, không thấy từng phiếu mua. Chỉ quản trị xóa hẳn được phiếu.
 
 ## Danh sách thiết bị dùng chung
 
@@ -348,25 +354,27 @@ Máy khác cũng có thể dán link kết nối: người giữ thư mục lấ
 
 ## Kho
 
-Ba mục ở thanh bên trái: Nhập hàng, Xuất hàng, Hàng còn. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh thì để trống.
+Mọi việc kho nằm trong từng dự án: mở một dự án thì có ba thẻ Hàng còn, Nhập hàng, Xuất hàng, chỉ của dự án đó. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh thì để trống.
 
-- **Nhập hàng** (chỉ thủ kho): mở dự án, bấm "Nhập hàng", ghi nhà cung cấp và số phiếu giao, rồi thêm từng món theo phiếu. Mở từ mục Nhập hàng cũng được, khi đó chọn dự án trong cửa sổ hoặc chọn sẵn các món vừa về. Một dự án nhập bao nhiêu phiếu, từ bao nhiêu nhà cung cấp cũng được; thẻ "Đã nhập kho" ở trang dự án liệt kê các phiếu đó.
+- **Danh sách dự án:** mỗi thẻ ghi số món còn trong kho và số yêu cầu xuất đang chờ kèm giờ cần sớm nhất. Ở vai trò Thủ kho, dự án có yêu cầu gấp nhất đứng trước. Gõ tên hay mã hàng vào ô Tìm thì app cho biết món đó đang ở dự án nào, còn bao nhiêu.
+- **Kho chung:** hàng không thuộc dự án nào, gồm tồn đầu lấy từ Google Sheet. Đứng cùng danh sách dự án, không xóa được.
+- **Nhập hàng** (chỉ thủ kho): mở dự án, bấm "Nhập hàng", ghi nhà cung cấp và số phiếu giao, rồi thêm từng món theo phiếu. Một dự án nhập bao nhiêu phiếu, từ bao nhiêu nhà cung cấp cũng được; thẻ Nhập hàng liệt kê các phiếu đó.
   - Mọi thứ trong cửa sổ là bản nháp. Bấm "Xác nhận nhập hàng" thì mới ghi, một lần cho cả phiếu.
-  - App gợi ý các món dự án đang chờ. Món khớp với phiếu mua cùng dự án thì gắn sẵn vào phiếu để phiếu tự ghi "Về", bỏ dấu được; phần dư vẫn vào kho. Chưa ghi dự án, hoặc một mã khớp nhiều món khác nhau, thì app chỉ nhắc (`public/receive-plan.js`).
+  - App gợi ý các món dự án đang chờ, chỉ hiện món và số lượng. Món khớp thì tính sẵn vào số đang chờ để phiếu mua tự ghi "Về", bỏ dấu được; phần dư vẫn vào kho. Nhiều phiếu mua cùng chờ một món thì app cộng chung và ghi cho phiếu lập trước trước. Một mã khớp nhiều món khác nhau thì thủ kho tự chọn theo tên và quy cách. Nhập vào Kho chung món mà một dự án đang chờ thì app nhắc (`public/receive-plan.js`).
   - Ảnh phiếu giao (tối đa 10, dán bằng Ctrl+V được) giữ kèm phiếu nhập, nằm trong `data/images/`. File Excel, CSV của nhà cung cấp thì app điền sẵn các dòng để kiểm tra; giá trong file không được đọc.
   - Ảnh chụp và file PDF phiếu giao (tối đa 10 trang) thì app tự đọc rồi điền nháp: tên, mã, đơn vị, số lượng, số phiếu, nhà cung cấp. Đọc ngay trong trình duyệt, không cần Internet, không gửi phiếu đi đâu, không dùng AI. Mỗi dòng có ảnh cắt từ phiếu để so. Dòng nào chưa chắc thì viền vàng và phải bấm "Đã xem, đúng" mới xác nhận được phiếu; số lượng chưa chắc vẫn điền sẵn số đọc được, chỗ nào không đọc ra số thì để trống. Ảnh mờ thì app nhắc chụp lại.
-  - Đã chụp phiếu thì app coi hàng trên phiếu là đủ, dấu tích bút không được đọc. "Phiếu xuất kho", "Purchase Order", "Delivery Note" của nhà cung cấp đều là hàng về. Mã nằm trong tên hàng thì app lấy ra ô mã và nhắc xem lại. Phiếu ghi số PO thì app gợi ý dự án trùng PO, thủ kho tự chọn. Tên công ty mình (`COMPANY` trong `lib/form.js`) không bao giờ được điền làm nhà cung cấp.
+  - Đã chụp phiếu thì app coi hàng trên phiếu là đủ, dấu tích bút không được đọc. "Phiếu xuất kho", "Purchase Order", "Delivery Note" của nhà cung cấp đều là hàng về. Mã nằm trong tên hàng thì app lấy ra ô mã và nhắc xem lại. Phiếu ghi số PO của dự án khác thì app nhắc xem lại. Tên công ty mình (`COMPANY` trong `lib/form.js`) không bao giờ được điền làm nhà cung cấp.
   - Chụp cho dễ đọc: trọn tờ phiếu, đủ sáng, giữ chắc tay. Bộ đọc này dành cho chữ in, chữ viết tay thì chưa thử. Bộ đọc là Tesseract (tesseract.js) và pdf.js, giấy phép Apache 2.0, nằm trong `public/vendor` (khoảng 10 MB).
   - Nhập lại số phiếu đã nhập của cùng nhà cung cấp thì app dừng và hỏi. Hai cách viết như "Công ty TNHH Minh Phát" và "Minh Phát" được coi là một.
-  - Nút "Về" của người mua hàng không đổi số trong kho. Món họ đã ghi "Về" nằm ở thẻ "Đã ghi về, chưa nhập kho"; thủ kho nhập vào thì phiếu không bị cộng hai lần.
-- **Hàng còn** (mọi người xem): mỗi món của mỗi dự án một dòng, kèm số đang có người chờ xuất. Tải được ra Excel.
-- **Yêu cầu xuất:** chọn món ở Hàng còn, ghi số lượng, xuất cho ai, dự án nào, cần lúc nào, ghi chú cho thủ kho. Số còn chưa trừ. Lấy hàng của dự án khác vẫn được, app báo và ghi rõ ở phiếu.
+  - Nút "Về" của người mua hàng không đổi số trong kho. Món họ đã ghi "Về" mà chưa nhập kho vẫn nằm trong gợi ý; thủ kho nhập vào thì phiếu không bị cộng hai lần.
+- **Hàng còn** (mọi người xem): mỗi món một dòng, kèm số đang có người chờ xuất. Tải được ra Excel.
+- **Yêu cầu xuất:** chọn món ở Hàng còn, ghi số lượng, xuất cho ai, dự án nào, cần lúc nào, ghi chú cho thủ kho. Số còn chưa trừ. Xuất cho dự án khác vẫn được: yêu cầu nằm ở dự án đang giữ hàng, còn dự án nhận thấy ở thẻ Xuất hàng, nhóm "Nhận từ nơi khác".
 - **Xuất hàng:** thủ kho giao xong thì bấm "Đã xuất", lúc đó số còn mới trừ. Hàng về trước ra trước. Không xuất quá số còn. Thủ kho lập phiếu thì có thêm ô "Đã giao hàng rồi, trừ kho luôn".
 - **Phiếu xuất kho:** nút "Excel" và "In phiếu" ở từng phiếu ra đúng mẫu của công ty. SLN là số nhập của lần về đó, SLX là số xuất, "Người oder" là người yêu cầu xuất. Mẫu không có cột mã nên mã viết sau tên vật tư. Một món lấy từ hai lần về thì là hai dòng.
 - **Ghi nhầm:** không xóa, chỉ hủy. Hủy phiếu xuất thì hàng trở lại kho; hủy phiếu nhập thì dấu "Về" ở phiếu mua trở lại như trước. Hàng của phiếu nhập đã xuất đi thì phải hủy phiếu xuất trước.
-- **Tồn đầu:** thủ kho bấm "Lấy tồn đầu" ở Hàng còn để lấy số từ kho Google Sheet, mỗi kho một lần. App liệt kê món mà Sheet chỉ ghi số nhập để bỏ ra nếu không đúng. Từ đó số tồn ở mọi trang là số trong app, sửa Sheet không làm đổi nữa.
+- **Tồn đầu:** thủ kho bấm "Lấy tồn đầu" ở Kho chung để lấy số từ kho Google Sheet, mỗi kho một lần. App liệt kê món mà Sheet chỉ ghi số nhập để bỏ ra nếu không đúng. Từ đó số tồn ở mọi trang là số trong app, sửa Sheet không làm đổi nữa.
 
-Sổ kho nằm trong `data/app.db`, đi cùng bản sao lưu. Số còn luôn tính lại từ các phiếu nhập và xuất, không ghi riêng một con số. Mã ở `lib/warehouse.js` (sổ), `lib/issue-form.js` và `public/issue-rows.js` (phiếu xuất), `public/receive.js` (nhập hàng), `public/warehouse.js` (hàng còn, xuất hàng).
+Sổ kho nằm trong `data/app.db`, đi cùng bản sao lưu. Số còn luôn tính lại từ các phiếu nhập và xuất, không ghi riêng một con số. Mã ở `lib/warehouse.js` (sổ), `lib/issue-form.js` và `public/issue-rows.js` (phiếu xuất), `public/projects.js` (danh sách và trang dự án), `public/receive.js` (nhập hàng), `public/warehouse.js` (hàng còn, xuất hàng), `public/project-papers.js` (phiếu mua).
 
 ## Tồn kho từ Google Sheet
 

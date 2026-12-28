@@ -1,5 +1,5 @@
 import { h, icon, iconBtn, api, copyText, buyLink, toast, confirmBox, dmy, openDialog, download } from './util.js';
-import { requestName } from './status.js';
+import { projectLink, requestName } from './status.js';
 import { deviceDialog, findDevice, loadCatalog } from './catalog.js';
 import { setChatReading } from './ai.js';
 import { me, can, work, ROLES, askForm, setupLogin, changePassword } from './session.js';
@@ -188,20 +188,25 @@ async function syncSection() {
 
 /** Thùng rác: phiếu đã xóa, đưa lại hoặc xóa hẳn. */
 async function trashSection() {
-  let items = await api('GET', '/api/trash');
+  // Thủ kho khôi phục được dự án, còn từng phiếu mua thì không thấy.
+  let [items, projects] = await Promise.all([can.papers ? api('GET', '/api/trash') : [], api('GET', '/api/trash/projects')]);
   const box = h('div');
   const back = (r) => guard(async () => { await api('POST', `/api/trash/${r.id}/restore`, {}); location.hash = `#/request/${r.id}`; toast('Đã khôi phục phiếu'); });
+  const backProject = (p) => guard(async () => { const { name } = await api('POST', `/api/trash/projects/${p.id}/restore`, {}); location.hash = projectLink(name); toast('Đã khôi phục dự án'); });
   const purge = (r) => guard(async () => {
     if (!await confirmBox('Xóa hẳn phiếu này?', `Phiếu #${r.id}, ${r.items.length} món. Không lấy lại được từ thùng rác.`, 'Xóa hẳn')) return;
     items = await api('DELETE', `/api/trash/${r.id}`);
     draw();
   });
-  const draw = () => box.replaceChildren(section('Thùng rác', h('p', {}, 'Phiếu đã xóa nằm ở đây cho tới khi bạn xóa hẳn.'), null, h('div', { class: 'set-list' },
+  const draw = () => box.replaceChildren(section('Thùng rác', h('p', {}, can.papers ? 'Dự án và phiếu đã xóa nằm ở đây. Phiếu chỉ mất khi bạn xóa hẳn.' : 'Dự án đã xóa nằm ở đây, khôi phục được.'), null, h('div', { class: 'set-list' },
+    projects.map((p) => h('div', { class: 'set-row' },
+      h('div', { class: 'grow' }, h('b', {}, `Dự án ${p.name}`), h('small', {}, [`xóa ${when(p.deletedAt)}`, p.requests > 0 && `khôi phục cùng ${p.requests} phiếu mua`].filter(Boolean).join(' · '))),
+      h('button', { type: 'button', class: 'btn', onclick: backProject(p) }, 'Khôi phục'))),
     items.map((r) => h('div', { class: 'set-row' },
       h('div', { class: 'grow' }, h('b', {}, `${requestName(r.id, r.title)} · ${r.project || 'Chưa ghi dự án'}`),
         h('small', {}, [r.requester, r.date && `lập ${dmy(r.date)}`, `xóa ${when(r.deletedAt)}`, r.items.slice(0, 3).join(', ')].filter(Boolean).join(' · '))),
       h('button', { type: 'button', class: 'btn', onclick: back(r) }, 'Khôi phục'), can.admin && iconBtn('trash', `Xóa hẳn phiếu #${r.id}`, purge(r), 'del'))),
-    !items.length && h('p', { class: 'muted' }, 'Thùng rác trống'))));
+    !items.length && !projects.length && h('p', { class: 'muted' }, 'Thùng rác trống'))));
   draw();
   return box;
 }
@@ -309,7 +314,7 @@ function roleSection() {
     if (work.role === key) return;
     work.role = key;
     dispatchEvent(new CustomEvent('dnmh-rights'));
-    // Vẽ lại cả trang Cài đặt, vì Thủ kho không có vài mục như Thùng rác.
+    // Vẽ lại cả trang Cài đặt, vì mỗi vai trò có các mục khác nhau.
     settingsView(document.getElementById('view'), 'vai-tro').then(() => document.querySelector('.work-roles [aria-checked=true]')?.focus());
     toast(`Đang dùng vai trò ${name}`, { action: 'Mở trang đầu', onAction: () => { location.hash = homeOf(key); } });
   };
@@ -401,7 +406,7 @@ export async function settingsView(root, focus) {
   const parts = [
     ['vai-tro', 'user', 'Vai trò', roleSection, work.allowed.length > 0], ['tai-khoan', 'key', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['may-khac', 'phone', 'Cho máy khác dùng', networkSection, can.admin], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
     ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
-    ['thung-rac', 'trash', 'Thùng rác', trashSection, can.edit], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
+    ['thung-rac', 'trash', 'Thùng rác', trashSection, can.ask], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);
   // Hiện ngay phần đang mở, các phần khác tải dần ở nền để bấm sang là có.
   const sections = parts.map(() => h('div'));

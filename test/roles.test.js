@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROLES } from '../lib/auth.js';
-import { WORK, allowedWork, homeOf, workRights, workRole } from '../public/roles.js';
+import { WORK, allowedWork, homeOf, seesPapers, seesPrice, workRights, workRole } from '../public/roles.js';
 
 const off = { enabled: false, user: null };
 const as = (...roles) => ({ enabled: true, user: { roles } });
@@ -26,13 +26,15 @@ test('vai trò đã nhớ được giữ nếu còn được phép, không thì 
   assert.equal(workRole('buy', allowedWork(as('approve'))), '');
   assert.equal(homeOf('buy'), '#/to-buy');
   assert.equal(homeOf(''), '#/');
+  assert.equal(homeOf('stock'), '#/', 'thủ kho vào danh sách dự án');
 });
 
-test('Thủ kho chỉ xem phiếu; hai vai trò kia làm được như trước', () => {
+test('Thủ kho không thấy phiếu mua và giá; hai vai trò kia làm được như trước', () => {
   const all = allowedWork(off);
   assert.deepEqual(workRights('stock', all), { request: false, buy: false });
   assert.deepEqual(workRights('request', all), { request: true, buy: true });
   assert.deepEqual(workRights('buy', all), { request: true, buy: true });
   assert.deepEqual(workRights('buy', allowedWork(as('buy'))), { request: false, buy: true });
   assert.deepEqual(workRights('', []), { request: false, buy: false });
+  for (const role of ['request', 'buy', 'stock', '']) assert.deepEqual([seesPapers(role), seesPrice(role)], role === 'stock' ? [false, false] : [true, true]);
 });

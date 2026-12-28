@@ -7,7 +7,7 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { createApp } from '../server.js';
 import { ISSUE_ROWS, issueRows } from '../public/issue-rows.js';
-import { linkedLines, planHands, samePaper } from '../public/receive-plan.js';
+import { linkedLines, planHands, samePaper, waitingThings } from '../public/receive-plan.js';
 
 const CSV = ['TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE,THÙNG SỐ', 'Rơ le kho,TD-1,Omron,Cái,9,7,,A1', 'Dây kho,TD-2,Lapp,Mét,50,,Xuất 5 cho anh Ba,', 'Hết rồi,TD-3,Omron,Cái,4,0,,'].join('\n');
 const fetchImpl = async (url) => (String(url).includes('docs.google.com') ? new Response(CSV, { headers: { 'content-type': 'text/csv' } }) : new Response('', { status: 404 }));
@@ -99,19 +99,24 @@ test('ghi tay món mà phiếu cùng dự án đang chờ: gắn vào phiếu đ
 test('chia số món ghi tay cho các phiếu đang chờ, chỗ nào phải đoán thì để người dùng chọn', () => {
   const wait = (requestId, left, more = {}) => ({ requestId, uid: 'u', name: 'Nút', code: 'N-1', spec: '', unit: 'Cái', sid: '', project: 'Máy A', issued: 0, stocked: 0, ready: 0, left, ...more });
   const item = { name: 'Nút', code: 'N-1', unit: 'Cái', sid: '' };
-  const see = (hands, list, taken) => planHands(hands, list, taken).map((p) => [p.offers.map((o) => [o.x.requestId, o.on, o.qty]), p.rest]);
+  const see = (hands, list) => planHands(hands, list).map((p) => [p.offers.map((o) => [o.x.requestId, o.on, o.qty]), p.rest]);
   assert.deepEqual(see([{ item, project: 'Máy A', qty: 9 }], [wait(2, 5), wait(1, 3)]), [[[[1, true, 3], [2, true, 5]], 1]], 'phiếu lập trước nhận trước');
   assert.deepEqual(see([{ item, project: 'Máy A', qty: 9, picks: new Map([['1|u', false]]) }], [wait(1, 3), wait(2, 5)]), [[[[1, false, 0], [2, true, 5]], 4]], 'bỏ dấu thì không gắn');
-  assert.deepEqual(see([{ item, project: '', qty: 2 }], [wait(1, 3)]), [[[[1, false, 0]], 2]], 'chưa ghi dự án thì chỉ nhắc');
+  assert.deepEqual(see([{ item, project: null, qty: 2 }], [wait(1, 3)]), [[[[1, false, 0]], 2]], 'dò mọi dự án thì chỉ để nhắc');
+  assert.deepEqual(see([{ item, project: '', qty: 2 }], [wait(1, 3), wait(2, 1, { project: '' })]), [[[[2, true, 1]], 1]], 'Kho chung chỉ khớp với phiếu không ghi dự án');
   assert.deepEqual(see([{ item, project: 'Máy B', qty: 2 }], [wait(1, 3)]), [[[], 2]], 'dự án khác');
   assert.deepEqual(see([{ item, project: 'Máy A', qty: 2 }], [wait(1, 3, { unit: 'Hộp' })]), [[[[1, false, 0]], 2]], 'khác đơn vị thì không cộng');
   assert.deepEqual(see([{ item, project: 'Máy A', qty: 2 }], [wait(1, 3, { sid: 'do' }), wait(2, 3, { sid: 'vang' })]), [[[[1, false, 0], [2, false, 0]], 2]], 'một mã, hai món khác nhau');
   assert.deepEqual(see([{ item: { ...item, sid: 'do' }, project: 'Máy A', qty: 2 }], [wait(1, 3, { sid: 'do' }), wait(2, 3, { sid: 'vang' })]), [[[[1, true, 2]], 0]]);
-  assert.deepEqual(see([{ item, project: 'Máy A', qty: 2 }], [wait(1, 3)], new Set(['1|u'])), [[[], 2]], 'món đã chọn thẳng từ phiếu');
   assert.deepEqual(see([{ item, project: 'Máy A', qty: 4 }], [wait(1, 0, { issued: 4, ready: 4 })]), [[[[1, true, 4]], 0]], 'người mua đã ghi "Về", chưa nhập kho');
   const twice = planHands([{ item, project: 'Máy A', qty: 2 }, { item, project: 'Máy A', qty: 2 }], [wait(1, 3)]);
   assert.deepEqual([linkedLines(twice).map((l) => l.qty), twice.map((p) => p.rest)], [[3], [0, 1]], 'hai dòng cùng món gộp thành một lần ghi vào phiếu');
   assert.deepEqual(planHands([{ item: { name: 'Nút', code: '', unit: 'Cái' }, project: 'Máy A', qty: 1 }], [wait(1, 3)])[0].offers, [], 'không có mã thì không khớp với món có mã');
+  // Thủ kho thấy món và số lượng, không thấy món đó nằm ở mấy phiếu.
+  const things = (list, more) => waitingThings(planHands([{ item, project: 'Máy A', qty: 0 }], list)[0].offers, more).map((t) => [t.room, t.list.length]);
+  assert.deepEqual(things([wait(1, 3), wait(2, 5)]), [[8, 2]], 'hai phiếu cùng chờ một món là một dòng');
+  assert.deepEqual(things([wait(1, 3, { sid: 'do' }), wait(2, 5, { sid: 'vang' }), wait(3, 1, { sid: 'do' })]), [[4, 2], [5, 1]], 'một mã, hai món khác nhau thì để chọn');
+  assert.deepEqual(things([wait(1, 3), wait(2, 5, { unit: 'Hộp' })]), [[3, 1], [5, 1]], 'khác đơn vị thì không cộng');
 });
 
 test('phiếu giao hàng: mỗi lần nhập ghi nhà cung cấp, số phiếu, ảnh; một dự án nhận từ nhiều nơi; nhập trùng phiếu thì bị dừng', async () => {
@@ -241,6 +246,62 @@ test('xuất cho dự án khác thì ghi rõ; đổi tên dự án thì hàng tr
   assert.equal((await api('GET', '/api/kho/out')).data.find((o) => o.id === free.data.id).lines[0].cross, false, 'hàng không thuộc dự án nào thì không phải xuất chéo');
 });
 
+test('xóa dự án còn hàng: số tồn, lịch sử, yêu cầu đang chờ giữ nguyên; khôi phục thì có lại cả dự án và phiếu', async () => {
+  const own = await open();
+  const kho = own.call({ 'X-Vai-Tro': 'stock' });
+  const book = async () => ({ kho: (await kho('GET', '/api/kho')).data.rows, in: (await kho('GET', '/api/kho/in?project=may%20xoa')).data, out: (await kho('GET', '/api/kho/out?project=may%20xoa')).data });
+  const names = async () => (await kho('GET', '/api/kho')).data.projects;
+  const r = await sent(own.api, 'Máy Xóa', [line('Van', 'XD-1', 5)]);
+  const old = await sent(own.api, 'Máy Xóa', [line('Cũ', 'XD-9', 1)]);
+  await own.api('DELETE', `/api/requests/${old.id}`);
+  await own.api('PUT', '/api/projects', { name: 'Máy Xóa', closed: true });
+  const [x] = (await kho('GET', '/api/kho/coming')).data;
+  assert.equal(x, undefined, 'dự án đã xong thì không chờ hàng nữa');
+  await own.api('PUT', '/api/projects', { name: 'Máy Xóa', closed: false });
+  const [w] = (await kho('GET', '/api/kho/coming')).data;
+  assert.equal((await kho('POST', '/api/kho/in', { by: 'Kho', role: 'stock', supplier: 'NCC', day: TODAY, lines: [{ requestId: r.id, uid: w.uid, from: 0, stocked: 0, qty: 5 }] })).status, 200);
+  const { rows: [row] } = (await kho('GET', '/api/kho')).data;
+  await kho('POST', '/api/kho/out', { ...ASK, project: 'Máy Xóa', now: true, lines: [{ id: row.id, qty: 1 }] });
+  await kho('POST', '/api/kho/out', { ...ASK, project: 'Máy Khác', lines: [{ id: row.id, qty: 2 }] });
+  const before = await book();
+  assert.deepEqual([before.kho[0].left, before.kho[0].waiting, before.in.length, before.out.length], [4, 2, 1, 2]);
+  assert.deepEqual((await kho('GET', '/api/kho')).data.waits, [{ project: 'Máy Xóa', count: 1, needAt: ASK.needAt }], 'yêu cầu nằm ở dự án đang giữ hàng');
+  assert.equal((await kho('GET', '/api/kho/out?project=may%20khac')).data.length, 1, 'dự án nhận cũng thấy phiếu này');
+  assert.equal((await kho('DELETE', '/api/projects', { name: 'Máy Xóa' })).status, 409, 'còn phiếu thì phải xác nhận xóa cả phiếu');
+  assert.equal((await kho('DELETE', '/api/projects', { name: 'Máy Xóa', withRequests: true })).status, 200);
+  assert.deepEqual(await book(), before, 'sổ kho không đổi gì');
+  assert.deepEqual([(await own.api('GET', '/api/projects')).data, (await own.api('GET', '/api/requests')).data], [[], []]);
+  assert.deepEqual(await names(), [{ name: 'Máy Xóa', gone: true }]);
+  const wait = before.out.find((o) => o.state === 'wait');
+  assert.equal((await kho('POST', `/api/kho/out/${wait.id}/done`, { by: 'Kho' })).status, 200, 'yêu cầu đang chờ vẫn xuất được');
+  const [p, ...more] = (await kho('GET', '/api/trash/projects')).data;
+  assert.deepEqual([p.name, p.requests, more.length], ['Máy Xóa', 1, 0], 'phiếu đã xóa riêng từ trước không tính');
+  assert.equal((await kho('POST', `/api/trash/projects/${p.id}/restore`, {})).status, 200);
+  assert.deepEqual((await own.api('GET', '/api/requests')).data.map((q) => q.id), [r.id]);
+  assert.deepEqual([await names(), (await kho('GET', '/api/trash/projects')).data], [[{ name: 'Máy Xóa', gone: false }], []]);
+  assert.equal((await kho('GET', '/api/kho')).data.rows[0].left, 2);
+  assert.equal((await kho('POST', `/api/trash/projects/${p.id}/restore`, {})).status, 404);
+  // Dự án chưa có phiếu nào cũng vào thùng rác; tạo lại cùng tên thì hàng còn nối lại đúng dự án.
+  await kho('POST', '/api/projects', { name: 'Trống' });
+  await kho('DELETE', '/api/projects', { name: 'Trống' });
+  assert.deepEqual((await kho('GET', '/api/trash/projects')).data.map((q) => [q.name, q.requests]), [['Trống', 0]]);
+  await kho('POST', '/api/projects', { name: 'trống' });
+  assert.deepEqual((await kho('GET', '/api/trash/projects')).data, [], 'đã có lại thì thôi không kể');
+  await kho('DELETE', '/api/projects', { name: 'Không có' });
+  assert.deepEqual((await kho('GET', '/api/trash/projects')).data, []);
+});
+
+test('dự án chỉ có hàng trong kho vẫn đổi tên, đánh dấu xong được; không đổi trùng tên dự án khác đang có hàng', async () => {
+  const own = await open();
+  const put = (project) => own.api('POST', '/api/kho/in', { by: 'Kho', supplier: 'NCC', day: TODAY, lines: [{ project, name: 'Món', code: 'DT-1', unit: 'Cái', qty: 1 }] });
+  await put('Chỉ kho');
+  await put('Kia');
+  assert.equal((await own.api('PUT', '/api/projects', { name: 'Chỉ kho', newName: 'kia' })).status, 409);
+  assert.equal((await own.api('PUT', '/api/projects', { name: 'Chỉ kho', newName: 'Mới' })).status, 200);
+  assert.deepEqual((await own.api('GET', '/api/kho')).data.projects.map((p) => p.name).sort(), ['Kia', 'Mới']);
+  assert.equal((await own.api('PUT', '/api/projects', { name: 'Không có', closed: true })).status, 404);
+});
+
 test('phiếu xuất kho đúng mẫu của công ty', async () => {
   await hand('Máy F', 'PX-1', 3, '2026-02-01');
   await hand('Máy F', 'PX-1', 3, '2026-02-08');
@@ -318,8 +379,10 @@ async function priced(call) {
   await call('PUT', `/api/orders/${o.id}`, { number: o.number, date: o.date, supplier: o.supplier, due: '', note: '', version: o.version, items: [{ requestId: r.id, uid: r.lines[0].uid, qty: 1, price: PRICE + 1 }] });
   return { r, o };
 }
-const PLACES = ({ r, o }) => ['/api/requests', `/api/requests/${r.id}`, `/api/projects/requests?name=${encodeURIComponent('Máy giá')}`, '/api/projects', '/api/to-buy', '/api/orders', `/api/orders/${o.id}`, '/api/history', '/api/kits', '/api/trash', '/api/data-check', '/api/catalog', '/api/stock?now', '/api/kho', '/api/kho/coming', '/api/kho/in', '/api/kho/out'];
-const FILES = ({ r, o }) => [`/api/requests/${r.id}/excel?price`, `/api/requests/${r.id}/excel`, `/api/projects/excel?name=${encodeURIComponent('Máy giá')}`, `/api/orders/${o.id}/excel`, '/api/to-buy/excel', '/api/kho/excel'];
+/** Cần mua và Đơn hàng: Thủ kho không mở được. */
+const BUYING = ({ o }) => ['/api/to-buy', '/api/orders', `/api/orders/${o.id}`, '/api/orders/next', `/api/orders/${o.id}/excel`, '/api/to-buy/excel'];
+const PLACES = ({ r }) => ['/api/requests', `/api/requests/${r.id}`, `/api/projects/requests?name=${encodeURIComponent('Máy giá')}`, '/api/projects', '/api/history', '/api/kits', '/api/trash', '/api/trash/projects', '/api/data-check', '/api/catalog', '/api/stock?now', '/api/kho', '/api/kho/coming', '/api/kho/in', '/api/kho/out'];
+const FILES = ({ r }) => [`/api/requests/${r.id}/excel?price`, `/api/requests/${r.id}/excel`, `/api/projects/excel?name=${encodeURIComponent('Máy giá')}`, '/api/kho/excel'];
 
 test('bật đăng nhập: máy chủ không trả giá cho tài khoản Thủ kho ở bất cứ địa chỉ nào, người khác vẫn thấy như cũ', async () => {
   const own = await open();
@@ -336,11 +399,12 @@ test('bật đăng nhập: máy chủ không trả giá cho tài khoản Thủ k
     assert.deepEqual(leaks(data), [], `lộ giá ở ${url}`);
   }
   // Mọi địa chỉ GET trong server.js phải có mặt ở trên hoặc trong danh sách không liên quan tới giá, để địa chỉ thêm sau không bị quên.
-  const known = [...PLACES(at).map((u) => u.split('?')[0].replace(/\d+/g, '1')), ...['app', 'auth', 'network', 'users', 'requests/1/approval', 'config', 'pending-images', 'variants/lost-images', 'departments', 'brands', 'devices/arrange', 'orders/next', 'backups', 'sync', 'shared', 'updates', 'ai', 'ai/log', 'zalo', 'kho/waiting', 'kho/moves'].map((x) => `/api/${x}`)];
+  const known = [...PLACES(at), ...BUYING(at)].map((u) => u.split('?')[0].replace(/\d+/g, '1')).concat(['app', 'auth', 'network', 'users', 'requests/1/approval', 'config', 'pending-images', 'variants/lost-images', 'departments', 'brands', 'devices/arrange', 'orders/next', 'backups', 'sync', 'shared', 'updates', 'ai', 'ai/log', 'zalo', 'kho/waiting', 'kho/moves'].map((x) => `/api/${x}`));
   const declared = [...readFileSync(new URL('../server.js', import.meta.url), 'utf8').matchAll(/\['GET', \/\^(\S+?)\$\/,/g)].map((m) => m[1].replaceAll('\\/', '/').replaceAll('(\\d+)', '1'));
   assert.ok(declared.length > 25);
   assert.deepEqual(declared.filter((u) => !known.includes(u)), [], 'địa chỉ mới chưa được xét có lộ giá không');
   for (const url of FILES(at)) assert.deepEqual(await leaksIn(await own.excel(url, { Cookie: kho })), [], `file lộ giá: ${url}`);
+  for (const url of BUYING(at)) assert.deepEqual([(await fetch(own.base + url, { headers: { Cookie: kho } })).status, (await fetch(own.base + url, { headers: { Cookie: mua } })).status], [403, 200], url);
   assert.equal((await fetch(`${own.base}/api/projects/excel?merged&name=${encodeURIComponent('Máy giá')}`, { headers: { Cookie: kho } })).status, 403);
   for (const [who, cookie] of Object.entries({ mua, denghi, duyet })) assert.equal((await own.call({ Cookie: cookie })('GET', `/api/requests/${at.r.id}`)).data.lines[0].price, PRICE + 1, who);
   assert.ok((await leaksIn(await own.excel(FILES(at)[2], { Cookie: mua }))).length > 5, 'người mua vẫn có giá trong file');
@@ -372,6 +436,18 @@ test('bật đăng nhập: máy chủ không trả giá cho tài khoản Thủ k
   assert.equal((await by.denghi('POST', `/api/kho/out/${asks.denghi.data.id}/cancel`, {})).status, 403, 'đã xuất thì chỉ thủ kho hủy');
   assert.equal((await by.mua('POST', `/api/kho/in/${docs[0].id}/cancel`, {})).status, 403);
   assert.equal((await by.mua('POST', '/api/kho/open', { source: 'kho1' })).status, 403);
+  // Dự án: Thủ kho tạo, xóa, khôi phục được như người lập phiếu; người chỉ duyệt thì không. Đổi tên, đánh dấu xong, nạp file, xóa hẳn vẫn như cũ.
+  assert.deepEqual([(await by.kho('POST', '/api/projects', { name: 'Kho tạo' })).status, (await by.duyet('POST', '/api/projects', { name: 'Duyệt tạo' })).status], [200, 403]);
+  assert.equal((await by.kho('PUT', '/api/projects', { name: 'Kho tạo', closed: true })).status, 403);
+  assert.equal((await by.duyet('DELETE', '/api/projects', { name: 'Kho tạo' })).status, 403);
+  const gone = await by.kho('DELETE', '/api/projects', { name: 'Máy giá', withRequests: true });
+  assert.deepEqual([gone.status, leaks(gone.data)], [200, []]);
+  const trashed = (await by.kho('GET', '/api/trash/projects')).data;
+  assert.deepEqual(trashed.map((p) => [p.name, p.requests]), [['Máy giá', 1]]);
+  assert.deepEqual([(await by.kho('POST', `/api/trash/${at.r.id}/restore`, {})).status, (await by.kho('DELETE', `/api/trash/${at.r.id}`)).status, (await by.duyet('POST', `/api/trash/projects/${trashed[0].id}/restore`, {})).status], [403, 403, 403]);
+  const back = await by.kho('POST', `/api/trash/projects/${trashed[0].id}/restore`, {});
+  assert.deepEqual([back.status, leaks(back.data)], [200, []]);
+  assert.equal((await by.mua('GET', `/api/requests/${at.r.id}`)).data.lines[0].price, PRICE + 1, 'khôi phục xong giá vẫn còn');
   assert.equal((await by.kho('GET', '/api/kho/out')).data.find((o) => o.id === asks.denghi.data.id).by, 'denghi', 'người yêu cầu là tài khoản đang dùng, không theo tên gửi lên');
 });
 
@@ -380,6 +456,7 @@ test('chưa bật đăng nhập: trang ở vai trò Thủ kho cũng không nhậ
   const at = await priced(own.api);
   const kho = own.call({ 'X-Vai-Tro': 'stock' });
   for (const url of PLACES(at)) assert.deepEqual(leaks((await kho('GET', url)).data), [], `lộ giá ở ${url}`);
+  for (const url of BUYING(at)) assert.equal((await kho('GET', url)).status, 403, url);
   for (const url of FILES(at)) assert.deepEqual(await leaksIn(await own.excel(`${url}${url.includes('?') ? '&' : '?'}vai-tro=stock`)), [], `file lộ giá: ${url}`);
   const { data: bare } = await kho('GET', `/api/requests/${at.r.id}`);
   assert.equal(bare.lines[0].note, 'Gấp', 'câu "đơn giá" app tự thêm vào ghi chú cũng bỏ');

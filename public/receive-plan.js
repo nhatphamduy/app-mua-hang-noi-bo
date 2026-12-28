@@ -13,18 +13,20 @@ export function sameThing(a, b) {
   return x || y ? x === y : Boolean(fold(a.name)) && fold(a.name) === fold(b.name);
 }
 
+const thingKey = (x) => x.sid || `${fold(x.name)}|${fold(x.spec)}`;
+
 /**
- * hands: các món ghi tay [{ item, project, qty, picks }], picks: Map khóa -> có gắn hay không, chỉ gồm chỗ người dùng tự bấm.
- * coming: hàng đang chờ của các phiếu mua. taken: khóa các món đã chọn thẳng từ phiếu trong hộp này.
+ * hands: các món ghi tay [{ item, project, qty, picks }], project: trống là Kho chung, null là xét mọi dự án; picks: Map khóa -> có gắn hay không, chỉ gồm chỗ người dùng tự bấm.
+ * coming: hàng đang chờ của các phiếu mua.
  * Trả về cho mỗi món { offers: [{ x, room, on, qty, unit }], rest }: rest là phần vào kho mà không thuộc phiếu nào; unit: phiếu ghi đơn vị khác nên không gắn được.
- * Tự đánh dấu sẵn khi cùng dự án và không có gì phải đoán; chưa ghi dự án, hay một mã khớp nhiều món khác nhau, thì để người dùng chọn.
+ * Tự đánh dấu sẵn khi cùng dự án và không có gì phải đoán; một mã khớp nhiều món khác nhau thì để người dùng chọn.
  */
-export function planHands(hands, coming, taken = new Set()) {
+export function planHands(hands, coming) {
   const used = new Map();
   return hands.map(({ item, project, qty, picks }) => {
-    const at = projectKey(project);
-    const list = coming.filter((x) => !taken.has(waitKey(x)) && sameThing(item, x) && (!at || projectKey(x.project) === at)).sort((a, b) => a.requestId - b.requestId);
-    const sure = Boolean(at) && new Set(list.map((x) => x.sid || `${fold(x.name)}|${fold(x.spec)}`)).size === 1;
+    const any = project === null;
+    const list = coming.filter((x) => sameThing(item, x) && (any || projectKey(x.project) === projectKey(project))).sort((a, b) => a.requestId - b.requestId);
+    const sure = !any && new Set(list.map(thingKey)).size === 1;
     let rest = Number(qty) > 0 ? round(Number(qty)) : 0;
     const offers = list.map((x) => {
       const key = waitKey(x);
@@ -39,6 +41,9 @@ export function planHands(hands, coming, taken = new Set()) {
     return { offers, rest };
   });
 }
+
+/** Gộp các chỗ đang chờ cùng một món thành một dòng, vì thủ kho không cần biết món đó nằm ở mấy phiếu mua. more: gộp riêng thêm theo gì, ví dụ theo dự án. */
+export const waitingThings = (offers, more = () => '') => [...Map.groupBy(offers, (o) => `${thingKey(o.x)}|${unitKey(o.x.unit)}|${more(o)}`).values()].map((list) => ({ list, room: round(list.reduce((n, o) => n + o.room, 0)) }));
 
 /** Phần gắn vào phiếu mua của mọi món ghi tay, mỗi dòng của phiếu một lần. */
 export function linkedLines(plans) {

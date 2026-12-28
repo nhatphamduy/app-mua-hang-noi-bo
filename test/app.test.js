@@ -1229,13 +1229,13 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     const list = [{ requestId: old.id, index: 0, name: 'Van', code: '', spec: '' }];
     const allowed = {
       kysu: [engineer, { edit: 200, order: 403, admin: 403, approve: 403, receive: 200 }], muahang: [buyer, { edit: 200, order: 200, admin: 403, approve: 403, receive: 403 }],
-      // Thủ kho xem được mọi phiếu, chưa sửa gì.
-      thukho: [keeper, { edit: 403, order: 403, admin: 403, approve: 403, receive: 403 }],
+      // Thủ kho tạo được dự án, không sửa gì ở phiếu.
+      thukho: [keeper, { project: 200, edit: 403, order: 403, admin: 403, approve: 403, receive: 403 }],
       duyet: [approver, { edit: 403, order: 403, admin: 403, approve: 200, receive: 403 }], sep: [boss, { edit: 200, order: 200, admin: 200, approve: 200, receive: 200 }],
     };
     for (const [who, [call, want]] of Object.entries(allowed)) {
       const version = async () => (await call('GET', `/api/requests/${old.id}`)).data.version;
-      assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.edit, who);
+      assert.equal((await call('POST', '/api/projects', { name: `Dự án của ${who}` })).status, want.project ?? want.edit, who);
       assert.equal((await call('POST', '/api/to-buy/order', { on: true, lines: list })).status, want.order, who);
       assert.equal((await call('POST', '/api/to-buy/arrive', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} ghi hàng về`);
       assert.equal((await call('POST', '/api/to-buy/note', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} ghi chú khi mua`);
@@ -1245,7 +1245,7 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
       assert.equal(took.status, want.receive, `${who} nhận hàng`);
       if (took.status === 200) assert.ok(took.data[seen.lines[0].uid].by, 'có tên người nhận');
       assert.equal((await call('POST', '/api/orders', { lines: [] })).status, want.order === 200 ? 400 : 403, `${who} tạo đơn`);
-      assert.equal((await call('GET', '/api/orders')).status, 200);
+      assert.equal((await call('GET', '/api/orders')).status, who === 'thukho' ? 403 : 200, `${who} xem đơn hàng`);
       assert.equal((await call('PUT', '/api/departments/dien', { hidden: false })).status, want.admin, `${who} sửa bộ phận`);
       assert.equal((await call('GET', '/api/users')).status, want.admin, who);
       assert.equal((await call('GET', '/api/backups')).status, want.admin, who);

@@ -3,11 +3,11 @@ import { h, icon, iconBtn, toast, thumb, dmy, fold, openDialog, confirmBox, ente
 import { newId } from './line-id.js';
 import { me, work } from './session.js';
 import { WORK } from './roles.js';
-import { projectKey } from './status.js';
 
 /** Tên nhớ riêng cho từng vai trò: một máy có thể vừa gửi yêu cầu vừa xác nhận xuất, và hai việc là của hai người. */
 const nameKey = () => `dnmh-kho-ten-${work.role}`;
-export const NO_PROJECT = 'Không thuộc dự án';
+/** Hàng không thuộc dự án nào, gồm tồn đầu lấy từ Google Sheet. */
+export const NO_PROJECT = 'Kho chung';
 export const num = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 6 });
 export const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, { bad: true }); return undefined; } };
 export const roleName = (role) => WORK.find(([k]) => k === role)?.[1] || '';
@@ -79,11 +79,4 @@ export function formDialog(title, cls, action, make, submit, { unsaved } = {}) {
     dlg.querySelector('.dlg-head .icon').replaceWith(iconBtn('close', 'Đóng', leave));
     dlg.addEventListener('cancel', (e) => { if (e.target !== dlg) return; e.preventDefault(); leave(); });
   });
-}
-/** Lọc theo dự án. names: tên dự án của mọi dòng, có thể trống. */
-export function projectFilter(names, value, change) {
-  const list = [...new Map(names.map((n) => [projectKey(n), n])).entries()].sort((a, b) => (a[0] === '') - (b[0] === '') || a[1].localeCompare(b[1], 'vi'));
-  if (list.length < 2) return null;
-  return h('select', { class: 'in kho-project', 'aria-label': 'Lọc theo dự án', onchange: (e) => change(e.target.value === '*' ? null : e.target.value) },
-    h('option', { value: '*' }, 'Mọi dự án'), list.map(([k, n]) => h('option', { value: k, selected: value === k }, n || NO_PROJECT)));
 }
