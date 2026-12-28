@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { findPage, sharpness, straighten, takeLines, toGray } from '../public/slip-image.js';
-import { codeIn, countOf, findKnown, findTable, headOfSlip, sameFirm, toLine } from '../public/slip-read.js';
+import { bothRead, codeIn, countOf, findKnown, findTable, headOfSlip, lineWith, sameFirm, toLine } from '../public/slip-read.js';
 import { projectsOfPo } from '../public/receive-plan.js';
 import { readSlip } from '../public/slip-ocr.js';
 import { wordsOf } from '../public/slip-load.js';
@@ -60,6 +60,19 @@ test('mã gần giống, mã lạ, một mã nhiều món: đều phải xem l�
   const many = toLine(row('LA38-11', 'Nút ấn', 'Cái', '2'), KNOWN, { code: 'LA38-11', qty: ['2'], digits: 1 });
   assert.deepEqual([many.item, many.near.length, many.why], [null, 2, ['code']]);
   assert.equal(findKnown({ name: 'Driver servo 400W L5N-400 Leadshine', code: '' }, KNOWN).list[0], KNOWN[0]);
+});
+test('tên hàng rơi dấu ở lần đọc trang thì lấy dấu của lần đọc tiếng Việt và nhắc xem lại', () => {
+  assert.deepEqual(bothRead('Ong ruột ga lõi thép D20', 'Ống ruột gà lõi thép D20'), { text: 'Ống ruột gà lõi thép D20', sure: false });
+  assert.deepEqual(bothRead('Vòng bi 6204-2RS', 'Vòng bi 6204-2R5'), { text: 'Vòng bi 6204-2RS', sure: true });
+  assert.deepEqual(bothRead('Õ cắm (3 chan det)', 'Õ cắm (3 chân dẹt)'), { text: 'Ổ cắm (3 chân dẹt)', sure: false });
+  assert.deepEqual(bothRead('Dây mạng HONG JIAN', 'Dây mạng HONG MIAN'), { text: 'Dây mạng HONG JIAN', sure: false });
+  assert.deepEqual([bothRead('Vòng bi', '').sure, bothRead('', 'Vòng bi').sure], [false, false]);
+  const seen = { code: 'ZZ-99817', qty: ['2'], digits: 1 };
+  assert.deepEqual(toLine(row('ZZ-99817', 'Vong bi', 'Cái', '2'), KNOWN, { ...seen, viet: 'Vòng bi' }).why, ['code', 'name']);
+  assert.deepEqual(toLine(row('ZZ-99817', 'Vòng bi', 'Cái', '2'), KNOWN, { ...seen, viet: 'Vòng bi' }).why, ['code']);
+  // Món đã khớp danh mục thì dùng tên trong danh mục nên không phải xem; chỉ báo khi người dùng muốn ghi theo phiếu.
+  const matched = toLine(row('L5N-400', 'Đriver', 'Cái', '2'), KNOWN, { code: 'L5N-400', qty: ['2'], digits: 1, viet: 'Driver' });
+  assert.deepEqual([matched.why, matched.shaky], [[], true]);
 });
 test('chữ lấy từ PDF không thể đọc nhầm: mã chỉ hơi giống là món khác', () => {
   const l = toLine(row('L5N-4OO', 'Driver', 'Cuộn dây', '2', 100), KNOWN, { exact: true });
@@ -158,10 +171,18 @@ test('ảnh mờ bị trả lại, không đọc; người dùng vẫn đòi đ�
   assert.ok(sharpness(straighten(src)) < sharpness(straighten(photo())));
   let asked = 0;
   const page = async () => { asked += 1; return wordsFor([HEAD, ['1', 'L5N-400', 'Driver', 'Cái', '2'], ['2', 'A9F74210', 'Aptomat', 'Cái', '5']]); };
-  const shy = await readSlip(src, { page, cell: async () => '', known: KNOWN });
+  const shy = await readSlip(src, { page, cell: async () => '', viet: async () => '', known: KNOWN });
   assert.deepEqual([shy.blurry, shy.ok, shy.lines.length, asked], [true, false, 0, 0]);
-  const forced = await readSlip(src, { page, cell: async () => '2', known: KNOWN, force: true });
+  const forced = await readSlip(src, { page, cell: async () => '2', viet: async () => '', known: KNOWN, force: true });
   assert.ok(forced.lines.length > 0 && forced.lines.every((l) => l.why.includes('qty') && l.why.includes('code')));
+});
+test('nhà cung cấp và số phiếu đọc lại lần nữa, hai lần khác nhau thì báo để xem lại', async () => {
+  const words = [...wordsFor([['CÔNG TY CP TỰ ĐỘNG MAU B'], ['Số: PXK-2157']], { top: 20 }), ...wordsFor([HEAD, ['1', 'L5N-400', 'Driver', 'Cái', '2'], ['2', 'A9F74210', 'Aptomat', 'Cái', '5']], { top: 200 })];
+  const read = async (firm, number) => readSlip(photo(), { page: async () => words, cell: async () => number, viet: async () => firm, known: KNOWN });
+  const [good, bad] = [await read('CÔNG TY CP TỰ ĐỘNG MAU B', 'PXK-2157'), await read('CÔNG TY CP TỰ ĐỘNG MẪU B', 'PXK-2167')];
+  assert.deepEqual([good.ok, good.supplier, good.slip, good.doubt], [true, 'CÔNG TY CP TỰ ĐỘNG MAU B', 'PXK-2157', []]);
+  assert.deepEqual([bad.supplier, bad.slip, bad.doubt], ['CÔNG TY CP TỰ ĐỘNG MẪU B', 'PXK-2157', ['supplier', 'slip']]);
+  assert.equal(lineWith(words, 'CÔNG TY KHÁC HẲN TÊN NÀY'), null);
 });
 test('bộ đọc và dữ liệu chữ nằm sẵn trong app, không tải từ Internet', () => {
   const vendor = (f) => new URL(`../public/vendor/${f}`, import.meta.url);

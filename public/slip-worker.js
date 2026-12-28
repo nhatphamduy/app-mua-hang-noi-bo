@@ -7,7 +7,7 @@ const at = (file) => new URL(`./vendor/${file}`, import.meta.url).href;
 const LSTM_ONLY = 1;
 let turn = 0;
 let report = () => {};
-/** Hai bộ đọc: một cho cả trang tiếng Việt, một chỉ đọc số và mã nên được chọn riêng tập chữ. */
+/** Hai bộ đọc: một cho cả trang và chữ tiếng Việt, một chỉ đọc số và mã nên được chọn riêng tập chữ. */
 let readers;
 const make = async (langs, settings, logger) => {
   const worker = await tesseract.createWorker(langs, LSTM_ONLY, { workerPath: at('tesseract-worker.js'), corePath: at('tesseract-core.js'), langPath: at('').replace(/\/$/, ''), workerBlobURL: false, cacheMethod: 'none', logger });
@@ -19,10 +19,26 @@ const load = () => (readers ||= Promise.all([
   make(['eng'], {}, () => {}),
 ]).catch((e) => { readers = null; throw e; }));
 
-const page = async (pgm) => {
+/** Bộ đọc trang đổi qua lại giữa Việt lẫn Anh (cả trang) và chỉ tiếng Việt (từng ô tên): khỏi mở thêm một bộ đọc nữa, đỡ bộ nhớ trên điện thoại. */
+let langs = 'vie+eng';
+const speak = async (want) => {
   const [reader] = await load();
+  if (langs !== want) {
+    await reader.reinitialize(want.split('+'), LSTM_ONLY);
+    await reader.setParameters({ user_defined_dpi: '240', tessedit_pageseg_mode: want === 'vie' ? '6' : '11' });
+    langs = want;
+  }
+  return reader;
+};
+const page = async (pgm) => {
+  const reader = await speak('vie+eng');
   const { data } = await reader.recognize(new Blob([pgm]), {}, { blocks: true, text: false });
   return (data.blocks || []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words.map((w) => ({ text: w.text, conf: w.confidence, ...w.bbox })))));
+};
+const viet = async (pgm) => {
+  const step = report;
+  report = () => {};
+  try { return (await (await speak('vie')).recognize(new Blob([pgm]))).data.text.replace(/\s+/g, ' ').trim(); } finally { report = step; }
 };
 const cell = async (pgm, { chars, lines }) => {
   const [, reader] = await load();
@@ -34,7 +50,7 @@ onmessage = async ({ data: { id, gray, words, known, us, force } }) => {
   turn = id;
   report = (part) => { if (turn === id) postMessage({ id, part }); };
   try {
-    const { table, ...result } = await readSlip(gray, { page, cell, words, known, us, force, step: report });
+    const { table, ...result } = await readSlip(gray, { page, cell, viet, words, known, us, force, step: report });
     postMessage({ id, result });
   } catch (e) {
     console.error(e);

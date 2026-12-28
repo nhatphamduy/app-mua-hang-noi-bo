@@ -236,7 +236,7 @@ export function findTable({ w, rows: flat, cols: tall }, words) {
   const c = col('index') || columns[0];
   const marks = new Set(after.flatMap((l) => l.words).filter((x) => c.x1 - c.x0 < w * 0.15 && within(x, c.x0, c.x1) && /^\d{1,3}[.)]?$/.test(x.text)).map((x) => parseInt(x.text, 10)));
   const last = Math.max(0, ...[...marks].filter((n) => marks.has(n - 1) || marks.has(n - 2)));
-  return { columns, rows, size, top, bottom, missed: Math.max(0, last - rows.length) };
+  return { columns, rows, size, top, bottom, pile: Boolean(pile), missed: Math.max(0, last - rows.length) };
 }
 
 // ---------------------------------------------------------------- Đối chiếu với các món app đã biết
@@ -292,11 +292,38 @@ function agreed(list, alone = 0) {
   return { n: twice ?? nums[1] ?? nums[0] ?? alone, sure: twice !== undefined && nums.every((n) => n === twice) };
 }
 /**
- * Một dòng nháp từ một hàng của bảng. again: chữ đọc lại riêng từng ô, { code, qty: [], digits }; hai lần đọc khớp nhau mới coi là chắc.
- * exact: chữ lấy thẳng từ file PDF chứ không phải đọc từ ảnh, nên không thể nhầm chữ này sang chữ kia.
- * why: những chỗ thủ kho phải nhìn lại: 'code', 'name', 'qty', 'unit'.
+ * Chữ tiếng Việt đọc hai lần: seen là lần đọc cả trang (đúng mã và chữ Latin hơn), again là lần đọc riêng ô đó bằng bộ chữ tiếng Việt (đủ dấu hơn).
+ * Trả về { text, sure }. Từ nào hai lần chỉ khác dấu thì lấy dấu của lần sau; còn khác nhau chỗ nào thì sure là false.
+ * Từ có chữ số là mã hay quy cách, đã được so ở ô mã nên không tính.
  */
-export function toLine(row, known, { code: reread = null, qty: rereads = [], digits = 0, one = false, exact = false } = {}) {
+export function bothRead(seen, again) {
+  const parts = (t) => String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().split(' ').filter((x) => /[\p{L}\d]/u.test(x));
+  // "Õ" đứng một mình không phải từ tiếng Việt: là "Ổ" bị đọc nhầm dấu, như "Ổ cắm".
+  const [a, b] = [parts(seen), parts(again).map((x) => (x === 'Õ' ? 'Ổ' : x))];
+  const [key, bare] = [(x) => x.toLowerCase().replace(/[^\p{L}\d]/gu, ''), (x) => fold(x).replace(/[^a-z0-9]/g, '')];
+  // Khớp dài nhất giữa hai lần đọc, theo chữ bỏ dấu.
+  const long = Array.from({ length: a.length + 1 }, () => new Uint8Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i -= 1) for (let j = b.length - 1; j >= 0; j -= 1) long[i][j] = bare(a[i]) === bare(b[j]) ? long[i + 1][j + 1] + 1 : Math.max(long[i + 1][j], long[i][j + 1]);
+  const out = [];
+  let sure = a.length > 0 && b.length > 0;
+  let j = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    while (j < b.length && bare(a[i]) !== bare(b[j]) && long[i][j] === long[i][j + 1]) j += 1;
+    if (j < b.length && bare(a[i]) === bare(b[j])) {
+      if (key(a[i]) === key(b[j])) out.push(a[i]);
+      else { const marks = /^\P{L}*/u.exec(a[i])[0] + b[j].replace(/^\P{L}+|[^\p{L}\d]+$/gu, '') + /[^\p{L}\d]*$/u.exec(a[i])[0]; out.push(marks); sure = false; }
+      j += 1;
+    } else { out.push(a[i]); if (!/\d/.test(a[i])) sure = false; }
+  }
+  return { text: out.join(' '), sure };
+}
+/**
+ * Một dòng nháp từ một hàng của bảng. again: chữ đọc lại riêng từng ô, { code, qty: [], digits }; hai lần đọc khớp nhau mới coi là chắc.
+ * viet: ô tên đọc lại bằng bộ chữ tiếng Việt, vì lần đọc cả trang hay rơi dấu.
+ * exact: chữ lấy thẳng từ file PDF chứ không phải đọc từ ảnh, nên không thể nhầm chữ này sang chữ kia.
+ * why: những chỗ thủ kho phải nhìn lại: 'code', 'name', 'qty', 'unit'. shaky: tên ghi theo phiếu chưa chắc đúng dấu, cần xem lại nếu không lấy tên trong danh mục.
+ */
+export function toLine(row, known, { code: reread = null, qty: rereads = [], digits = 0, one = false, viet = null, exact = false } = {}) {
   const { name, code, unit, qty } = row.cells;
   const why = new Set();
   const [first, second] = [findKnown({ name: name.text, code: code.text }, known), reread ? findKnown({ name: '', code: reread }, known) : null];
@@ -306,7 +333,8 @@ export function toLine(row, known, { code: reread = null, qty: rereads = [], dig
   // Lần đọc kia lại khớp đúng một món khác thì không tin lần nào.
   const clash = second && first.how === 'same' && second.how === 'same' && !second.list.some((k) => first.list.includes(k));
   if (exact ? hit.list.length > 0 && !item : hit.how !== 'same' || !item || clash) why.add('code');
-  if (!item && !exact && name.conf < 80) why.add('name');
+  const title = viet === null ? { text: name.text, sure: exact || name.conf >= 80 } : bothRead(name.text, viet);
+  if (!item && !title.sure) why.add('name');
   const { n, sure } = agreed([qty.text, ...(exact ? [qty.text] : rereads)], one ? 1 : 0);
   // Trên giấy có nhiều chữ số hơn số đọc được, ví dụ 113 đọc thành 13.
   if (!sure || digits > String(n).length) why.add('qty');
@@ -315,7 +343,18 @@ export function toLine(row, known, { code: reread = null, qty: rereads = [], dig
   // Trang và ô đọc khác nhau mà tên hàng cũng ghi mã ấy thì theo bản khớp với tên.
   const told = plain(code.text).length >= 5 && (plain(name.text).includes(plain(code.text)) || (code.box && code.conf >= 80));
   const typed = told ? code.text : (reread && plain(reread).length >= plain(code.text).length ? reread.replace(/([-/])\s+/g, '$1').trim() : code.text) || codeIn(name.text);
-  return { name: name.text, code: typed, unit: word || item?.unit || '', qty: n, item, near: item ? [] : hit.list.slice(0, 3), how: hit.how, why: [...why] };
+  return { name: title.text, shaky: !title.sure, code: typed, unit: word || item?.unit || '', qty: n, item, near: item ? [] : hit.list.slice(0, 3), how: hit.how, why: [...why] };
+}
+
+/** Khung của dòng chữ trên trang chứa text: dòng có nhiều từ của text nhất. null nếu không thấy. */
+export function lineWith(words, text) {
+  const bare = (t) => fold(t).replace(/[^a-z0-9]/g, '');
+  const want = new Set(String(text).split(/\s+/).map(bare).filter(Boolean));
+  const mine = words.filter((x) => bare(x.text) && [...want].some((t) => t === bare(x.text) || (t.length > 4 && bare(x.text).endsWith(t))));
+  let best = [];
+  for (const x of mine) { const line = mine.filter((y) => Math.abs(mid(x) - mid(y)) < (x.y1 - x.y0) * 0.6); if (line.length > best.length) best = line; }
+  if (!best.length || best.length < want.size * 0.6) return null;
+  return { x0: Math.min(...best.map((x) => x.x0)), x1: Math.max(...best.map((x) => x.x1)), y0: Math.min(...best.map((x) => x.y0)), y1: Math.max(...best.map((x) => x.y1)) };
 }
 
 /** Nhãn của bên nhận hàng. Tên công ty đứng sau các nhãn này không phải nhà cung cấp. */
