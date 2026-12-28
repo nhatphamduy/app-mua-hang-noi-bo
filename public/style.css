@@ -817,6 +817,7 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 .kho-stack{display:grid;gap:12px}
 .kho-hand-item{display:grid;grid-template-columns:2fr 1.3fr 1fr;gap:8px;min-width:0}
 .kho-hand .order-lines .grow .in{width:100%;text-align:left}.kho-unit .in{width:74px;text-align:left}
+.kho-links{display:grid!important;gap:4px;font-size:13px}.kho-links:empty{display:none!important}.kho-links .check{align-items:flex-start;margin:0;padding:8px 10px;border-radius:10px;background:var(--navy-l)}.kho-links p{margin:0}
 .kho-add{display:grid;gap:6px;margin:4px 0 12px}
 .kho-found{display:grid;gap:4px}
 .kho-hit{display:flex;gap:12px;align-items:center;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:left;cursor:pointer}.kho-hit:hover{border-color:var(--navy);background:var(--navy-l)}

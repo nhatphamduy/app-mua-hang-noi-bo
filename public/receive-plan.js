@@ -1,0 +1,52 @@
+// Món ghi tay khi nhập kho mà phiếu mua đang chờ đúng món đó: tìm phiếu và chia số. Không đụng tới trang nên kiểm thử được bằng Node.
+import { fold } from './util.js';
+import { codeKey } from './match.js';
+import { projectKey } from './status.js';
+import { unitKey } from './units.js';
+
+const round = (n) => Math.round(n * 1e6) / 1e6;
+export const waitKey = (x) => `${x.requestId}|${x.uid}`;
+/** Cùng mã ẩn hoặc cùng mã hàng là một món; không có mã thì phải cùng tên. Hai món khác nhau trong danh mục mang chung một mã thì không phải. */
+function sameThing(a, b) {
+  if (a.sid && b.sid) return a.sid === b.sid;
+  const [x, y] = [codeKey(a.code), codeKey(b.code)];
+  return x || y ? x === y : Boolean(fold(a.name)) && fold(a.name) === fold(b.name);
+}
+
+/**
+ * hands: các món ghi tay [{ item, project, qty, picks }], picks: Map khóa -> có gắn hay không, chỉ gồm chỗ người dùng tự bấm.
+ * coming: hàng đang chờ của các phiếu mua. taken: khóa các món đã chọn thẳng từ phiếu trong hộp này.
+ * Trả về cho mỗi món { offers: [{ x, room, on, qty, unit }], rest }: rest là phần vào kho mà không thuộc phiếu nào; unit: phiếu ghi đơn vị khác nên không gắn được.
+ * Tự đánh dấu sẵn khi cùng dự án và không có gì phải đoán; chưa ghi dự án, hay một mã khớp nhiều món khác nhau, thì để người dùng chọn.
+ */
+export function planHands(hands, coming, taken = new Set()) {
+  const used = new Map();
+  return hands.map(({ item, project, qty, picks }) => {
+    const at = projectKey(project);
+    const list = coming.filter((x) => !taken.has(waitKey(x)) && sameThing(item, x) && (!at || projectKey(x.project) === at)).sort((a, b) => a.requestId - b.requestId);
+    const sure = Boolean(at) && new Set(list.map((x) => x.sid || `${fold(x.name)}|${fold(x.spec)}`)).size === 1;
+    let rest = Number(qty) > 0 ? round(Number(qty)) : 0;
+    const offers = list.map((x) => {
+      const key = waitKey(x);
+      const unit = unitKey(x.unit) !== unitKey(item.unit);
+      const room = round(x.left + x.ready - (used.get(key) || 0));
+      const on = !unit && (picks?.get(key) ?? sure);
+      const give = on ? Math.min(rest, Math.max(0, room)) : 0;
+      rest = round(rest - give);
+      used.set(key, (used.get(key) || 0) + give);
+      return { x, room, on, qty: give, unit };
+    }).filter((o) => o.room > 0);
+    return { offers, rest };
+  });
+}
+
+/** Phần gắn vào phiếu mua của mọi món ghi tay, mỗi dòng của phiếu một lần. */
+export function linkedLines(plans) {
+  const out = new Map();
+  for (const { x, qty } of plans.flatMap((p) => p.offers)) {
+    if (!(qty > 0)) continue;
+    const old = out.get(waitKey(x));
+    if (old) old.qty = round(old.qty + qty); else out.set(waitKey(x), { requestId: x.requestId, uid: x.uid, from: x.issued, stocked: x.stocked, qty });
+  }
+  return [...out.values()];
+}

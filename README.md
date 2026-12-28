@@ -350,7 +350,7 @@ Máy khác cũng có thể dán link kết nối: người giữ thư mục lấ
 
 Ba mục ở thanh bên trái: Nhập hàng, Xuất hàng, Hàng còn. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh thì để trống.
 
-- **Nhập hàng** (người mua hàng, thủ kho): chọn món của phiếu mua vừa về, sửa số thật về rồi bấm "Nhập kho"; app tự ghi "Về" ở phiếu mua. Món không có trong phiếu thì bấm "Ghi tay", tìm trong danh mục hoặc gõ tên. Hàng người mua đã tự ghi "Về" ở mục Cần mua hay Đơn hàng thì nằm ở thẻ "Đã ghi về, chưa nhập kho", nhập vào không bị cộng hai lần.
+- **Nhập hàng** (người mua hàng, thủ kho): chọn món của phiếu mua vừa về, sửa số thật về rồi bấm "Nhập kho"; app tự ghi "Về" ở phiếu mua. Món không có trong phiếu thì bấm "Ghi tay", tìm trong danh mục hoặc gõ tên. Món ghi tay mà phiếu cùng dự án đang chờ thì app hiện phiếu đó và gắn sẵn để phiếu tự ghi "Về", bỏ dấu được; phần dư vẫn vào kho. Chưa ghi dự án hoặc một mã khớp nhiều món khác nhau thì app chỉ nhắc, bạn tự chọn (`public/receive-plan.js`). Hàng người mua đã tự ghi "Về" ở mục Cần mua hay Đơn hàng thì nằm ở thẻ "Đã ghi về, chưa nhập kho", nhập vào không bị cộng hai lần.
 - **Hàng còn** (mọi người xem): mỗi món của mỗi dự án một dòng, kèm số đang có người chờ xuất. Tải được ra Excel.
 - **Yêu cầu xuất:** chọn món ở Hàng còn, ghi số lượng, xuất cho ai, dự án nào, cần lúc nào, ghi chú cho thủ kho. Số còn chưa trừ. Lấy hàng của dự án khác vẫn được, app báo và ghi rõ ở phiếu.
 - **Xuất hàng:** thủ kho giao xong thì bấm "Đã xuất", lúc đó số còn mới trừ. Hàng về trước ra trước. Không xuất quá số còn. Thủ kho lập phiếu thì có thêm ô "Đã giao hàng rồi, trừ kho luôn".

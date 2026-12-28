@@ -7,6 +7,7 @@ import { nameOf } from './match.js';
 import { projectKey, requestName } from './status.js';
 import { unitOf } from './units.js';
 import { printIssue } from './issue-print.js';
+import { linkedLines, planHands, waitKey } from './receive-plan.js';
 
 /** Tên nhớ riêng cho từng vai trò: một máy có thể vừa gửi yêu cầu vừa xác nhận xuất, và hai việc là của hai người. */
 const nameKey = () => `dnmh-kho-ten-${work.role}`;
@@ -191,14 +192,13 @@ export async function receiveView(root) {
   let query = '';
   let project = null;
   const chosen = new Set();
-  const keyOf = (x) => `${x.requestId}|${x.uid}`;
   const head = h('div', { class: 'page-head' });
   const chips = h('div', { class: 'chips' });
   const list = h('div', { class: 'kho-list' });
   const bar = h('div', { class: 'kho-bar', hidden: true });
   const reload = guard(async () => { [coming, docs] = await load(); chosen.clear(); draw(); });
   const search = searchBox('Tìm món, số phiếu, số PO', (v) => { query = v; draw(); });
-  const receive = async (items) => { if (await receiveDialog(items, tab)) { await reload(); toast('Đã nhập kho', { action: 'Xem kho', onAction: () => { location.hash = '#/kho'; } }); } };
+  const receive = async (items) => { if (await receiveDialog(items, tab, coming)) { await reload(); toast('Đã nhập kho', { action: 'Xem kho', onAction: () => { location.hash = '#/kho'; } }); } };
   const cancel = guard(async (d) => {
     const who = myName();
     const linked = d.lines.some((l) => l.requestId);
@@ -207,9 +207,9 @@ export async function receiveView(root) {
     if (ok) { await reload(); toast('Đã hủy phiếu nhập'); }
   });
   const row = (x) => {
-    const on = chosen.has(keyOf(x));
+    const on = chosen.has(waitKey(x));
     return h('article', { class: `kho-row pickable${on ? ' picked' : ''}` },
-      h('input', { type: 'checkbox', checked: on, 'aria-label': `Chọn ${x.name} ${x.code} để nhập`, onchange: (e) => { if (e.target.checked) chosen.add(keyOf(x)); else chosen.delete(keyOf(x)); draw(); } }),
+      h('input', { type: 'checkbox', checked: on, 'aria-label': `Chọn ${x.name} ${x.code} để nhập`, onchange: (e) => { if (e.target.checked) chosen.add(waitKey(x)); else chosen.delete(waitKey(x)); draw(); } }),
       pic(x), h('div', { class: 'info' }, ident(x)),
       h('div', { class: 'kho-where' }, h('b', {}, x.project || 'Chưa ghi dự án'), h('small', {}, [requestName(x.requestId, x.title), x.contract && `PO ${x.contract.replace(/^po\s*:?\s*/i, '')}`, x.requester].filter(Boolean).join(' · '))),
       h('div', { class: 'need-qty' }, h('b', {}, num(x[tab])), h('small', {}, unitOf(x.unit)), tab === 'left' && x.issued > 0 && h('span', { class: 'pill' }, `đã về ${num(x.issued)} / ${num(x.need)}`)),
@@ -235,14 +235,14 @@ export async function receiveView(root) {
     list.replaceChildren(...(shown.length ? shown.map(tab === 'docs' ? doc : row) : [query || project !== null ? empty('search', 'Không tìm thấy') : empty(tab === 'docs' ? 'sheet' : 'truck', { left: 'Không có món nào đang chờ về', ready: 'Mọi món đã về đều đã nhập kho', docs: 'Chưa có phiếu nhập nào' }[tab])]));
     bar.hidden = !chosen.size;
     bar.replaceChildren(h('span', { class: 'grow' }, `Đã chọn ${chosen.size} món`), h('button', { type: 'button', class: 'btn', onclick: () => { chosen.clear(); draw(); } }, 'Bỏ chọn'),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => receive(coming.filter((x) => chosen.has(keyOf(x)))) }, icon('box'), 'Nhập kho'));
+      h('button', { type: 'button', class: 'btn primary', onclick: () => receive(coming.filter((x) => chosen.has(waitKey(x)))) }, icon('box'), 'Nhập kho'));
   };
   draw();
   root.replaceChildren(h('div', { class: 'page' }, head, chips, list, bar));
 }
 
-/** Hộp nhập kho. items: món của phiếu mua đã chọn; thêm được món ghi tay. part: 'left' là hàng vừa về, 'ready' là hàng người mua đã ghi về. */
-function receiveDialog(items, part) {
+/** Hộp nhập kho. items: món của phiếu mua đã chọn; thêm được món ghi tay. part: 'left' là hàng vừa về, 'ready' là hàng người mua đã ghi về. coming: mọi món các phiếu đang chờ, để món ghi tay gắn được vào phiếu. */
+function receiveDialog(items, part, coming) {
   const who = myName();
   const day = h('input', { class: 'in', type: 'date', required: true, value: today(), max: today() });
   const note = h('input', { class: 'in', maxlength: 1000, placeholder: 'Ví dụ: số phiếu giao hàng' });
@@ -253,36 +253,53 @@ function receiveDialog(items, part) {
   const text = (value, label, props = {}) => h('input', { class: 'in', value, maxlength: 300, 'aria-label': label, placeholder: label, ...props });
   const add = (from = null) => {
     const last = extra.at(-1)?.project.value || (new Set(items.map((x) => x.project)).size === 1 ? items[0].project : '');
-    const x = { from, project: text(last, 'Dự án', { list: 'dl-project' }), qty: h('input', { class: 'in', type: 'number', min: 0, step: 'any', required: true, value: '', 'data-col': 'qty', placeholder: 'Số', 'aria-label': 'Số nhập' }) };
+    const x = { from, picks: new Map(), links: h('div', { class: 'kho-links' }), project: text(last, 'Dự án', { list: 'dl-project' }), qty: h('input', { class: 'in', type: 'number', min: 0, step: 'any', required: true, value: '', 'data-col': 'qty', placeholder: 'Số', 'aria-label': 'Số nhập' }) };
     if (!from) Object.assign(x, { name: text('', 'Tên món', { required: true }), code: text('', 'Mã hàng'), brand: text('', 'Hãng', { list: 'dl-brand' }), unit: text('Cái', 'Đơn vị', { list: 'dl-unit', maxlength: 50 }) });
     extra.push(x);
     draw();
     (x.name || x.qty).focus();
   };
-  const draw = () => box.replaceChildren(
+  const chosen = new Set(items.map(waitKey));
+  const plan = () => planHands(extra.map((x) => ({ item: x.from || { name: x.name.value, code: x.code.value, unit: x.unit.value }, project: x.project.value, qty: x.qty.value, picks: x.picks })), coming, chosen);
+  /** Món ghi tay mà phiếu đang chờ: cho thấy phiếu nào, gắn bao nhiêu, còn bao nhiêu không thuộc phiếu. Bỏ dấu được. */
+  const showLinks = () => plan().forEach(({ offers, rest }, i) => {
+    const x = extra[i];
+    const unit = unitOf(x.from ? x.from.unit : x.unit.value);
+    const asked = Number(x.qty.value) > 0;
+    x.links.replaceChildren(...offers.map((o) => {
+      const where = `${requestName(o.x.requestId, o.x.title)} (#${o.x.requestId}${projectKey(x.project.value) ? '' : `, ${o.x.project || 'chưa ghi dự án'}`})`;
+      const wait = o.x.left > 0 ? `đang chờ ${num(o.room)} ${unitOf(o.x.unit)}` : `đã ghi về ${num(o.room)} ${unitOf(o.x.unit)}, chưa nhập kho`;
+      if (o.unit) return h('p', { class: 'warn-text' }, icon('alert'), `Phiếu ${where} ${wait} món này. Khác đơn vị tính nên app không gắn được, hãy nhập ở thẻ "Đang chờ về".`);
+      return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: o.on, onchange: (e) => { x.picks.set(waitKey(o.x), e.target.checked); showLinks(); } }),
+        h('span', {}, h('b', {}, `Phiếu ${where} ${wait} món này.`), ' ', !o.on ? 'Không gắn thì phiếu vẫn coi là chưa về.' : asked ? `Ghi ${num(o.qty)} vào phiếu này.` : 'Hàng nhập sẽ ghi vào phiếu này.'));
+    }), ...(asked && rest > 0 && offers.some((o) => o.on) ? [h('p', { class: 'muted' }, `Còn ${num(rest)} ${unit} dư, vào kho mà không thuộc phiếu nào.`)] : []));
+  });
+  const draw = () => { box.replaceChildren(
     ...linked.map(({ x, input, warn }) => h('article', { class: 'order-item' }, pic(x), h('div', { class: 'info' }, ident(x)),
       h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }, `${x.project || 'Chưa ghi dự án'} · #${x.requestId}`), input, h('small', {}, `/ ${num(x[part] || x.left || x.ready)} ${unitOf(x.unit)}`), warn)))),
     ...extra.map((x) => h('article', { class: 'order-item kho-hand' }, x.from ? pic(x.from) : h('span', { class: 'no-pic' }),
       x.from ? h('div', { class: 'info' }, ident(x.from)) : h('div', { class: 'kho-hand-item' }, x.name, x.code, x.brand),
       h('div', { class: 'order-lines' }, h('div', {}, h('span', { class: 'grow' }, x.project), x.qty, x.from ? h('small', {}, unitOf(x.from.unit)) : h('span', { class: 'kho-unit' }, x.unit),
-        h('button', { type: 'button', class: 'icon del', title: 'Bỏ dòng này', 'aria-label': 'Bỏ dòng này', onclick: () => { extra.splice(extra.indexOf(x), 1); draw(); } }, icon('close')))))));
+        h('button', { type: 'button', class: 'icon del', title: 'Bỏ dòng này', 'aria-label': 'Bỏ dòng này', onclick: () => { extra.splice(extra.indexOf(x), 1); draw(); } }, icon('close'))), x.links))));
+    showLinks(); };
   const found = h('div', { class: 'kho-found' });
   const find = h('input', { class: 'in', type: 'search', placeholder: 'Thêm món khác: gõ tên hoặc mã', 'aria-label': 'Tìm trong danh sách thiết bị', oninput: () => look() });
   const look = () => {
     const q = find.value.trim();
     found.replaceChildren(...(!q ? [] : [
       ...flat.filter((v) => has(q, v.name, v.code, v.brand, v.spec)).slice(0, 6).map((v) => h('button', { type: 'button', class: 'kho-hit', onclick: () => { find.value = ''; look(); add(v); } }, v.image && thumb(v.image, '', v.name), h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))))),
-      h('button', { type: 'button', class: 'kho-hit new', onclick: () => { const v = find.value.trim(); find.value = ''; look(); add(); extra.at(-1).name.value = v; } }, icon('plus'), `Ghi tay "${q}", món chưa có trong danh sách`)]));
+      h('button', { type: 'button', class: 'kho-hit new', onclick: () => { const v = find.value.trim(); find.value = ''; look(); add(); extra.at(-1).name.value = v; showLinks(); } }, icon('plus'), `Ghi tay "${q}", món chưa có trong danh sách`)]));
   };
   if (!items.length) queueMicrotask(() => find.focus());
   draw();
-  return formDialog('Nhập kho', 'wide', { icon: 'box', label: 'Nhập kho' }, () => h('div', { oninput: () => { for (const { x, input, warn } of linked) { const most = x[part] || x.left || x.ready; warn.textContent = Number(input.value) > most ? `Nhiều hơn số đang chờ (${num(most)})` : ''; } } },
+  return formDialog('Nhập kho', 'wide', { icon: 'box', label: 'Nhập kho' }, () => h('div', { oninput: () => { for (const { x, input, warn } of linked) { const most = x[part] || x.left || x.ready; warn.textContent = Number(input.value) > most ? `Nhiều hơn số đang chờ (${num(most)})` : ''; } showLinks(); } },
     h('div', { class: 'kho-fields' }, field('Ngày về', day), who.input && field('Người nhập', who.input), field('Ghi chú', note)),
     box, h('div', { class: 'kho-add' }, h('div', { class: 'search' }, icon('search'), find), found),
     items.length > 0 && h('p', { class: 'muted' }, part === 'ready' ? 'Người mua đã ghi "Về" các món này, app chỉ đưa vào kho.' : 'App tự ghi "Về" ở phiếu mua, không phải đánh dấu lại.')),
   () => {
-    const lines = [...linked.map(({ x, input }) => ({ requestId: x.requestId, uid: x.uid, from: x.issued, stocked: x.stocked, qty: Number(input.value) })).filter((x) => x.qty > 0),
-      ...extra.map((x) => ({ project: x.project.value, qty: Number(x.qty.value), ...(x.from ? { name: x.from.name, code: x.from.code, brand: x.from.brand, spec: x.from.spec, unit: x.from.unit, sid: x.from.sid } : { name: x.name.value, code: x.code.value, brand: x.brand.value, unit: x.unit.value }) }))];
+    const plans = plan();
+    const lines = [...linked.map(({ x, input }) => ({ requestId: x.requestId, uid: x.uid, from: x.issued, stocked: x.stocked, qty: Number(input.value) })).filter((x) => x.qty > 0), ...linkedLines(plans),
+      ...extra.map((x, i) => ({ x, qty: Number(x.qty.value) > 0 ? plans[i].rest : Number(x.qty.value), whole: plans[i].offers.some((o) => o.qty > 0) })).filter(({ qty, whole }) => qty > 0 || !whole).map(({ x, qty }) => ({ project: x.project.value, qty, ...(x.from ? { name: x.from.name, code: x.from.code, brand: x.from.brand, spec: x.from.spec, unit: x.from.unit, sid: x.from.sid } : { name: x.name.value, code: x.code.value, brand: x.brand.value, unit: x.unit.value }) }))];
     if (!lines.length) throw new Error('Chưa có món nào để nhập.');
     return api('POST', '/api/kho/in', { ...who.value, day: day.value, note: note.value, lines });
   });

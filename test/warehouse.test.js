@@ -7,6 +7,7 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { createApp } from '../server.js';
 import { ISSUE_ROWS, issueRows } from '../public/issue-rows.js';
+import { linkedLines, planHands } from '../public/receive-plan.js';
 
 const CSV = ['TÊN SẢN PHẨM,MÃ SẢN PHẨM,HÃNG,ĐƠN VỊ,SỐ LƯỢNG NHẬP,SỐ LƯỢNG SAU KHI XUẤT,NOTE,THÙNG SỐ', 'Rơ le kho,TD-1,Omron,Cái,9,7,,A1', 'Dây kho,TD-2,Lapp,Mét,50,,Xuất 5 cho anh Ba,', 'Hết rồi,TD-3,Omron,Cái,4,0,,'].join('\n');
 const fetchImpl = async (url) => (String(url).includes('docs.google.com') ? new Response(CSV, { headers: { 'content-type': 'text/csv' } }) : new Response('', { status: 404 }));
@@ -81,6 +82,36 @@ test('người mua đã ghi "Về" rồi mới nhập kho thì phiếu không b�
   const { id } = both.find((x) => x.status === 200).data;
   await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' });
   assert.equal((await request(r.id)).lines[0].issued, 3, 'hủy phiếu nhập giữ phần người mua tự ghi');
+});
+
+test('ghi tay món mà phiếu cùng dự án đang chờ: gắn vào phiếu để phiếu ghi "Về", phần dư vẫn vào kho', async () => {
+  const r = await sent(api, 'Máy Gắn', [line('Nút ấn', 'GT-1', 6)]);
+  const hands = [{ item: { name: 'Nút ấn đỏ', code: 'gt-1', unit: 'pcs' }, project: 'máy gắn', qty: 7 }];
+  const plans = planHands(hands, (await api('GET', '/api/kho/coming')).data);
+  assert.deepEqual(plans.map((p) => [p.offers.map((o) => [o.x.requestId, o.on, o.qty]), p.rest]), [[[[r.id, true, 6]], 1]]);
+  const lines = [...linkedLines(plans), { project: 'Máy Gắn', name: 'Nút ấn', code: 'GT-1', unit: 'Cái', qty: plans[0].rest }];
+  assert.equal((await api('POST', '/api/kho/in', { by: 'Kho', role: 'stock', day: TODAY, lines })).status, 200);
+  assert.equal((await request(r.id)).lines[0].issued, 6, 'phiếu không còn báo thiếu');
+  assert.deepEqual(await coming(r), []);
+  assert.equal((await rows('GT-1')).reduce((n, x) => n + x.left, 0), 7);
+});
+
+test('chia số món ghi tay cho các phiếu đang chờ, chỗ nào phải đoán thì để người dùng chọn', () => {
+  const wait = (requestId, left, more = {}) => ({ requestId, uid: 'u', name: 'Nút', code: 'N-1', spec: '', unit: 'Cái', sid: '', project: 'Máy A', issued: 0, stocked: 0, ready: 0, left, ...more });
+  const item = { name: 'Nút', code: 'N-1', unit: 'Cái', sid: '' };
+  const see = (hands, list, taken) => planHands(hands, list, taken).map((p) => [p.offers.map((o) => [o.x.requestId, o.on, o.qty]), p.rest]);
+  assert.deepEqual(see([{ item, project: 'Máy A', qty: 9 }], [wait(2, 5), wait(1, 3)]), [[[[1, true, 3], [2, true, 5]], 1]], 'phiếu lập trước nhận trước');
+  assert.deepEqual(see([{ item, project: 'Máy A', qty: 9, picks: new Map([['1|u', false]]) }], [wait(1, 3), wait(2, 5)]), [[[[1, false, 0], [2, true, 5]], 4]], 'bỏ dấu thì không gắn');
+  assert.deepEqual(see([{ item, project: '', qty: 2 }], [wait(1, 3)]), [[[[1, false, 0]], 2]], 'chưa ghi dự án thì chỉ nhắc');
+  assert.deepEqual(see([{ item, project: 'Máy B', qty: 2 }], [wait(1, 3)]), [[[], 2]], 'dự án khác');
+  assert.deepEqual(see([{ item, project: 'Máy A', qty: 2 }], [wait(1, 3, { unit: 'Hộp' })]), [[[[1, false, 0]], 2]], 'khác đơn vị thì không cộng');
+  assert.deepEqual(see([{ item, project: 'Máy A', qty: 2 }], [wait(1, 3, { sid: 'do' }), wait(2, 3, { sid: 'vang' })]), [[[[1, false, 0], [2, false, 0]], 2]], 'một mã, hai món khác nhau');
+  assert.deepEqual(see([{ item: { ...item, sid: 'do' }, project: 'Máy A', qty: 2 }], [wait(1, 3, { sid: 'do' }), wait(2, 3, { sid: 'vang' })]), [[[[1, true, 2]], 0]]);
+  assert.deepEqual(see([{ item, project: 'Máy A', qty: 2 }], [wait(1, 3)], new Set(['1|u'])), [[[], 2]], 'món đã chọn thẳng từ phiếu');
+  assert.deepEqual(see([{ item, project: 'Máy A', qty: 4 }], [wait(1, 0, { issued: 4, ready: 4 })]), [[[[1, true, 4]], 0]], 'người mua đã ghi "Về", chưa nhập kho');
+  const twice = planHands([{ item, project: 'Máy A', qty: 2 }, { item, project: 'Máy A', qty: 2 }], [wait(1, 3)]);
+  assert.deepEqual([linkedLines(twice).map((l) => l.qty), twice.map((p) => p.rest)], [[3], [0, 1]], 'hai dòng cùng món gộp thành một lần ghi vào phiếu');
+  assert.deepEqual(planHands([{ item: { name: 'Nút', code: '', unit: 'Cái' }, project: 'Máy A', qty: 1 }], [wait(1, 3)])[0].offers, [], 'không có mã thì không khớp với món có mã');
 });
 
 test('nhập sai thì không ghi gì cả', async () => {
