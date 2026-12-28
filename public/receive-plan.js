@@ -68,3 +68,18 @@ export function samePaper(docs, { supplier, slip }) {
   const mine = (d) => supplierKey(d.supplier) === supplierKey(supplier);
   return { same: list.filter(mine), other: list.filter((d) => !mine(d)) };
 }
+
+const poKey = (s) => fold(s).replace(/\b(po|no|so)\b/g, ' ').replace(/[^a-z0-9]/g, '');
+/**
+ * Số PO ghi trên phiếu giao thuộc dự án nào. projects: tên các dự án đã có. list: tên các dự án khớp, không có thì [].
+ * sure: PO trùng với PO của phiếu mua; không thì mới chỉ thấy tên dự án nằm trong PO.
+ */
+export function projectsOfPo(po, coming, projects) {
+  const key = poKey(po);
+  if (key.length < 4) return { list: [], sure: false };
+  const once = (names) => [...new Map(names.filter(Boolean).map((p) => [projectKey(p), p])).values()];
+  const like = (c) => c.length >= 4 && (c === key || (Math.min(c.length, key.length) >= 6 && (key.includes(c) || c.includes(key))));
+  const exact = once(coming.filter((x) => like(poKey(x.contract))).map((x) => x.project));
+  if (exact.length) return { list: exact, sure: exact.length === 1 };
+  return { list: once(projects.filter((p) => { const k = poKey(p); return k.length >= 5 && key.includes(k); })), sure: false };
+}

@@ -354,7 +354,8 @@ Ba mục ở thanh bên trái: Nhập hàng, Xuất hàng, Hàng còn. Kho chỉ
   - Mọi thứ trong cửa sổ là bản nháp. Bấm "Xác nhận nhập hàng" thì mới ghi, một lần cho cả phiếu.
   - App gợi ý các món dự án đang chờ. Món khớp với phiếu mua cùng dự án thì gắn sẵn vào phiếu để phiếu tự ghi "Về", bỏ dấu được; phần dư vẫn vào kho. Chưa ghi dự án, hoặc một mã khớp nhiều món khác nhau, thì app chỉ nhắc (`public/receive-plan.js`).
   - Ảnh phiếu giao (tối đa 10, dán bằng Ctrl+V được) giữ kèm phiếu nhập, nằm trong `data/images/`. File Excel, CSV của nhà cung cấp thì app điền sẵn các dòng để kiểm tra; giá trong file không được đọc.
-  - Ảnh chụp và file PDF phiếu giao (tối đa 10 trang) thì app tự đọc rồi điền nháp: tên, mã, đơn vị, số lượng, số phiếu, nhà cung cấp. Đọc ngay trong trình duyệt, không cần Internet, không gửi phiếu đi đâu, không dùng AI. Mỗi dòng có ảnh cắt từ phiếu để so. Dòng nào chưa chắc thì viền vàng và phải bấm "Đã xem, đúng" mới xác nhận được phiếu; số lượng chưa chắc thì để trống cho thủ kho gõ. Ảnh mờ thì app nhắc chụp lại.
+  - Ảnh chụp và file PDF phiếu giao (tối đa 10 trang) thì app tự đọc rồi điền nháp: tên, mã, đơn vị, số lượng, số phiếu, nhà cung cấp. Đọc ngay trong trình duyệt, không cần Internet, không gửi phiếu đi đâu, không dùng AI. Mỗi dòng có ảnh cắt từ phiếu để so. Dòng nào chưa chắc thì viền vàng và phải bấm "Đã xem, đúng" mới xác nhận được phiếu; số lượng chưa chắc vẫn điền sẵn số đọc được, chỗ nào không đọc ra số thì để trống. Ảnh mờ thì app nhắc chụp lại.
+  - Đã chụp phiếu thì app coi hàng trên phiếu là đủ, dấu tích bút không được đọc. "Phiếu xuất kho", "Purchase Order", "Delivery Note" của nhà cung cấp đều là hàng về. Mã nằm trong tên hàng thì app lấy ra ô mã và nhắc xem lại. Phiếu ghi số PO thì app gợi ý dự án trùng PO, thủ kho tự chọn. Tên công ty mình (`COMPANY` trong `lib/form.js`) không bao giờ được điền làm nhà cung cấp.
   - Chụp cho dễ đọc: trọn tờ phiếu, đủ sáng, giữ chắc tay. Bộ đọc này dành cho chữ in, chữ viết tay thì chưa thử. Bộ đọc là Tesseract (tesseract.js) và pdf.js, giấy phép Apache 2.0, nằm trong `public/vendor` (khoảng 10 MB).
   - Nhập lại số phiếu đã nhập của cùng nhà cung cấp thì app dừng và hỏi. Hai cách viết như "Công ty TNHH Minh Phát" và "Minh Phát" được coi là một.
   - Nút "Về" của người mua hàng không đổi số trong kho. Món họ đã ghi "Về" nằm ở thẻ "Đã ghi về, chưa nhập kho"; thủ kho nhập vào thì phiếu không bị cộng hai lần.
@@ -491,7 +492,17 @@ Tên cột, thứ tự và độ rộng khai báo ở `lib/form.js`. Bố cục 
 
 ## Cho máy khác dùng chung
 
-Mặc định chỉ máy đang chạy mở được app. Trước khi mở cho máy khác nên bật đăng nhập ở mục Cài đặt. Đường truyền trong mạng không mã hóa, nên chỉ mở trong mạng nội bộ tin cậy, bằng cách đặt `HOST=0.0.0.0` trong `data/cau-hinh.txt` rồi mở lại app. Mở app bằng địa chỉ IP hoặc tên máy; nếu dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
+Một máy chạy app và giữ dữ liệu; máy khác và điện thoại cùng mạng chỉ cần trình duyệt. Mặc định chỉ máy đang chạy mở được app. Trong app, Cài đặt > "Cho máy khác dùng" ghi đủ các bước và địa chỉ để mở.
+
+1. Bật đăng nhập ở Cài đặt, rồi tạo tài khoản cho từng người. Không có đăng nhập thì ai trong mạng cũng mở được app và tự chọn vai trò, nên thủ kho vẫn xem được giá.
+2. Mở `data/cau-hinh.txt`, đặt `HOST=0.0.0.0`, lưu lại.
+3. Tắt hẳn app rồi mở lại. Windows hỏi quyền cho Node.js thì chỉ cho phép ở mạng riêng (Private).
+4. Trên máy khác, mở địa chỉ mà Cài đặt cho thấy, ví dụ `http://192.168.1.20:3210`.
+
+- Máy chạy app phải bật và không ngủ thì máy khác mới dùng được. Muốn địa chỉ không đổi thì đặt địa chỉ cố định cho máy đó ở bộ phát mạng.
+- Hai máy cùng xuất món cuối thì chỉ một máy ghi được, máy kia được báo hết hàng. Mất mạng giữa chừng thì cửa sổ vẫn giữ nguyên, bấm lại không ghi hai lần. Trang kho tự lấy số mới sau khoảng 20 giây.
+- Đường truyền trong mạng không mã hóa, nên chỉ mở trong mạng nội bộ tin cậy, đừng mở ra Internet.
+- Dùng tên miền nội bộ (có dấu chấm) thì khai báo ở `ALLOWED_HOSTS`, ví dụ `ALLOWED_HOSTS=muahang.congty.vn`, để trang web lạ không mượn tên miền đọc dữ liệu được. Đổi cổng bằng `PORT`, đổi nơi lưu dữ liệu bằng `DATA_DIR`.
 
 ## Kiểm thử
 

@@ -30,11 +30,11 @@ const cell = async (pgm, { chars, lines }) => {
   return (await reader.recognize(new Blob([pgm]))).data.text.replace(/\s+/g, ' ').trim();
 };
 
-onmessage = async ({ data: { id, gray, words, known, force } }) => {
+onmessage = async ({ data: { id, gray, words, known, us, force } }) => {
   turn = id;
   report = (part) => { if (turn === id) postMessage({ id, part }); };
   try {
-    const { table, ...result } = await readSlip(gray, { page, cell, words, known, force, step: report });
+    const { table, ...result } = await readSlip(gray, { page, cell, words, known, us, force, step: report });
     postMessage({ id, result });
   } catch (e) {
     console.error(e);

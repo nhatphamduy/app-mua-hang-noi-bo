@@ -3,10 +3,18 @@
 
 const image = (w, h, px = new Uint8Array(w * h)) => ({ w, h, px });
 
-/** Ảnh RGBA của canvas thành ảnh xám. */
+/** Ảnh RGBA của canvas thành ảnh xám. Mực màu như con dấu đỏ, nét bút xanh thì làm nhạt đi, để chữ in đen bị đè lên vẫn đọc được. */
 export function toGray({ width: w, height: h, data }) {
   const out = image(w, h);
-  for (let i = 0, j = 0; i < out.px.length; i += 1, j += 4) out.px[i] = (data[j] * 77 + data[j + 1] * 150 + data[j + 2] * 29) >> 8;
+  for (let i = 0, j = 0; i < out.px.length; i += 1, j += 4) {
+    const [r, g, b] = [data[j], data[j + 1], data[j + 2]];
+    const v = (r * 77 + g * 150 + b * 29) >> 8;
+    const top = Math.max(r, g, b);
+    const gap = top - Math.min(r, g, b);
+    // Chữ đen chụp chỗ tối hơi ám màu, nên phải lệch màu rõ mới coi là mực màu.
+    const color = Math.min((gap / (top || 1) - 0.18) * 5, (gap - 34) / 26);
+    out.px[i] = color > 0 && top > 70 ? v + (top - v) * Math.min(1, color) : v;
+  }
   return out;
 }
 /** Thu nhỏ bằng trung bình ô. k: số điểm ảnh gộp mỗi chiều. */
@@ -261,6 +269,118 @@ export function takeLines(src) {
   return { clean: out, rows: rows.map((l) => ({ y: (l.first + l.last) / 2, x0: l.from, x1: l.to })), cols: cols.map((l) => ({ x: (l.first + l.last) / 2, y0: l.from, y1: l.to })) };
 }
 
+const MAX_THICK = 13;
+/**
+ * Các đường kẻ mảnh, kể cả khi cong: mỗi đường là các điểm [dọc theo đường, vị trí]. down: tìm đường dọc.
+ * Điểm mực thuộc một vệt dài theo hướng đường kẻ thì giữ, rồi nối các vệt chạm nhau ở hàng trên, hàng dưới.
+ */
+function traceLines(src, down, { run = 22, least }) {
+  const [long, wide] = down ? [src.h, src.w] : [src.w, src.h];
+  const at = down ? (a, b) => a * src.w + b : (a, b) => b * src.w + a;
+  const dark = (a, b) => src.px[at(a, b)] < 150;
+  const runs = [];
+  const byRow = [];
+  for (let b = 0; b < wide; b += 1) {
+    byRow.push(runs.length);
+    let [start, gap] = [-1, 0];
+    for (let a = 0; a <= long; a += 1) {
+      if (a < long && dark(a, b)) { if (start < 0) start = a; gap = 0; continue; }
+      gap += 1;
+      if (start < 0 || (gap <= 4 && a < long)) continue;
+      const to = a - gap;
+      if (to - start >= run) {
+        // Mảng đậm hay nét chữ to thì dày.
+        let [thin, all] = [0, 0];
+        for (let x = start; x <= to; x += 5) { let n = 1; while (n <= MAX_THICK && b - n >= 0 && dark(x, b - n)) n += 1; let m = 1; while (n + m <= MAX_THICK + 1 && b + m < wide && dark(x, b + m)) m += 1; all += 1; if (n + m - 1 <= MAX_THICK) thin += 1; }
+        if (thin / all > 0.7) runs.push({ b, from: start, to, on: runs.length });
+      }
+      start = -1;
+      gap = 0;
+    }
+  }
+  byRow.push(runs.length);
+  const root = (i) => { let x = i; while (runs[x].on !== x) x = runs[x].on; for (let y = i; runs[y].on !== x;) { const next = runs[y].on; runs[y].on = x; y = next; } return x; };
+  for (let b = 0; b < wide; b += 1) for (let i = byRow[b]; i < byRow[b + 1]; i += 1) for (let up = 1; up <= 2 && b - up >= 0; up += 1) for (let j = byRow[b - up]; j < byRow[b - up + 1]; j += 1) if (runs[j].from <= runs[i].to + 14 && runs[j].to >= runs[i].from - 14) runs[root(i)].on = root(j);
+  const groups = new Map();
+  for (let i = 0; i < runs.length; i += 1) { const k = root(i); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(runs[i]); }
+  const out = [];
+  for (const list of groups.values()) {
+    const [from, to] = [Math.min(...list.map((x) => x.from)), Math.max(...list.map((x) => x.to))];
+    if (to - from < least) continue;
+    const step = 12;
+    const sums = Array.from({ length: Math.ceil((to - from + 1) / step) }, () => [0, 0]);
+    for (const x of list) for (let i = Math.floor((x.from - from) / step); i <= (x.to - from) / step; i += 1) { sums[i][0] += x.b; sums[i][1] += 1; }
+    const points = sums.map(([n, k], i) => [from + (i + 0.5) * step, n / k, k]).filter((x) => x[2]);
+    if (points.length < sums.length * 0.75) continue;
+    // Cụm nối lẫn nhiều đường thì nhảy bậc: không dùng.
+    if (points.some((p, i) => i && Math.abs(p[1] - points[i - 1][1]) > 9)) continue;
+    out.push(points);
+  }
+  return out;
+}
+/** Giải hệ phương trình tuyến tính nhỏ. */
+function solve(m, v) {
+  const n = v.length;
+  const a = m.map((row, i) => [...row, v[i]]);
+  for (let i = 0; i < n; i += 1) {
+    let best = i;
+    for (let j = i + 1; j < n; j += 1) if (Math.abs(a[j][i]) > Math.abs(a[best][i])) best = j;
+    [a[i], a[best]] = [a[best], a[i]];
+    if (Math.abs(a[i][i]) < 1e-9) return null;
+    for (let j = 0; j < n; j += 1) if (j !== i) { const k = a[j][i] / a[i][i]; for (let c = i; c <= n; c += 1) a[j][c] -= k * a[i][c]; }
+  }
+  return a.map((row, i) => row[n] / row[i]);
+}
+/**
+ * Độ lệch cần bù để mọi đường trong lines thành thẳng: hàm (dọc, ngang) -> số điểm ảnh. Mỗi đường được nằm ở vị trí nào cũng được, miễn là thẳng.
+ * terms: các cặp số mũ [dọc, ngang]; mũ dọc luôn từ 1, vì phần chỉ theo chiều ngang không làm đường cong hay thẳng.
+ */
+function bend(lines, terms, long, wide) {
+  const basis = (a, b) => terms.map(([i, j]) => (a / long - 0.5) ** i * (b / wide - 0.5) ** j);
+  const n = terms.length;
+  const m = Array.from({ length: n }, () => new Float64Array(n));
+  const v = new Float64Array(n);
+  for (const line of lines) {
+    const rows = line.map(([a, b]) => basis(a, b));
+    const mean = terms.map((_, k) => rows.reduce((s, x) => s + x[k], 0) / rows.length);
+    const mid = line.reduce((s, p) => s + p[1], 0) / line.length;
+    rows.forEach((x, i) => { for (let k = 0; k < n; k += 1) { v[k] += (x[k] - mean[k]) * (line[i][1] - mid); for (let q = 0; q < n; q += 1) m[k][q] += (x[k] - mean[k]) * (x[q] - mean[q]); } });
+  }
+  // Chỗ không có đường kẻ thì đừng đoán: kéo các hệ số về 0.
+  for (let k = 0; k < n; k += 1) m[k][k] += lines.reduce((s, l) => s + l.length, 0) * 2e-5 * (1 + terms[k][0] + terms[k][1]);
+  const w = solve(m.map((row) => [...row]), [...v]);
+  return w && ((a, b) => basis(a, b).reduce((s, x, k) => s + x * w[k], 0));
+}
+const powers = (i, j) => { const out = []; for (let a = 1; a <= i; a += 1) for (let b = 0; b <= j; b += 1) if (a + b <= Math.max(i, j) + 1) out.push([a, b]); return out; };
+const lengthOf = (lines) => lines.reduce((n, l) => n + l.at(-1)[0] - l[0][0], 0);
+/** Giấy cong, gập, chụp xiên: đường kẻ của phiếu bị cong thì bẻ cả trang cho đường kẻ thẳng lại, chữ thẳng theo. Lặp vài lần, lần sau bù phần còn lại. */
+function flatten(src) {
+  let out = src;
+  for (const [i, j] of [[2, 1], [4, 2], [6, 3]]) {
+    const flat = traceLines(out, false, { least: out.w * 0.12 });
+    const tall = traceLines(out, true, { least: 90 });
+    const dy = lengthOf(flat) > out.w * 0.8 ? bend(flat, powers(i, j), out.w, out.h) : null;
+    const dx = lengthOf(tall) > out.w * 0.5 ? bend(tall, powers(i, j), out.h, out.w) : null;
+    if (!dy && !dx) break;
+    // Tính độ lệch ở lưới thưa rồi nội suy cho nhanh.
+    const cell = 25;
+    const [cw, ch] = [Math.ceil(out.w / cell) + 1, Math.ceil(out.h / cell) + 1];
+    const [mx, my] = [new Float32Array(cw * ch), new Float32Array(cw * ch)];
+    const cap = out.w * 0.08;
+    let most = 0;
+    for (let y = 0; y < ch; y += 1) for (let x = 0; x < cw; x += 1) {
+      const k = y * cw + x;
+      my[k] = dy ? Math.max(-cap, Math.min(cap, dy(x * cell, y * cell))) : 0;
+      mx[k] = dx ? Math.max(-cap, Math.min(cap, dx(y * cell, x * cell))) : 0;
+      most = Math.max(most, Math.abs(mx[k]), Math.abs(my[k]));
+    }
+    if (most < 2) continue;
+    const lerp = (m, x, y) => { const [i0, j0] = [Math.floor(x / cell), Math.floor(y / cell)]; const [p, q, k] = [x / cell - i0, y / cell - j0, j0 * cw + i0]; return (m[k] * (1 - p) + m[k + 1] * p) * (1 - q) + (m[k + cw] * (1 - p) + m[k + cw + 1] * p) * q; };
+    out = redraw(out, out.w, out.h, (x, y) => [x + lerp(mx, x, y), y + lerp(my, x, y)]);
+  }
+  return out;
+}
+
 /** Ảnh chụp thành trang giấy thẳng, sáng đều, rộng khoảng width điểm. */
 export function straighten(src, width = 2000) {
   const page = findPage(src);
@@ -287,6 +407,7 @@ export function straighten(src, width = 2000) {
     even = redraw(even, even.w, even.h, (x, y) => [mid[0] + (x - mid[0]) * c - (y - mid[1]) * s, mid[1] + (x - mid[0]) * s + (y - mid[1]) * c]);
   }
   const sharp = sharpness(even);
+  even = flatten(even);
   return { ...even, page: Boolean(page), tilt, sharp };
 }
 /** File ảnh xám PGM, dạng đơn giản nhất mà bộ đọc chữ nhận. */

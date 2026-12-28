@@ -60,7 +60,7 @@ export async function pdfPages(file) {
 }
 
 /**
- * Bộ đọc phiếu của một cửa sổ. read(gray, { words, known, force, step }): đọc lần lượt, trả về kết quả của readSlip. stop(): bỏ các lượt đang chờ và trả lại bộ nhớ.
+ * Bộ đọc phiếu của một cửa sổ. read(gray, { words, known, us, force, step }): đọc lần lượt, trả về kết quả của readSlip. stop(): bỏ các lượt đang chờ và trả lại bộ nhớ.
  */
 export function slipReader() {
   let worker = null;
@@ -79,12 +79,12 @@ export function slipReader() {
       if (data.error) w.reject(new Error(data.error)); else w.resolve(data.result);
     };
   };
-  const ask = (gray, { words = null, known, force = false, step }) => new Promise((resolve, reject) => {
+  const ask = (gray, { words = null, known, us = '', force = false, step }) => new Promise((resolve, reject) => {
     if (!worker) start();
     last += 1;
     waiting.set(last, { resolve, reject, step });
     // Chỉ gửi phần cần để so mã; kết quả trả về số thứ tự rồi lấy lại món gốc.
-    worker.postMessage({ id: last, gray, words, force, known: known.map(({ code, name, unit }, i) => ({ code, name, unit, i })) });
+    worker.postMessage({ id: last, gray, words, us, force, known: known.map(({ code, name, unit }, i) => ({ code, name, unit, i })) });
   }).then((r) => ({ ...r, lines: r.lines.map((l) => ({ ...l, item: l.item && known[l.item.i], near: l.near.map((x) => known[x.i]) })) }));
   let round = 0;
   return {

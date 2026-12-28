@@ -48,7 +48,7 @@ function cutRow(view, clean, table, row) {
  * known: các món app đã biết. force: ảnh mờ vẫn đọc. step(phần đã xong 0..1).
  * Trả về { ok, sharp, blurry, lines: [{ ...toLine, cuts }], missed, slip, supplier }. Mờ quá thì blurry là true và không đọc, vì đọc ra cũng sai nhiều.
  */
-export async function readSlip(gray, { page, cell, words: ready, known, force = false, step = () => {} }) {
+export async function readSlip(gray, { page, cell, words: ready, known, us = '', force = false, step = () => {} }) {
   let source = gray;
   for (let turn = 0; ; turn += 1) {
     const view = ready ? { ...gray, sharp: 1 } : straighten(source);
@@ -60,11 +60,17 @@ export async function readSlip(gray, { page, cell, words: ready, known, force = 
     const table = findTable({ w: view.w, h: view.h, rows: drawn.rows, cols: drawn.cols }, words);
     if (!table?.rows.length) {
       // Không thấy bảng thì có thể ảnh bị xoay ngang hay ngược: thử đủ bốn chiều.
-      if (ready || turn === 3) return { ...base, ok: false, lines: [], ...headOfSlip(words, table) };
+      if (ready || turn === 3) return { ...base, ok: false, lines: [], ...headOfSlip(words, table, us) };
       source = turned(source);
       continue;
     }
     step(0.6);
+    const head = headOfSlip(words, table, us);
+    if (!ready && (!head.slip || !head.supplier)) {
+      // Phần đầu phiếu hay in nhạt hơn bảng: tô đậm rồi đọc thêm một lần, chỉ lấy ô còn trống.
+      const again = headOfSlip(await page(toPgm(darkTop(drawn.clean, table.top))), null, us);
+      for (const k of Object.keys(head)) head[k] ||= again[k];
+    }
     const lines = [];
     for (const [i, row] of table.rows.entries()) {
       const seen = ready ? { exact: true } : await readCells(drawn.clean, table, row, cell);
@@ -73,20 +79,25 @@ export async function readSlip(gray, { page, cell, words: ready, known, force = 
     }
     // Ảnh mờ mà vẫn đọc thì không dòng nào được coi là chắc.
     if (base.blurry) for (const l of lines) l.why = ['code', 'name', 'qty', 'unit'];
-    return { ...base, ok: true, lines, missed: table.missed, ...headOfSlip(words, table), table };
+    return { ...base, ok: true, lines, missed: table.missed, ...head, table };
   }
 }
+const darkTop = ({ w, px }, top) => { const h = Math.max(1, Math.round(top)); return { w, h, px: px.slice(0, w * h).map((v) => 255 * (v / 255) ** 3) }; };
 /** Đọc lại riêng ô số lượng và ô mã của một hàng. */
 async function readCells(clean, table, row, cell) {
   const seen = { code: null, qty: [], digits: 0 };
   for (const kind of ['qty', 'code']) {
     const c = table.columns.find((x) => x.kind === kind);
-    const box = c && inkBox(clean, c.x0 + 3, row.y0, c.x1 - 3, row.y1);
+    // Cột ghi mã chồng với tên và xuất xứ thì chỉ đọc lại đúng dòng mã.
+    const own = kind === 'code' && row.cells.code.box;
+    const box = own ? inkBox(clean, own.x0 - 3, own.y0 - 3, own.x1 + 3, own.y1 + 3) : c && inkBox(clean, c.x0 + 3, row.y0, c.x1 - 3, row.y1);
     if (!box) continue;
     const tall = box.y1 - box.y0 > table.size * 1.9;
     const read = (chars, pad) => cell(toPgm(crop(clean, box.x0, box.y0, box.x1, box.y1, pad)), { chars, lines: tall });
     if (kind === 'code') { seen.code = await read(CODES); continue; }
     seen.digits = tall ? 0 : box.digits;
+    // Một nét đứng lẻ loi: chỉ có số 1 là hẹp như vậy.
+    seen.one = box.digits === 1 && (box.x1 - box.x0 - 9) / (box.y1 - box.y0 - 9) < 0.42;
     seen.qty.push(await read(DIGITS));
     // Hai lần đọc khác nhau thì đọc lần ba, chừa lề rộng hơn.
     if (countOf(seen.qty[0]) !== countOf(row.cells.qty.text)) seen.qty.push(await read('', 40));

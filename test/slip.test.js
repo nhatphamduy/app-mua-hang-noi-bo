@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { findPage, sharpness, straighten, takeLines } from '../public/slip-image.js';
-import { countOf, findKnown, findTable, headOfSlip, toLine } from '../public/slip-read.js';
+import { findPage, sharpness, straighten, takeLines, toGray } from '../public/slip-image.js';
+import { codeIn, countOf, findKnown, findTable, headOfSlip, sameFirm, toLine } from '../public/slip-read.js';
+import { projectsOfPo } from '../public/receive-plan.js';
 import { readSlip } from '../public/slip-ocr.js';
 import { wordsOf } from '../public/slip-load.js';
 
@@ -67,7 +68,59 @@ test('chữ lấy từ PDF không thể đọc nhầm: mã chỉ hơi giống l�
 });
 test('số phiếu và nhà cung cấp ở đầu phiếu', () => {
   const words = wordsFor([['CÔNG TY TNHH MẪU'], ['Số: PG-0128 Ngày 28'], ['Khách hàng: Công ty Khác']], { top: 100 });
-  assert.deepEqual(headOfSlip(words, null), { slip: 'PG-0128', supplier: 'CÔNG TY TNHH MẪU' });
+  assert.deepEqual(headOfSlip(words, null), { slip: 'PG-0128', supplier: 'CÔNG TY TNHH MẪU', po: '' });
+});
+
+// ---- Các kiểu phiếu nhà cung cấp hay gửi. Bố cục mô phỏng, mọi tên, mã và số đều bịa.
+/** Đặt chữ theo tọa độ: [x, y, 'câu chữ']. */
+const place = (list, conf = 92) => list.flatMap(([x0, y, text]) => { let x = x0; return text.split(' ').map((t) => { const w = { text: t, conf, x0: x, x1: x + t.length * 14, y0: y - 15, y1: y + 15 }; x = w.x1 + 12; return w; }); });
+const across = (...ys) => ys.map((y) => ({ y, x0: 80, x1: 1950 }));
+test('mã nằm trong tên hàng: trong ngoặc, giữa câu, hoặc tên mẫu ở cuối', () => {
+  const want = { 'Cáp mạng CAT6 dài 0.5M Mauhang (30417 )': '30417', 'Cáp USB dài 1M Mauhang ( 304 18)': '30418', 'Cáp mạng dài 2M (30419) truyền': '30419', 'Đầu giắc DB9-RS485 DT 7000 MAUTECH': 'DT 7000', 'Dây RS422/RS485 K-205501-1.5M MAUTEK': 'K-205501-1.5M', 'Nguồn Mau ABC60A24-P2K (60W/24.0V/2.50A)': 'ABC60A24-P2K', 'Bộ thu sóng 2,4/5 GHz, hiệu MAU-LINK, Falcon QX2U Mini': 'Falcon QX2U Mini', 'Cáp HDMI 1.4 dài 5M': '', 'Gia công phay tấm đế': '' };
+  for (const [name, code] of Object.entries(want)) assert.equal(codeIn(name), code, name);
+  const l = toLine(row('', 'Cáp mạng Mauhang (30417)', 'Cái', '2'), KNOWN, { qty: ['2'], digits: 1 });
+  assert.deepEqual([l.code, l.why], ['30417', ['code']], 'mã lấy từ tên thì vẫn phải xem lại');
+});
+test('đơn đặt hàng song ngữ: cột ngày giao không phải mã, đơn giá không phải số lượng', () => {
+  const t = findTable({ ...PAGE, rows: across(560, 680, 780) }, place([[90, 590, 'Period of Deliver'], [400, 590, 'Discription for good'], [1100, 590, 'Unit'], [1300, 590, "Q'ty"], [1500, 590, 'Unit price'], [1760, 590, 'Amount'], [90, 640, '(Ngày giao hàng)'], [400, 640, '(Tên mô tả)'], [1100, 640, '(Đơn vị)'], [1290, 640, '(Số lượng)'], [1510, 640, '(VNĐ)'], [1770, 640, '(VNĐ)'],
+    [400, 730, 'Cáp mạng Mauhang (30417)'], [1110, 730, 'cái'], [1330, 730, '27'], [1510, 730, '11,000'], [1770, 730, '297,000'], [100, 830, '20/11/2026'], [400, 830, 'Đầu nối Mauhang (30418)'], [1110, 830, 'cái'], [1330, 830, '9'], [1510, 830, '12,000'], [1770, 830, '108,000']]));
+  assert.deepEqual(cells(t), [['', 'Cáp mạng Mauhang (30417)', 'cái', '27'], ['', 'Đầu nối Mauhang (30418)', 'cái', '9']]);
+});
+test('tiêu đề ba dòng trong khung không sinh ra dòng hàng', () => {
+  const t = findTable({ ...PAGE, rows: across(500, 660, 760) }, place([[90, 530, 'STT'], [300, 530, 'Tên, nhãn hiệu, quy cách'], [300, 580, 'phẩm chất vật tư, dụng cụ'], [300, 630, 'sản phẩm, hàng hóa'], [860, 580, 'Mã số'], [1150, 560, 'Đơn vị'], [1170, 600, 'tính'], [1320, 560, 'Số'], [1310, 600, 'lượng'], [1500, 580, 'Đơn giá'],
+    [100, 710, '1'], [300, 710, 'Nguồn Mau ABC60A24-P2K'], [830, 710, 'ABC60A24-P2K'], [1160, 710, 'Cái'], [1330, 710, '2']]));
+  assert.deepEqual(cells(t), [['ABC60A24-P2K', 'Nguồn Mau ABC60A24-P2K', 'Cái', '2']]);
+  const l = toLine(t.rows[0], KNOWN, { code: 'ABGC60A24-P2)', qty: ['2'], digits: 1 });
+  assert.equal(l.code, 'ABC60A24-P2K', 'hai lần đọc khác nhau thì theo bản khớp với tên');
+});
+test('Delivery Note: mã, tên, xuất xứ chồng trong một cột thì tách ra được', () => {
+  const block = (y, n, code, name, qty, unit) => [[110, y, String(n)], [170, y, 'P990001 KHO MOI'], [170, y + 45, code], [170, y + 90, name], [170, y + 135, 'CHINA'], [900, y + 45, '08 Dec 2026'], [1400, y + 90, qty], [1600, y + 90, unit]];
+  const t = findTable({ ...PAGE, rows: across(480, 720, 940, 1160) }, place([[110, 510, 'No'], [170, 510, 'Customer PO'], [170, 560, 'Product Code'], [170, 610, 'Product Name'], [170, 660, 'Origin'], [900, 510, 'Sales Order Date'], [900, 560, 'Sales Order Number'], [1370, 610, 'Quantity'], [1600, 610, 'UOM'], ...block(760, 1, 'M-ABCD8-6', 'ECONOMY BUSH', '4', 'EA'), ...block(980, 2, 'QCNAL8-4040-1999', 'FRAME', '3', 'PCS')]));
+  assert.deepEqual(cells(t), [['M-ABCD8-6', 'ECONOMY BUSH', 'EA', '4'], ['QCNAL8-4040-1999', 'FRAME', 'PCS', '3']]);
+});
+test('đầu phiếu: bên nhận không phải nhà cung cấp, số đơn hàng không phải số phiếu', () => {
+  const us = 'CÔNG TY TNHH ABCX';
+  const at = (list) => headOfSlip(place(list), null, us);
+  assert.deepEqual(at([[100, 100, 'CÔNG TY TNHH MẪU TECH'], [600, 300, 'Số đơn hàng : 990001'], [600, 350, 'Số : LXK90001'], [100, 500, 'Tên Công ty: CÔNG TY TNHH ABCX']]), { slip: 'LXK90001', supplier: 'CÔNG TY TNHH MẪU TECH', po: '' });
+  assert.deepEqual(at([[1400, 60, 'ABCX COMPANY LIMITED'], [600, 150, 'PURCHASE ORDER'], [600, 220, 'Purchase Order No ABCX-MAU-990001'], [100, 400, 'Supplier'], [300, 400, 'CÔNG TY TNHH MẪU SỐ'], [1200, 400, 'Company Name'], [1500, 400, 'ABCX COMPANY']]), { slip: 'ABCX-MAU-990001', supplier: 'CÔNG TY TNHH MẪU SỐ', po: 'ABCX-MAU-990001' });
+  assert.equal(at([[100, 500, 'Đơn vị nhận: CÔNG TY TNHH ABCX']]).supplier, '');
+});
+test('tên nhà cung cấp đọc sai vài chữ thì nhận ra tên đã dùng, còn tên khác hẳn thì không', () => {
+  const list = ['Công ty TNHH Mẫu Tech Hải Dương', 'Công ty CP Ví Dụ'];
+  assert.equal(sameFirm('CONG TY T1NHH MAU TFCH HAI DUONG', list), list[0]);
+  assert.equal(sameFirm('CONG TY TNHH MAU TFCH HAI DUONC', list), list[0]);
+  assert.equal(sameFirm('CÔNG TY TNHH KHÁC', list), '');
+});
+test('số PO trên phiếu gợi ý đúng dự án, không khớp thì không đoán', () => {
+  const coming = [{ contract: 'PO P990001', project: 'Kho mới' }, { contract: 'P990002', project: 'Băng tải' }];
+  assert.deepEqual(projectsOfPo('P990001 KHO MOI', coming, []), { list: ['Kho mới'], sure: true });
+  assert.deepEqual(projectsOfPo('H77 LINE BANGTAI', [], ['Băng tải', 'Kho mới']), { list: ['Băng tải'], sure: false });
+  assert.deepEqual(projectsOfPo('ZZ-1', coming, ['Kho mới']), { list: [], sure: false });
+});
+test('mực đỏ của con dấu nhạt đi, chữ đen chụp chỗ tối vẫn đậm', () => {
+  const px = (list) => toGray({ width: list.length, height: 1, data: Uint8ClampedArray.from(list.flatMap((c) => [...c, 255])) }).px;
+  const [red, black, dim, white] = px([[215, 70, 80], [40, 40, 45], [84, 80, 104], [235, 235, 235]]);
+  assert.ok(red > 200 && black < 50 && dim < 90 && white > 230, [red, black, dim, white].join());
 });
 test('một đoạn chữ PDF được chia thành từng từ đúng chỗ', () => {
   const words = wordsOf([{ str: 'Mã hàng', width: 70, height: 10, transform: [10, 0, 0, 10, 100, 500] }, { str: ' ', width: 5, height: 10, transform: [10, 0, 0, 10, 170, 500] }], (x, y) => [x * 2, 1000 - y]);
@@ -97,7 +150,7 @@ test('tìm được bốn góc tờ giấy chụp nghiêng, nắn thẳng rồi 
   const want = [[-300, -420], [300, -420], [300, 420], [-300, 420]].map(([x, y]) => { const t = (6 * Math.PI) / 180; return [450 + x * Math.cos(t) - y * Math.sin(t), 600 + x * Math.sin(t) + y * Math.cos(t)]; });
   page.forEach(([x, y], i) => assert.ok(Math.hypot(x - want[i][0], y - want[i][1]) < 12, `góc ${i}: ${x},${y}`));
   const lines = takeLines(straighten(src));
-  assert.equal(lines.rows.length, 7);
+  assert.equal(new Set(lines.rows.map((l) => Math.round(l.y / 40))).size, 7);
   assert.deepEqual([...new Set(lines.cols.map((l) => Math.round(l.x / 40)))].length, 5);
 });
 test('ảnh mờ bị trả lại, không đọc; người dùng vẫn đòi đọc thì mọi dòng phải xem lại', async () => {

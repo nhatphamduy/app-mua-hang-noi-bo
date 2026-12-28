@@ -28,7 +28,7 @@ import { projectKey, requestName } from './public/status.js';
 import { readTable, slipLines } from './lib/import.js';
 import { buildProject, readProject } from './lib/project-file.js';
 import { buildReport } from './lib/report.js';
-import { REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
+import { COMPANY, REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
 import { webImage, ImageError } from './lib/web-image.js';
 import { filterBuying, groupItems } from './public/group-items.js';
 import { isDuplicate, matchLine, mergeLine } from './public/match.js';
@@ -527,7 +527,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       approval.add(request, input, req.user);
       return approval.of(request);
     }],
-    ['GET', /^\/api\/config$/, () => ({ requestTypes: REQUEST_TYPES, recentDays: RECENT_DAYS })],
+    ['GET', /^\/api\/config$/, () => ({ requestTypes: REQUEST_TYPES, recentDays: RECENT_DAYS, company: COMPANY.name })],
     // Trang cài đặt kho Google Sheet hỏi thẳng Sheet (?sheet), các trang khác lấy số đang dùng.
     ['GET', /^\/api\/stock$/, (req) => (usesOwnStock() && !req.url.includes('?sheet') ? stockNow() : stockFor(req, req.url.endsWith('now') ? 'now' : req.url.endsWith('refresh')))],
     ['POST', /^\/api\/stocks$/, async (req) => stockFor(req, stockList.add(await readJson(req)))],

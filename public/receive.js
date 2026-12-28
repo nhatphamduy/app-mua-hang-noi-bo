@@ -5,7 +5,8 @@ import { catalog, fillDatalist, loadCatalog } from './catalog.js';
 import { matchLine, nameOf } from './match.js';
 import { projectKey, requestName } from './status.js';
 import { unitOf } from './units.js';
-import { linkedLines, planHands, samePaper, sameThing, supplierKey, waitKey } from './receive-plan.js';
+import { linkedLines, planHands, projectsOfPo, samePaper, sameThing, supplierKey, waitKey } from './receive-plan.js';
+import { sameFirm } from './slip-read.js';
 import { PDF_PAGES, pdfPages, photoGray, slipReader } from './slip-load.js';
 import { NO_PROJECT, chip, empty, field, formDialog, guard, has, ident, myName, num, pic, projectFilter, roleName, searchBox, writer, onKho } from './kho-parts.js';
 
@@ -90,7 +91,7 @@ export async function receiveView(root) {
  * Trả về true nếu đã nhập.
  */
 export async function receiveDialog({ project: fixed = '', items = [], part = 'left' }) {
-  let [coming, docs] = await Promise.all([api('GET', '/api/kho/coming'), api('GET', '/api/kho/in'), loadCatalog()]);
+  let [coming, docs, { company = '' }] = await Promise.all([api('GET', '/api/kho/coming'), api('GET', '/api/kho/in'), api('GET', '/api/config'), loadCatalog()]);
   // Danh sách ở trang có thể đã cũ, nên lấy lại số mới nhất của các món đã chọn.
   const linked = items.map((i) => coming.find((x) => waitKey(x) === waitKey(i))).filter(Boolean).map((x) => ({ x, input: h('input', { class: 'in', type: 'number', min: 0, step: 'any', required: true, value: x[part] || x.left || x.ready, 'data-col': 'qty', 'aria-label': `Số nhập của ${x.name}` }), warn: h('small', { class: 'gap' }) }));
   if (items.length && !linked.length) throw new Error('Các món này vừa được nhập ở nơi khác. Hãy tải lại trang.');
@@ -121,6 +122,21 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     paper.replaceChildren(...(mine.length ? [h('p', { class: 'warn-text' }, icon('alert'), `Phiếu giao này đã nhập rồi: ${say(mine[0])}.`),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: again, onchange: (e) => { again = e.target.checked; } }), 'Đây là lần giao khác, vẫn nhập')]
       : other.length && supplier.value.trim() ? [h('p', { class: 'muted' }, `Số phiếu này đã nhập một lần với nhà cung cấp "${other[0].supplier}" (${say(other[0])}). Nếu là cùng một nơi thì đừng nhập lại.`)] : []));
+  };
+
+  // ---- Số PO in trên phiếu: chỉ gợi ý dự án, người dùng tự chọn
+  const poBox = h('div', { class: 'slip-warn' });
+  let po = '';
+  const checkPo = () => {
+    if (!po) return;
+    const { list, sure } = projectsOfPo(po, coming, [...document.querySelectorAll('#dl-project option')].map((x) => x.value));
+    const at = projectKey(target());
+    if (list.some((p) => projectKey(p) === at)) { poBox.replaceChildren(h('p', { class: 'muted' }, `Phiếu ghi PO "${po}", ${sure ? 'đúng PO của' : 'có vẻ đúng'} dự án này.`)); return; }
+    const odd = list.length > 0 && Boolean(at);
+    const names = list.slice(0, 3).join(', ');
+    poBox.replaceChildren(h('p', { class: odd ? 'warn-text' : 'muted' }, odd && icon('alert'), h('span', {}, !list.length ? `Phiếu ghi PO "${po}". App không biết PO này thuộc dự án nào, hãy kiểm tra dự án trước khi xác nhận.`
+      : `Phiếu ghi PO "${po}", ${sure ? 'trùng PO của' : 'có vẻ thuộc'} dự án ${names}${odd ? `, không phải ${target()}. Hãy kiểm tra lại` : ''}.`)),
+    ...(home ? [] : list.slice(0, 3).map((p) => textBtn('check', `Chọn ${p}`, 'Ghi dự án này vào phiếu nhập', () => { project.value = p; changed(); look(); }))));
   };
 
   // ---- Các dòng hàng
@@ -255,12 +271,12 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     if (p.part !== undefined) return h('div', { class: 'slip-reading' }, h('span', {}, `${name}: đang đọc ${Math.round(p.part * 100)}%`), h('progress', { max: 1, value: p.part }), textBtn('close', 'Thôi đọc', 'Dừng đọc, nhập tay theo ảnh', () => { for (const x of photos) delete x.part; reader.stop(); drawReading(); }));
     return h('div', { class: 'slip-reading' }, h('p', { class: 'warn-text' }, icon('alert'), `${name}: ${p.trouble}`), p.blurry && textBtn('search', 'Vẫn đọc thử', 'Dòng nào đọc ra cũng phải xem lại', () => readPhoto(p, true)));
   }));
-  /** Các món để so mã: món dự án này đang chờ trước, rồi món phiếu khác đang chờ, rồi cả danh mục. Mỗi món một lần. */
+  /** Các món để so mã: món dự án này đang chờ trước, rồi món phiếu khác đang chờ, rồi cả danh mục, rồi món đã từng nhập. Mỗi món một lần. */
   const knownItems = () => {
     const at = projectKey(target());
     const list = [];
     const sids = new Set();
-    for (const x of [...coming.filter((c) => projectKey(c.project) === at), ...coming, ...flat]) {
+    for (const x of [...coming.filter((c) => projectKey(c.project) === at), ...coming, ...flat, ...docs.filter((d) => !d.cancelledAt).flatMap((d) => d.lines)]) {
       if (!x.code || (x.sid ? sids.has(x.sid) : list.some((k) => sameThing(k, x)))) continue;
       if (x.sid) sids.add(x.sid);
       list.push(x);
@@ -271,18 +287,20 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
     Object.assign(p, { part: 0, trouble: '', blurry: false });
     drawReading();
     try {
-      const r = await reader.read(p.gray, { words: p.words, known: knownItems(), force, step: (part) => { if (p.part === undefined) return; p.part = part; drawReading(); } });
+      const r = await reader.read(p.gray, { words: p.words, known: knownItems(), us: company, force, step: (part) => { if (p.part === undefined) return; p.part = part; drawReading(); } });
       if (!photos.includes(p) || p.part === undefined) return;
       if (r.blurry && !force) Object.assign(p, { blurry: true, trouble: 'ảnh mờ nên app chưa đọc. Hãy chụp lại gần hơn, giữ chắc tay, đủ sáng.' });
       else if (!r.lines.length) p.trouble = 'app không thấy bảng hàng. Hãy chụp trọn tờ phiếu, hoặc nhập tay theo ảnh.';
       else if (r.missed) p.trouble = `phiếu có vẻ có ${r.lines.length + r.missed} dòng mà app chỉ đọc được ${r.lines.length}. Hãy so với phiếu rồi thêm dòng còn thiếu.`;
       for (const l of r.lines) {
         const why = new Set(l.why);
-        add({ from: l.item && { ...l.item, unit: l.unit || l.item.unit }, typed: { name: l.name, code: l.code, unit: l.unit }, qty: why.has('qty') ? '' : l.qty, near: l.near, read: { photo: p, cuts: l.cuts, why, fresh: !l.item && !l.near.length && Boolean(l.code) } }, true);
+        add({ from: l.item && { ...l.item, unit: l.unit || l.item.unit }, typed: { name: l.name, code: l.code, unit: l.unit }, qty: l.qty, near: l.near, read: { photo: p, cuts: l.cuts, why, fresh: !l.item && !l.near.length && Boolean(l.code) } }, true);
       }
       if (r.slip && !slip.value.trim()) slip.value = r.slip;
-      if (r.supplier && !supplier.value.trim()) supplier.value = suppliers.find((x) => supplierKey(x) === supplierKey(r.supplier)) || r.supplier;
+      if (r.supplier && !supplier.value.trim()) supplier.value = suppliers.find((x) => supplierKey(x) === supplierKey(r.supplier)) || sameFirm(r.supplier, suppliers) || r.supplier;
+      if (r.po) po = r.po;
       checkPaper();
+      checkPo();
       draw();
       const doubt = r.lines.filter((l) => l.why.length).length;
       if (r.lines.length) toast(`Đã điền ${r.lines.length} dòng từ ảnh${doubt ? `, ${doubt} dòng cần xem lại` : ''}. Hãy so từng dòng với phiếu.`);
@@ -320,10 +338,11 @@ export async function receiveDialog({ project: fixed = '', items = [], part = 'l
   const changed = () => {
     for (const { x, input, warn } of linked) { const most = x[part] || x.left || x.ready; warn.textContent = Number(input.value) > most ? `Nhiều hơn số đang chờ (${num(most)})` : ''; }
     checkPaper();
+    checkPo();
     showLinks();
   };
   const main = h('div', { class: 'slip-main', oninput: (e) => { if (e.target !== find) changed(); }, onchange: (e) => { if (e.target === project) look(); } },
-    h('div', { class: 'kho-fields' }, project && field('Dự án', project), field('Nhà cung cấp', supplier), field('Số phiếu giao', slip), field('Ngày về', day), who.input && field('Người nhập', who.input), field('Ghi chú', note)), paper,
+    h('div', { class: 'kho-fields' }, project && field('Dự án', project), field('Nhà cung cấp', supplier), field('Số phiếu giao', slip), field('Ngày về', day), who.input && field('Người nhập', who.input), field('Ghi chú', note)), paper, poBox,
     h('div', { class: 'slip-pick' }, pick, h('small', { class: 'muted' }, 'Ảnh chụp, PDF, Excel, CSV. App tự điền các dòng để bạn kiểm tra, không gửi phiếu đi đâu. Ảnh cần rõ và trọn tờ phiếu.')), reading,
     box, h('div', { class: 'kho-add' }, h('div', { class: 'search' }, icon('search'), find), found),
     h('p', { class: 'muted' }, 'Đây là bản nháp. Bấm Xác nhận thì hàng mới vào kho và phiếu mua mới ghi "Về".'));
