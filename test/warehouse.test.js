@@ -228,6 +228,80 @@ test('hàng đã xuất thì không hủy được phiếu nhập; xuất luôn 
   assert.equal((await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' })).status, 200);
 });
 
+const receipt = async (id) => (await api('GET', '/api/kho/in')).data.find((d) => d.id === id);
+/** Sửa một món của phiếu nhập như màn hình: gộp mọi lô của món đó. */
+const fix = async (id, code, qty, more = {}) => { const list = (await receipt(id)).lines.filter((l) => l.code === code); return api('POST', `/api/kho/in/${id}/edit`, { by: 'Kho Hai', role: 'stock', lines: [{ ids: list.map((l) => l.id), from: list.reduce((n, l) => n + l.qty, 0), qty, ...more }] }); };
+const issuedOf = async (r) => (await request(r.id)).lines.map((l) => l.issued);
+
+test('sửa phiếu nhập: số tồn và số "Về" đổi theo, lịch sử ghi ai sửa từ mấy thành mấy', async () => {
+  const r = await sent(api, 'Máy S', [line('Rơ le', 'SU-1', 10)]);
+  const { data: { id } } = await take(r, 0, 8);
+  assert.equal((await fix(id, 'SU-1', 3)).status, 200);
+  assert.deepEqual([await left('SU-1'), await issuedOf(r), (await coming(r)).map((x) => x.left)], [[['Máy S', 3, 0]], [3], [7]]);
+  // Sửa lên quá số phiếu mua cần: phiếu chỉ ghi đủ 10, phần dư vẫn vào kho.
+  assert.equal((await fix(id, 'SU-1', 12)).status, 200);
+  assert.deepEqual([await left('SU-1'), await issuedOf(r), await coming(r)], [[['Máy S', 12, 0]], [10], []]);
+  // Sửa xuống lại thì bớt phần dư trước.
+  assert.equal((await fix(id, 'SU-1', 9)).status, 200);
+  assert.deepEqual([await left('SU-1'), await issuedOf(r)], [[['Máy S', 9, 0]], [9]]);
+  const d = await receipt(id);
+  assert.deepEqual(d.edits.map((e) => [e.by, e.changes.map((c) => [c.name, c.from, c.to])]), [['Kho Hai', [['Rơ le', 8, 3]]], ['Kho Hai', [['Rơ le', 3, 12]]], ['Kho Hai', [['Rơ le', 12, 9]]]]);
+  assert.ok(d.edits.every((e) => !Number.isNaN(Date.parse(e.at))));
+  const [{ id: key }] = await rows('SU-1');
+  const moves = (await api('GET', `/api/kho/moves?id=${encodeURIComponent(key)}`)).data;
+  assert.deepEqual(moves.map((m) => [m.qty, m.edits.length]), [[9, 3]]);
+  // Hủy phiếu sau khi sửa vẫn trả phiếu mua về đúng như trước lần nhập.
+  assert.equal((await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' })).status, 200);
+  assert.deepEqual([await left('SU-1'), await issuedOf(r)], [[], [0]]);
+});
+test('sửa phiếu nhập khi người mua đã tự ghi "Về": phần của họ giữ nguyên', async () => {
+  const r = await sent(api, 'Máy S', [line('Rơ le', 'SU-2', 10)]);
+  await api('POST', '/api/to-buy/arrive', { lines: [{ requestId: r.id, uid: r.lines[0].uid, from: 0, add: 4, day: TODAY }] });
+  const { data: { id } } = await take(r, 0, 6);
+  assert.deepEqual(await issuedOf(r), [6]);
+  await fix(id, 'SU-2', 5);
+  assert.deepEqual(await issuedOf(r), [5]);
+  await fix(id, 'SU-2', 1);
+  assert.deepEqual([await issuedOf(r), await left('SU-2')], [[4], [['Máy S', 1, 0]]]);
+  await fix(id, 'SU-2', 7);
+  assert.deepEqual([await issuedOf(r), await left('SU-2')], [[7], [['Máy S', 7, 0]]]);
+});
+test('sửa phiếu nhập xuống dưới số đã xuất thì bị chặn và nói rõ; đúng bằng số đã xuất thì được', async () => {
+  const id = await hand('Máy S', 'SU-3', 10);
+  const { data } = await issue('SU-3', 6, { now: true, role: 'stock' });
+  const stop = await fix(id, 'SU-3', 5);
+  assert.deepEqual([stop.status, /đã xuất 6 nên không sửa xuống 5 được, số tồn sẽ bị âm/.test(stop.data.error)], [409, true]);
+  assert.equal((await fix(id, 'SU-3', 0)).status, 409, 'bỏ món đã xuất');
+  assert.deepEqual([await left('SU-3'), (await receipt(id)).edits], [[['Máy S', 4, 0]], []], 'bị chặn thì không đổi gì');
+  assert.equal((await fix(id, 'SU-3', 6)).status, 200);
+  assert.deepEqual(await left('SU-3'), []);
+  await api('POST', `/api/kho/out/${data.id}/cancel`, { by: 'Kho' });
+  assert.deepEqual(await left('SU-3'), [['Máy S', 6, 0]]);
+});
+test('sửa phiếu nhập: bỏ một món, không bỏ hết; người khác vừa sửa, phiếu đã hủy, số sai thì dừng', async () => {
+  const { data: { id } } = await api('POST', '/api/kho/in', { by: 'Kho', role: 'stock', supplier: 'NCC Mẫu', day: TODAY, lines: ['SU-4', 'SU-5'].map((code) => ({ project: 'Máy S', name: `Món ${code}`, code, unit: 'Cái', qty: 2 })) });
+  assert.equal((await fix(id, 'SU-4', 0)).status, 200);
+  assert.deepEqual([await left('SU-4'), (await receipt(id)).lines.map((l) => l.code)], [[], ['SU-5']]);
+  assert.deepEqual((await receipt(id)).edits[0].changes.map((c) => [c.code, c.from, c.to]), [['SU-4', 2, 0]]);
+  assert.match((await fix(id, 'SU-5', 0)).data.error, /Hủy phiếu/);
+  assert.equal((await fix(id, 'SU-5', 3, { from: 9 })).status, 409);
+  for (const bad of [-1, 'x', null, undefined]) assert.equal((await fix(id, 'SU-5', bad)).status, 400, String(bad));
+  assert.equal((await fix(id, 'SU-5', 2)).status, 400, 'không đổi gì');
+  assert.equal((await fix(id, 'SU-5', 3, { ids: [1, 999999] })).status, 409, 'lô của phiếu khác');
+  assert.deepEqual(await left('SU-5'), [['Máy S', 2, 0]]);
+  await api('POST', `/api/kho/in/${id}/cancel`, { by: 'Kho' });
+  assert.match((await fix(id, 'SU-5', 3)).data.error, /đã hủy/);
+});
+test('sửa phiếu nhập của món về cho hai phiếu mua: phiếu lập trước được ghi trước, bớt thì bớt phiếu lập sau', async () => {
+  const [a, b] = [await sent(api, 'Máy S', [line('Dây', 'SU-6', 5)]), await sent(api, 'Máy S', [line('Dây', 'SU-6', 5)])];
+  const mine = await Promise.all([a, b].map(async (r) => (await coming(r))[0]));
+  const { data: { id } } = await api('POST', '/api/kho/in', { by: 'Kho', role: 'stock', supplier: 'NCC Mẫu', day: TODAY, lines: mine.map((x, i) => ({ requestId: x.requestId, uid: x.uid, from: 0, stocked: 0, qty: [5, 2][i] })) });
+  await fix(id, 'SU-6', 9);
+  assert.deepEqual([await issuedOf(a), await issuedOf(b)], [[5], [4]]);
+  await fix(id, 'SU-6', 3);
+  assert.deepEqual([await issuedOf(a), await issuedOf(b), await left('SU-6')], [[3], [0], [['Máy S', 3, 0]]]);
+});
+
 test('xuất cho dự án khác thì ghi rõ; đổi tên dự án thì hàng trong kho đi theo; cùng món khác dự án là hai dòng', async () => {
   await api('POST', '/api/projects', { name: 'Máy D' });
   await hand('Máy D', 'X-5', 2);

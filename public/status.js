@@ -137,5 +137,5 @@ export function groupProjects(requests, saved, stock = []) {
   }
   return [...groups.values()].sort((a, b) => (a.name === '') - (b.name === '') || b.at.localeCompare(a.at));
 }
-/** Đường tới trang một dự án. tab: 'phieu', 'kho', 'nhap', 'xuat'; trống thì trang tự chọn. */
-export const projectLink = (name, tab = '') => `#/project/${encodeURIComponent(name)}${tab && `/${tab}`}`;
+/** Đường tới trang một dự án. tab: 'phieu', 'kho', 'nhap', 'xuat'; trống thì trang tự chọn. find: chữ tìm sẵn trong thẻ đó. */
+export const projectLink = (name, tab = '', find = '') => `#/project/${encodeURIComponent(name)}${tab && `/${tab}`}${tab && find && `/${encodeURIComponent(find)}`}`;

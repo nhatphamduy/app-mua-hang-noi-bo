@@ -673,6 +673,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['POST', /^\/api\/kho\/photo$/, takeImage],
     // Đọc file Excel, CSV của nhà cung cấp để điền sẵn cửa sổ nhập hàng. Chỉ trả tên, mã, hãng, quy cách, đơn vị, số lượng; không trả giá.
     ['POST', /^\/api\/kho\/read$/, async (req) => { const table = await tableIn(req); return slipLines(table); }],
+    ['POST', /^\/api\/kho\/in\/(\d+)\/edit$/, async (req, id) => { await khoWrite(req, (input) => warehouse.editIn(Number(id), keeperOf(req, input), input)); return { ok: true }; }],
     ['POST', /^\/api\/kho\/in\/(\d+)\/cancel$/, async (req, id) => { await khoWrite(req, (input) => warehouse.cancelIn(Number(id), keeperOf(req, input), input)); return { ok: true }; }],
     ['GET', /^\/api\/kho\/out$/, (req) => warehouse.outDocs(URL.parse(req.url, 'http://x').searchParams.get('project'))],
     ['POST', /^\/api\/kho\/out$/, async (req) => ({ id: await khoWrite(req, (input) => {

@@ -130,7 +130,7 @@ async function route() {
   const moved = here !== location.hash;
   here = location.hash;
   topActions.replaceChildren();
-  const [, page, id, action] = location.hash.split('/');
+  const [, page, id, action, find] = location.hash.split('/');
   for (const a of document.querySelectorAll('[data-nav]')) a.classList.toggle('on', a.dataset.nav === (page === 'review' ? 'approve' : page === 'order' ? 'orders' : PAGES.has(page) ? page : 'requests'));
   try {
     await loadDepartments();
@@ -186,7 +186,7 @@ async function route() {
       const [people, kho] = await Promise.all([rememberPeople(), api('GET', '/api/kho')]);
       tools.read = [...people, kho];
       if (turn !== routing) return;
-      if (page === 'project') await projectView(view, decodeURIComponent(id || ''), action, tools);
+      if (page === 'project') await projectView(view, decodeURIComponent(id || ''), action, { ...tools, find: decodeURIComponent(find || '') });
       else await projectsView(view, tools);
     }
     // Trang mới thì xem từ đầu; Cần mua tự về chỗ đang xem dở.

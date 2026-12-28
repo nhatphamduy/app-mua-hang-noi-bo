@@ -284,6 +284,8 @@ export function findKnown({ name, code }, known) {
   return { how: '', list: [] };
 }
 
+/** Mã lạ phải dài và rõ tới mức nào thì hai lần đọc giống nhau mới coi là chắc. */
+const NEW_CODE = { long: 4, conf: 90 };
 /** Hai lần đọc ra cùng một số thì tin; không thì lấy số đọc riêng ô và để người dùng xem lại. */
 function agreed(list, alone = 0) {
   const nums = list.map(countOf).filter((n) => n !== null && n > 0);
@@ -332,7 +334,9 @@ export function toLine(row, known, { code: reread = null, qty: rereads = [], dig
   const item = hit.list.length === 1 && !(exact && hit.how === 'near') ? hit.list[0] : null;
   // Lần đọc kia lại khớp đúng một món khác thì không tin lần nào.
   const clash = second && first.how === 'same' && second.how === 'same' && !second.list.some((k) => first.list.includes(k));
-  if (exact ? hit.list.length > 0 && !item : hit.how !== 'same' || !item || clash) why.add('code');
+  // Mã lạ, không giống mã nào đã biết: cột mã đọc hai lần ra đúng một chữ và máy chấm điểm cao thì tin. Đây là món mới chứ không phải đọc sai.
+  const twice = !hit.list.length && plain(code.text).length >= NEW_CODE.long && code.conf >= NEW_CODE.conf && plain(code.text) === plain(reread);
+  if (exact ? hit.list.length > 0 && !item : (hit.how !== 'same' || !item || clash) && !twice) why.add('code');
   const title = viet === null ? { text: name.text, sure: exact || name.conf >= 80 } : bothRead(name.text, viet);
   if (!item && !title.sure) why.add('name');
   const { n, sure } = agreed([qty.text, ...(exact ? [qty.text] : rereads)], one ? 1 : 0);

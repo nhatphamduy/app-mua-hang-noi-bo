@@ -55,11 +55,22 @@ test('số lượng đọc hai lần khác nhau, hoặc trên giấy có nhiều
 test('mã gần giống, mã lạ, một mã nhiều món: đều phải xem lại, không tự nhận', () => {
   const near = toLine(row('L5N-4OO', 'Driver', 'Cái', '2'), KNOWN, { code: 'L5N-4OO', qty: ['2'], digits: 1 });
   assert.deepEqual([near.how, near.item, near.why], ['near', KNOWN[0], ['code']]);
-  const fresh = toLine(row('ZZ-99817', 'Món lạ', 'Cái', '2'), KNOWN, { code: 'ZZ-99817', qty: ['2'], digits: 1 });
+  const fresh = toLine(row('ZZ-99817', 'Món lạ', 'Cái', '2', 85), KNOWN, { code: 'ZZ-99817', qty: ['2'], digits: 1 });
   assert.deepEqual([fresh.item, fresh.code, fresh.why], [null, 'ZZ-99817', ['code']]);
   const many = toLine(row('LA38-11', 'Nút ấn', 'Cái', '2'), KNOWN, { code: 'LA38-11', qty: ['2'], digits: 1 });
   assert.deepEqual([many.item, many.near.length, many.why], [null, 2, ['code']]);
   assert.equal(findKnown({ name: 'Driver servo 400W L5N-400 Leadshine', code: '' }, KNOWN).list[0], KNOWN[0]);
+});
+test('mã mới ở cột mã, đọc hai lần rõ và giống hệt nhau thì không bắt xem lại; thiếu một điều là vẫn báo', () => {
+  const at = (code, again, conf = 95, more = {}) => toLine(row(code, 'Món lạ', 'Cái', '2', conf), KNOWN, { code: again, qty: ['2'], digits: 1, viet: 'Món lạ', ...more }).why;
+  assert.deepEqual(at('ZZ-99817', 'ZZ-99817'), []);
+  assert.deepEqual(at('ZZ-99817', 'ZZ-9981T'), ['code'], 'hai lần khác nhau');
+  assert.deepEqual(at('ZZ-99817', 'ZZ-99817', 85), ['code'], 'đọc chưa rõ');
+  assert.deepEqual(at('ZZ-99817', null), ['code'], 'chỉ đọc được một lần');
+  assert.deepEqual(at('Z9', 'Z9'), ['code'], 'mã quá ngắn');
+  assert.deepEqual(at('L5N-4OO', 'L5N-4OO'), ['code'], 'giống một mã đã biết');
+  assert.deepEqual(at('ZZ-99817', 'ZZ-99817', 95, { qty: ['7'] }), ['qty'], 'số lượng chưa chắc vẫn báo');
+  assert.deepEqual(toLine(row('', 'Cáp lạ (30417)', 'Cái', '2'), KNOWN, { qty: ['2'], digits: 1, viet: 'Cáp lạ (30417)' }).why, ['code'], 'mã nằm trong tên');
 });
 test('tên hàng rơi dấu ở lần đọc trang thì lấy dấu của lần đọc tiếng Việt và nhắc xem lại', () => {
   assert.deepEqual(bothRead('Ong ruột ga lõi thép D20', 'Ống ruột gà lõi thép D20'), { text: 'Ống ruột gà lõi thép D20', sure: false });
@@ -68,8 +79,8 @@ test('tên hàng rơi dấu ở lần đọc trang thì lấy dấu của lần 
   assert.deepEqual(bothRead('Dây mạng HONG JIAN', 'Dây mạng HONG MIAN'), { text: 'Dây mạng HONG JIAN', sure: false });
   assert.deepEqual([bothRead('Vòng bi', '').sure, bothRead('', 'Vòng bi').sure], [false, false]);
   const seen = { code: 'ZZ-99817', qty: ['2'], digits: 1 };
-  assert.deepEqual(toLine(row('ZZ-99817', 'Vong bi', 'Cái', '2'), KNOWN, { ...seen, viet: 'Vòng bi' }).why, ['code', 'name']);
-  assert.deepEqual(toLine(row('ZZ-99817', 'Vòng bi', 'Cái', '2'), KNOWN, { ...seen, viet: 'Vòng bi' }).why, ['code']);
+  assert.deepEqual(toLine(row('ZZ-99817', 'Vong bi', 'Cái', '2'), KNOWN, { ...seen, viet: 'Vòng bi' }).why, ['name']);
+  assert.deepEqual(toLine(row('ZZ-99817', 'Vòng bi', 'Cái', '2'), KNOWN, { ...seen, viet: 'Vòng bi' }).why, []);
   // Món đã khớp danh mục thì dùng tên trong danh mục nên không phải xem; chỉ báo khi người dùng muốn ghi theo phiếu.
   const matched = toLine(row('L5N-400', 'Đriver', 'Cái', '2'), KNOWN, { code: 'L5N-400', qty: ['2'], digits: 1, viet: 'Driver' });
   assert.deepEqual([matched.why, matched.shaky], [[], true]);

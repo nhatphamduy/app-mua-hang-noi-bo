@@ -17,7 +17,8 @@ export const stamp = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN', { dat
 export const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 export const has = (query, ...texts) => { const all = fold(texts.join(' ')); return fold(query).split(/\s+/).filter(Boolean).every((w) => all.includes(w)); };
 export const chip = (on, label, n, onclick) => h('button', { type: 'button', class: `chip${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick }, label, ' ', h('b', {}, n));
-export const searchBox = (label, onInput) => h('div', { class: 'search', style: 'width:240px' }, icon('search'), h('input', { class: 'in', type: 'search', placeholder: 'Tìm', 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
+/** label: tìm được những gì, ghi ngay trong ô. value: chữ tìm sẵn. */
+export const searchBox = (label, onInput, value = '') => h('div', { class: 'search kho-search', style: `width:${label.length * 8 + 62}px` }, icon('search'), h('input', { class: 'in', type: 'search', value, placeholder: label, 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
 export const empty = (img, text, ...more) => h('div', { class: 'empty' }, icon(img), h('p', {}, text), more);
 /** Ảnh lấy theo mã. Không có ảnh thì để trống, không vẽ hình thay. */
 export const pic = (x) => (x.image ? thumb(x.image, '', x.name) : h('span', { class: 'no-pic' }));

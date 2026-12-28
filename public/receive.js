@@ -8,7 +8,7 @@ import { unitOf } from './units.js';
 import { linkedLines, planHands, projectsOfPo, samePaper, sameThing, supplierKey, waitingThings, waitKey } from './receive-plan.js';
 import { sameFirm } from './slip-read.js';
 import { PDF_PAGES, pdfPages, photoGray, slipReader } from './slip-load.js';
-import { NO_PROJECT, empty, field, formDialog, guard, has, ident, myName, num, pic, roleName, searchBox, writer } from './kho-parts.js';
+import { NO_PROJECT, empty, field, formDialog, guard, has, ident, myName, num, pic, roleName, searchBox, stamp, writer } from './kho-parts.js';
 
 const FILES = 'image/*,.pdf,.xlsx,.xlsm,.csv';
 const MAX_PHOTOS = 10;
@@ -26,17 +26,48 @@ async function cancelReceipt(d) {
   if (ok) toast('Đã hủy phiếu nhập');
   return Boolean(ok);
 }
+/** Sửa số lượng của một phiếu đã nhập, hoặc bỏ món ghi nhầm. Trả về true nếu đã sửa. */
+async function editReceipt(d) {
+  const who = myName();
+  const write = writer();
+  const lines = shownLines(d, true).map((l) => {
+    const input = h('input', { class: 'in', type: 'number', min: 0, step: 'any', required: true, value: l.qty, 'data-col': 'qty', 'aria-label': `Số đúng của ${l.name}`, oninput: () => look(), onfocus: (e) => e.target.select() });
+    const warn = h('small', { class: 'gap' });
+    const drop = iconBtn('trash', `Bỏ ${l.name} khỏi phiếu`, () => { input.value = Number(input.value) === 0 ? l.qty : 0; look(); }, 'del');
+    return { l, input, warn, row: h('article', { class: 'order-item kho-edit' }, h('div', { class: 'info' }, ident(l), warn), h('div', { class: 'kho-hand-qty' }, input, h('span', { class: 'kho-unit' }, unitOf(l.unit)), drop)) };
+  });
+  const changed = () => lines.filter(({ l, input }) => Number(input.value) !== l.qty);
+  const look = () => { for (const { l, input, warn, row } of lines) {
+    const n = Number(input.value);
+    row.classList.toggle('gone', input.value !== '' && n === 0);
+    warn.textContent = input.value !== '' && n < l.used ? `Đã xuất ${num(l.used)} nên không sửa xuống dưới số này được. Nếu xuất nhầm thì hủy phiếu xuất trước.` : n === l.qty ? '' : n === 0 ? `Bỏ khỏi phiếu, trước là ${num(l.qty)}` : `${num(l.qty)} thành ${num(n)}`;
+  } };
+  const ok = await formDialog(`Sửa phiếu nhập #${d.id}`, 'wide', { icon: 'check', label: 'Lưu số đúng' }, () => h('div', { class: 'kho-stack' },
+    h('p', { class: 'muted' }, 'Số còn trong kho đổi theo ngay. App ghi lại ai sửa, lúc nào, từ mấy thành mấy.'), h('div', { class: 'order-items' }, lines.map((x) => x.row)), who.input && h('div', { class: 'kho-fields' }, field('Người sửa', who.input))),
+  () => {
+    const list = changed();
+    if (!list.length) throw new Error('Chưa sửa số nào.');
+    if (lines.every(({ input }) => Number(input.value) === 0)) throw new Error('Bỏ hết mọi món thì hãy dùng "Hủy phiếu".');
+    return write(`/api/kho/in/${d.id}/edit`, { ...who.value, lines: list.map(({ l, input }) => ({ ids: l.ids, from: l.qty, qty: Number(input.value) })) });
+  }, { unsaved: () => changed().length > 0 && 'Các số vừa sửa chưa lưu.' });
+  if (ok) toast('Đã sửa phiếu nhập');
+  return Boolean(ok);
+}
+/** Các lần sửa của một phiếu, mới nhất trước. */
+const editsOf = (d) => d.edits.length > 0 && h('details', { class: 'kho-edits' }, h('summary', {}, icon('history'), `Đã sửa ${d.edits.length} lần`),
+  h('ul', {}, [...d.edits].reverse().map((e) => h('li', {}, h('small', {}, `${stamp(e.at)} · ${e.by}`), e.changes.map((c) => h('span', {}, h('b', {}, c.name), ` ${c.code}: ${c.to ? `${num(c.from)} thành ${num(c.to)} ${unitOf(c.unit)}` : `bỏ khỏi phiếu, trước là ${num(c.from)}`}`))))));
 const showPhoto = (src) => openDialog('Ảnh phiếu giao hàng', 'wide', h('img', { class: 'slip-full', src, alt: 'Ảnh phiếu giao hàng' }));
 
 /** Một món về cho nhiều phiếu mua thì sổ ghi nhiều dòng. Thủ kho không thấy phiếu mua nên gộp lại thành đúng số đã nhập. */
-const shownLines = (d) => (can.papers ? d.lines : [...Map.groupBy(d.lines, (l) => [l.name, l.code, l.spec, l.unit, l.project].join('|')).values()].map((list) => ({ ...list[0], qty: round(list, 'qty'), used: round(list, 'used') })));
+const shownLines = (d, all = !can.papers) => (!all ? d.lines : [...Map.groupBy(d.lines, (l) => [l.name, l.code, l.spec, l.unit, l.project].join('|')).values()].map((list) => ({ ...list[0], ids: list.map((l) => l.id), qty: round(list, 'qty'), used: round(list, 'used') })));
 const round = (list, key) => Math.round(list.reduce((n, l) => n + l[key], 0) * 1e6) / 1e6;
 
 /** Một phiếu đã nhập, xem ở trang dự án here. changed(): vẽ lại sau khi hủy. Phiếu cũ có thể gồm hàng của nhiều dự án, khi đó ghi rõ món nào của dự án khác. */
 const receiptCard = (d, here, changed) => h('article', { class: `kho-doc${d.cancelledAt ? ' off' : ''}` },
   h('div', { class: 'kho-doc-head' }, h('div', { class: 'grow' }, h('div', { class: 'nm' }, d.kind === 'open' ? `Tồn đầu #${d.id} · ${dmy(d.day)}` : [d.supplier || `Phiếu nhập #${d.id}`, d.slip && `phiếu ${d.slip}`, dmy(d.day)].filter(Boolean).join(' · ')),
     h('small', {}, [d.supplier && `Phiếu nhập #${d.id}`, d.by, roleName(d.role), d.note].filter(Boolean).join(' · '))),
-  d.cancelledAt ? h('span', { class: 'pill bad' }, `Đã hủy${d.cancelledBy ? `, ${d.cancelledBy}` : ''}`) : can.keep && moreMenu([textBtn('trash', 'Hủy phiếu', 'Hủy phiếu nhập ghi nhầm', guard(async () => { if (await cancelReceipt(d)) await changed(); }), 'del')], { label: '', title: 'Hủy phiếu' })),
+  d.cancelledAt ? h('span', { class: 'pill bad' }, `Đã hủy${d.cancelledBy ? `, ${d.cancelledBy}` : ''}`) : can.keep && h('div', { class: 'kho-doc-acts' }, d.kind === 'in' && textBtn('edit', 'Sửa', 'Sửa số lượng ghi nhầm của phiếu này', guard(async () => { if (await editReceipt(d)) await changed(); })), moreMenu([textBtn('trash', 'Hủy phiếu', 'Hủy phiếu nhập ghi nhầm', guard(async () => { if (await cancelReceipt(d)) await changed(); }), 'del')], { label: '', title: 'Hủy phiếu' }))),
+  editsOf(d),
   d.photos.length > 0 && h('div', { class: 'slip-thumbs' }, d.photos.map((p, i) => h('button', { type: 'button', 'aria-label': `Xem ảnh phiếu ${i + 1}`, onclick: () => showPhoto(`/images/${p}`) }, h('img', { src: `/images/${p}`, alt: '', loading: 'lazy' })))),
   h('ul', { class: 'kho-lines' }, shownLines(d).slice(0, 30).map((l) => h('li', {}, h('span', { class: 'grow' }, h('b', {}, l.name), ` ${l.code}`, h('small', {}, [projectKey(l.project) !== projectKey(here) && `của ${l.project ? `dự án ${l.project}` : NO_PROJECT}`, can.papers && l.requestId && `phiếu mua #${l.requestId}`, l.used > 0 && `đã xuất ${num(l.used)}`].filter(Boolean).join(' · '))), h('strong', {}, `${num(l.qty)} ${unitOf(l.unit)}`))), shownLines(d).length > 30 && h('li', {}, `và ${shownLines(d).length - 30} món nữa`)));
 
@@ -128,7 +159,11 @@ export async function receiveDialog({ project: home }) {
     extra.push(x);
     if (quiet) return;
     draw();
-    (typed.name || from ? x.qty : x.name).focus();
+    // Đã điền sẵn số đang chờ thì bôi đen để gõ đè khi giao thiếu; điện thoại không bật bàn phím vì thường không phải gõ.
+    if (qty && !matchMedia('(pointer: fine)').matches) return;
+    const first = typed.name || from ? x.qty : x.name;
+    first.focus();
+    if (qty) first.select();
   };
   const factsOf = (x) => (x.from ? { name: x.from.name, code: x.from.code, brand: x.from.brand, spec: x.from.spec, unit: x.unit.value, sid: x.from.sid || '' } : { name: x.name.value.replace(/\s+/g, ' ').trim(), code: x.code.value, brand: x.brand.value, spec: x.spec, unit: x.unit.value });
   const plan = () => planHands(extra.map((x) => ({ item: factsOf(x), project: home, qty: x.qty.value, picks: x.picks })), coming);
@@ -177,7 +212,7 @@ export async function receiveDialog({ project: home }) {
       return h('article', { class: `order-item kho-hand${x.read?.why.size ? ' unsure' : ''}` }, x.from ? pic(x.from) : h('span', { class: 'no-pic' }),
         x.from ? h('div', { class: 'info' }, ident(x.from)) : h('div', { class: 'kho-hand-item' }, x.name, x.code, x.brand),
         h('div', { class: 'kho-hand-qty' }, x.qty, h('span', { class: 'kho-unit' }, x.unit), sure && iconBtn('edit', 'Sửa tên, mã theo phiếu', () => asRead(x)), drop(x)),
-        h('div', { class: 'kho-hand-more' }, readBox(x), x.links, nearBox(x)));
+        h('div', { class: 'kho-hand-more' }, readBox(x), x.read?.fresh && !x.read.why.size && !x.from && h('small', { class: 'muted' }, 'Mã mới, chưa có trong danh mục.'), x.links, nearBox(x)));
     }));
     fitNames();
     showLinks();
@@ -187,7 +222,7 @@ export async function receiveDialog({ project: home }) {
   // ---- Thêm bằng tay
   const found = h('div', { class: 'kho-found' });
   const find = h('input', { class: 'in', type: 'search', placeholder: 'Thêm món: gõ tên hoặc mã trên phiếu', 'aria-label': 'Thêm món: tìm theo tên hoặc mã', oninput: () => look() });
-  const hit = (v, tag) => h('button', { type: 'button', class: 'kho-hit', onclick: () => { find.value = ''; add({ from: v }); } }, v.image && thumb(v.image, '', v.name),
+  const hit = (v, tag, qty = '') => h('button', { type: 'button', class: 'kho-hit', onclick: () => { find.value = ''; add({ from: v, qty }); } }, v.image && thumb(v.image, '', v.name),
     h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))), tag && h('span', { class: 'pill warn' }, tag));
   /** Các món dự án này đang chờ mà chưa có trong bản nháp, mỗi món một lần. */
   const awaited = () => {
@@ -204,8 +239,8 @@ export async function receiveDialog({ project: home }) {
     const q = find.value.trim();
     const wait = awaited().filter(({ v }) => !q || has(q, v.name, v.code, v.brand, v.spec));
     const most = q || all ? wait.length : 5;
-    const top = wait.slice(0, most).map(({ v, n }) => hit(v, `chờ ${num(n)} ${unitOf(v.unit)}`));
-    if (!q) { found.replaceChildren(...(top.length ? [h('small', { class: 'muted' }, `${home ? 'Dự án' : NO_PROJECT} đang chờ ${wait.length} món, bấm để thêm:`), ...top, wait.length > most && textBtn('plus', `Hiện cả ${wait.length} món`, 'Hiện mọi món đang chờ về', () => { all = true; look(); })].filter(Boolean) : [])); return; }
+    const top = wait.slice(0, most).map(({ v, n }) => hit(v, `chờ ${num(n)} ${unitOf(v.unit)}`, Math.round(n * 1e6) / 1e6));
+    if (!q) { found.replaceChildren(...(top.length ? [h('small', { class: 'muted' }, `${home ? 'Dự án' : NO_PROJECT} đang chờ ${wait.length} món, bấm để thêm với đúng số đang chờ, giao thiếu thì sửa số:`), ...top, wait.length > most && textBtn('plus', `Hiện cả ${wait.length} món`, 'Hiện mọi món đang chờ về', () => { all = true; look(); })].filter(Boolean) : [])); return; }
     found.replaceChildren(...top, ...flat.filter((v) => has(q, v.name, v.code, v.brand, v.spec) && !wait.some((w) => sameThing(w.v, v))).slice(0, 6).map((v) => hit(v)),
       h('button', { type: 'button', class: 'kho-hit new', onclick: () => { find.value = ''; add({ typed: { name: q } }); } }, icon('plus'), `Ghi tay "${q}", món chưa có trong danh sách`));
   };

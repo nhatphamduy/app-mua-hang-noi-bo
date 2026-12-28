@@ -56,7 +56,7 @@ export async function projectsView(root, tools) {
   };
   /** Món đang tìm nằm ở dự án nào, còn bao nhiêu. */
   const HITS = 20;
-  const hit = (r) => h('a', { class: 'kho-hit', href: projectLink(r.project, 'kho') }, r.image && thumb(r.image, '', r.name),
+  const hit = (r) => h('a', { class: 'kho-hit', href: projectLink(r.project, 'kho', r.code || r.name) }, r.image && thumb(r.image, '', r.name),
     h('span', { class: 'grow' }, h('b', {}, r.name), h('small', {}, [r.brand, r.code].filter(Boolean).join(' · '))),
     h('span', { class: 'hit-at' }, h('b', {}, r.project || NO_PROJECT), h('small', {}, r.places.join(', '))),
     h('strong', {}, `còn ${num(r.left)} ${unitOf(r.unit)}`, r.waiting > 0 && h('small', {}, `chờ xuất ${num(r.waiting)}`)));
@@ -92,12 +92,12 @@ export async function projectsView(root, tools) {
 const TABS = { phieu: ['Phiếu mua', papersTab], kho: ['Hàng còn', stockTab], nhap: ['Nhập hàng', receiptsTab], xuat: ['Xuất hàng', issuesTab] };
 
 /** Trang một dự án, mỗi thẻ một việc: phiếu mua, hàng còn, nhập hàng, xuất hàng. name trống là Kho chung. */
-export async function projectView(root, name, tab, { role, newRequest, openFile, read }) {
+export async function projectView(root, name, tab, { role, newRequest, openFile, read, find = '' }) {
   const here = staying();
   const q = encodeURIComponent(name);
   const head = h('div', { class: 'page-head' });
   const bar = h('nav', { class: 'tabs', 'aria-label': 'Các phần của dự án' });
-  const ctx = { name, role, add: guard(() => newRequest('', null, ctx.name)) };
+  const ctx = { name, role, find, add: guard(() => newRequest('', null, ctx.name)) };
   const read1 = async (first) => {
     const [{ projects, kho }, full, docs, outs] = await Promise.all([load(first), can.papers ? api('GET', `/api/projects/requests?name=${q}`) : [], api('GET', `/api/kho/in?project=${q}`), api('GET', `/api/kho/out?project=${q}`)]);
     const project = projects.find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [], rows: [], wait: null };
@@ -153,8 +153,8 @@ export async function projectView(root, name, tab, { role, newRequest, openFile,
         h('p', {}, ctx.gone ? 'Dự án đã xóa, sổ kho vẫn còn.' : !ctx.name ? 'Hàng không thuộc dự án nào, gồm tồn đầu lấy từ Google Sheet.' : papers ? `${requests.length} phiếu · về ${sum(requests, 'done')}${got} / ${sum(requests, 'need')} món${costOfAll(requests) && ` · ${costOfAll(requests)}`}` : project.closed ? 'Đã đánh dấu xong.' : '')),
       h('div', { class: 'right' }, part.tools,
         ctx.gone && can.ask && h('button', { type: 'button', class: 'btn', onclick: restore }, icon('history'), 'Khôi phục dự án'),
-        !ctx.gone && (can.edit || (can.ask && ctx.name)) && moreMenu([can.edit && textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile(ctx.name))),
-          ...(ctx.name ? [can.edit && textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), can.edit && textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), textBtn('trash', 'Xóa dự án', 'Xóa dự án', remove, 'del')] : [])].filter(Boolean), { cls: 'btn' }),
+        !ctx.gone && moreMenu([can.edit && textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile(ctx.name))),
+          ...(part.more || []), ...(ctx.name ? [can.edit && textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), can.edit && textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), can.ask && textBtn('trash', 'Xóa dự án', 'Xóa dự án', remove, 'del')] : [])].filter(Boolean), { cls: `btn${can.edit || (can.ask && ctx.name) ? '' : ' phone-only'}` }),
         !ctx.gone && can.store && h('button', { type: 'button', class: 'btn primary', title: 'Nhập hàng nhà cung cấp vừa giao', onclick: receive }, icon('truck'), 'Nhập hàng'),
         at === 'phieu' && can.edit && h('button', { type: 'button', class: 'btn primary', onclick: ctx.add }, icon('plus'), 'Phiếu mới')));
     bar.replaceChildren(...Object.entries(TABS).filter(([k]) => k !== 'phieu' || papers).map(([k, [label]]) => h('a', { href: projectLink(ctx.name, k), class: k === at ? 'on' : '', 'aria-current': k === at ? 'page' : null }, label, counts[k] > 0 && h('b', { class: k === 'xuat' ? 'wait' : '', title: k === 'xuat' ? 'Yêu cầu đang chờ xuất' : null }, counts[k]))));

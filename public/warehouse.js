@@ -1,5 +1,5 @@
 // Hai thẻ Hàng còn và Xuất hàng ở trang của một dự án. Thẻ Nhập hàng ở receive.js. Chỉ có số lượng, không có giá.
-import { h, icon, textBtn, api, toast, dmy, openDialog, download } from './util.js';
+import { h, icon, textBtn, api, toast, dmy, fold, openDialog, download, enterMovesDown } from './util.js';
 import { me, can } from './session.js';
 import { projectKey, projectLink } from './status.js';
 import { unitOf } from './units.js';
@@ -26,42 +26,67 @@ export const isPast = (needAt) => new Date(needAt) < new Date();
 
 /** ctx: { name, gone, rows, sheets, reload }, đổi mỗi lần đọc lại. Trả về { tools, node, draw } cho trang dự án. */
 export function stockTab(ctx) {
-  let query = '';
-  /** Các dòng đang chọn để xuất: id. */
-  const chosen = new Set();
+  let query = ctx.find;
+  /** Các dòng đang chọn để xuất: id -> số đã gõ ở dòng đó, trống là chọn mà chưa gõ số. */
+  const chosen = new Map();
   const list = h('div', { class: 'kho-list' });
   const bar = h('div', { class: 'kho-bar', hidden: true });
   const issue = guard(async () => {
-    const made = await askIssue(ctx.rows.filter((r) => chosen.has(r.id)));
+    const made = await askIssue(ctx.rows.filter((r) => chosen.has(r.id)), chosen);
     if (!made) return;
     chosen.clear();
     await ctx.reload();
     countIssues();
     toast(made.now ? 'Đã xuất kho' : 'Đã gửi yêu cầu cho thủ kho', { action: 'Xem', onAction: () => { location.hash = projectLink(ctx.name, 'xuat'); } });
   });
+  const drawBar = () => {
+    bar.hidden = !chosen.size;
+    bar.replaceChildren(h('span', { class: 'grow' }, `Đã chọn ${chosen.size} món`), h('button', { type: 'button', class: 'btn', onclick: () => { chosen.clear(); draw(); } }, 'Bỏ chọn'), h('button', { type: 'button', class: 'btn primary', onclick: issue }, icon('truck'), can.keep ? 'Xuất hàng' : 'Yêu cầu xuất'));
+  };
   const row = (r) => {
-    const on = chosen.has(r.id);
     const free = Math.round((r.left - r.waiting) * 1e6) / 1e6;
-    return h('article', { class: `kho-row${can.ask ? ' pickable' : ''}${on ? ' picked' : ''}` },
-      can.ask && h('input', { type: 'checkbox', checked: on, 'aria-label': `Chọn ${r.name} ${r.code} để xuất`, onchange: (e) => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); draw(); } }),
-      pic(r), h('div', { class: 'info' }, ident(r)),
+    const tick = h('input', { type: 'checkbox', 'aria-label': `Chọn ${r.name} ${r.code} để xuất`, onchange: () => pick(tick.checked) });
+    const qty = h('input', { class: 'in', type: 'number', min: 0, step: 'any', value: chosen.get(r.id) || '', placeholder: 'Số xuất', 'data-col': 'qty', 'aria-label': `Số xuất của ${r.name} ${r.code}`, oninput: () => { if (qty.value) chosen.set(r.id, qty.value); else chosen.delete(r.id); show(); } });
+    const pick = (on) => { if (on) chosen.set(r.id, qty.value); else { chosen.delete(r.id); qty.value = ''; } show(); };
+    // Chỉ đổi đúng dòng này, không vẽ lại cả danh sách, để đang gõ không mất con trỏ.
+    const show = () => {
+      const on = chosen.has(r.id);
+      tick.checked = on;
+      el.classList.toggle('picked', on);
+      qty.classList.toggle('over', Number(qty.value) > r.left);
+      qty.title = Number(qty.value) > r.left ? `Chỉ còn ${num(r.left)}` : '';
+      drawBar();
+    };
+    // Bấm chỗ nào của dòng cũng là chọn rồi gõ số luôn, trừ khi bấm vào nút, ô nhập hoặc đang bôi đen chữ.
+    const el = h('article', { class: `kho-row${can.ask ? ' pickable' : ''}`, onclick: can.ask ? (e) => { if (!e.target.closest('button,a,input') && !String(getSelection())) { pick(!chosen.has(r.id)); if (chosen.has(r.id)) qty.focus(); } } : null },
+      can.ask && tick, pic(r), h('div', { class: 'info' }, ident(r)),
       h('div', { class: 'kho-where' }, h('small', {}, `Về ${r.days.length > 1 ? `${r.days.length} lần, gần nhất ` : ''}${dmy(r.days.at(-1))}${r.places.length ? ` · ${r.places.join(', ')}` : ''}`)),
       h('div', { class: 'need-qty' }, h('b', {}, num(r.left)), h('small', {}, unitOf(r.unit)), r.waiting > 0 && h('span', { class: `pill ${free < 0 ? 'bad' : 'warn'}`, title: free < 0 ? 'Yêu cầu đang chờ nhiều hơn số còn' : 'Số đang có người yêu cầu, chưa xuất' }, `chờ xuất ${num(r.waiting)}`)),
+      can.ask && h('div', { class: 'kho-take' }, qty),
       h('div', { class: 'acts' }, textBtn('history', 'Lịch sử', `Các lần nhập và xuất của ${r.name}`, guard(() => movesDialog(r)))));
+    show();
+    return el;
   };
   const start = (s) => guard(async () => { if (await openingDialog(s)) { await ctx.reload(); toast('Đã lấy tồn đầu. Từ giờ app dùng số trong kho của app.'); } });
   const draw = () => {
-    for (const id of chosen) if (!ctx.rows.some((r) => r.id === id)) chosen.delete(id);
-    const shown = ctx.rows.filter((r) => has(query, r.name, r.code, r.brand, r.spec));
+    for (const id of chosen.keys()) if (!ctx.rows.some((r) => r.id === id)) chosen.delete(id);
+    // Tìm đúng một mã thì món mang đúng mã đó đứng trước các mã dài hơn.
+    const exact = (r) => fold(r.code) === fold(query.trim());
+    const shown = ctx.rows.filter((r) => has(query, r.name, r.code, r.brand, r.spec)).sort((a, b) => exact(b) - exact(a));
     excel.hidden = !ctx.rows.length;
     // Tồn đầu từ Google Sheet không ghi dự án nên nằm ở Kho chung.
     const offer = can.keep && !ctx.name ? ctx.sheets.map((s) => h('div', { class: 'kho-open' }, icon('sheet'), h('span', { class: 'grow' }, `Chưa lấy tồn đầu từ Google Sheet "${s.name}". App lấy số một lần, sau đó chỉ dùng số trong app.`), h('button', { type: 'button', class: 'btn', onclick: start(s) }, 'Lấy tồn đầu'))) : [];
     list.replaceChildren(...offer, ...(shown.length ? shown.map(row) : [ctx.rows.length ? empty('search', 'Không tìm thấy món nào') : empty('box', ctx.name ? 'Dự án không còn hàng nào trong kho' : 'Kho chung chưa có hàng')]));
-    bar.hidden = !chosen.size;
-    bar.replaceChildren(h('span', { class: 'grow' }, `Đã chọn ${chosen.size} món`), h('button', { type: 'button', class: 'btn', onclick: () => { chosen.clear(); draw(); } }, 'Bỏ chọn'), h('button', { type: 'button', class: 'btn primary', onclick: issue }, icon('truck'), can.keep ? 'Xuất hàng' : 'Yêu cầu xuất'));
+    drawBar();
   };
-  const excel = h('button', { type: 'button', class: 'btn excel', onclick: () => download(`/api/kho/excel?project=${encodeURIComponent(ctx.name)}`) }, icon('file'), 'Xuất Excel');
-  return { tools: [searchBox('Tìm hàng còn của dự án', (v) => { query = v; draw(); }), excel], node: h('div', {}, list, bar), draw };
+  const save = () => download(`/api/kho/excel?project=${encodeURIComponent(ctx.name)}`);
+  const excel = h('button', { type: 'button', class: 'btn excel wide-only', onclick: save }, icon('file'), 'Xuất Excel');
+  enterMovesDown(list);
+  return {
+    tools: [searchBox('Tìm tên món, mã hàng', (v) => { query = v; draw(); }, query), excel], node: h('div', {}, list, bar), draw,
+    // Điện thoại hẹp nên nút này nằm trong mục Khác.
+    more: [textBtn('file', 'Xuất Excel', 'Xuất hàng còn ra Excel', save, 'phone-only')],
+  };
 }
 
 /** Các lần nhập, xuất của một dòng. */
@@ -69,11 +94,11 @@ async function movesDialog(r) {
   const list = await api('GET', `/api/kho/moves?id=${encodeURIComponent(r.id)}`);
   const what = (m) => ({ open: 'Tồn đầu', in: 'Nhập', out: `Xuất cho ${m.taker}`, wait: `Chờ xuất cho ${m.taker}` })[m.kind];
   openDialog(r.name, 'mid', h('p', { class: 'muted' }, [r.code, r.project || NO_PROJECT, `còn ${num(r.left)} ${unitOf(r.unit)}`].filter(Boolean).join(' · ')),
-    h('div', { class: 'hist' }, list.map((m) => h('div', { class: `kho-move${m.off ? ' off' : ''}` }, h('time', {}, dmy(m.at)), h('span', { class: 'grow' }, h('b', {}, what(m)), h('small', {}, [m.by, m.note, m.off && 'đã hủy'].filter(Boolean).join(' · '))), h('strong', {}, `${m.qty > 0 ? '+' : ''}${num(m.qty)}`)))));
+    h('div', { class: 'hist' }, list.map((m) => h('div', { class: `kho-move${m.off ? ' off' : ''}` }, h('time', {}, dmy(m.at)), h('span', { class: 'grow' }, h('b', {}, what(m)), h('small', {}, [m.by, m.note, m.off && 'đã hủy'].filter(Boolean).join(' · ')), m.edits?.map((e) => h('small', {}, `Sửa từ ${num(e.from)} thành ${num(e.to)} · ${e.by} · ${stamp(e.at)}`))), h('strong', {}, `${m.qty > 0 ? '+' : ''}${num(m.qty)}`)))));
 }
 
-/** Lập yêu cầu xuất cho các dòng đã chọn. Trả về null nếu thôi, { now } nếu đã gửi. */
-function askIssue(rows) {
+/** Lập yêu cầu xuất cho các dòng đã chọn. typed: id -> số đã gõ sẵn ở danh sách. Trả về null nếu thôi, { now } nếu đã gửi. */
+function askIssue(rows, typed) {
   const who = myName();
   const write = writer();
   const own = [...new Set(rows.map((r) => projectKey(r.project)).filter(Boolean))];
@@ -82,7 +107,7 @@ function askIssue(rows) {
   const needAt = h('input', { class: 'in', type: 'datetime-local', required: true, value: nowLocal() });
   const note = h('textarea', { class: 'in', maxlength: 1000, rows: 2, placeholder: 'Ví dụ: xuất lúc 14 giờ, giao tận xưởng' });
   const now = h('input', { type: 'checkbox' });
-  const inputs = rows.map((r) => ({ r, input: h('input', { class: 'in', type: 'number', min: 0, max: r.left, step: 'any', required: true, value: '', placeholder: 'Số', 'data-col': 'qty', 'aria-label': `Số xuất của ${r.name}` }), warn: h('small', { class: 'gap' }) }));
+  const inputs = rows.map((r) => ({ r, input: h('input', { class: 'in', type: 'number', min: 0, max: r.left, step: 'any', required: true, value: typed.get(r.id) || '', placeholder: 'Số', 'data-col': 'qty', 'aria-label': `Số xuất của ${r.name}` }), warn: h('small', { class: 'gap' }) }));
   const check = () => {
     const to = projectKey(project.value);
     for (const { r, input, warn } of inputs) {
@@ -181,5 +206,5 @@ export function issuesTab(ctx) {
     list.replaceChildren(...(state === 'wait' && shown.length ? [h('p', { class: 'muted kho-hint' }, can.keep ? 'Giao hàng xong thì bấm "Đã xuất", lúc đó số còn mới trừ.' : 'Thủ kho bấm "Đã xuất" thì số còn mới trừ.')] : []),
       ...(shown.length ? shown.map(card) : [query ? empty('search', 'Không tìm thấy') : empty('truck', { wait: 'Không có yêu cầu nào đang chờ', done: 'Chưa xuất phiếu nào', cancel: 'Chưa hủy phiếu nào', came: 'Chưa nhận hàng từ nơi khác' }[state])]));
   };
-  return { tools: [searchBox('Tìm phiếu xuất', (v) => { query = v; draw(); }), can.ask && ctx.rows.length > 0 && h('a', { class: 'btn', href: projectLink(ctx.name, 'kho') }, icon('plus'), 'Chọn hàng để xuất')].filter(Boolean), node: h('div', {}, chips, list), draw };
+  return { tools: [searchBox('Tìm phiếu xuất', (v) => { query = v; draw(); }), can.ask && ctx.rows.length > 0 && h('a', { class: 'btn wide-only', href: projectLink(ctx.name, 'kho') }, icon('plus'), 'Chọn hàng để xuất')].filter(Boolean), node: h('div', {}, chips, list), draw };
 }
