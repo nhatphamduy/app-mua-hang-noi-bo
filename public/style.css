@@ -19,8 +19,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand{display:block;padding:0 6px;margin-bottom:18px}
 .brand img{display:block;width:158px;height:32px;object-fit:cover;object-position:left}
 .side nav{display:grid;gap:2px;margin-bottom:auto}
-#role{display:grid;gap:1px;padding:8px 12px;margin-bottom:12px;border:1px solid #c9cfee;border-radius:10px;background:var(--navy-l);color:var(--navy);text-decoration:none;line-height:1.3}#role small{font-size:12px;color:var(--ink2)}#role b{font-weight:600}
-#role:hover{border-color:var(--navy)}
+/* Chỉ để xem đang ở vai trò nào, nên không có viền, nền như một nút. */
+#role{display:grid;gap:1px;padding:0 12px 12px;margin-bottom:12px;border-bottom:1px solid var(--line);color:var(--navy);line-height:1.3;cursor:default}#role small{font-size:12px;color:var(--ink2)}#role b{font-weight:600}
 .side nav a,.side-btn{position:relative;display:flex;align-items:center;gap:11px;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:none;text-decoration:none;color:var(--ink2);font-weight:500;cursor:pointer;text-align:left}
 .side nav a svg,.side-btn svg{width:19px;height:19px;flex:none}
 .side nav a:hover,.side-btn:hover{background:var(--bg);color:var(--ink)}
@@ -272,6 +272,8 @@ dialog.wide{width:min(1120px,calc(100vw - 32px))}
 .thumb.drawn svg{width:34px;height:34px}
 .thumb.drawn svg path{stroke-width:1.3}
 .thumb.mid.drawn svg{width:48px;height:48px}
+.thumb.none{align-content:center;gap:2px;padding:2px;color:var(--ink2);background:#f1f2f6;border-style:dashed;border-color:var(--line2);font-size:10px;line-height:11px;font-weight:500;text-align:center;text-wrap:balance}.thumb.none svg{width:18px;height:18px}
+.thumb.mid.none,.thumb.big.none{font-size:13px;line-height:18px;gap:4px}.thumb.mid.none svg{width:28px;height:28px}
 .thumb.mid{width:100%;height:88px;border:0}
 .thumb.big{width:auto;height:150px;border:0;border-bottom:1px solid var(--line);border-radius:0}
 .thumb.big img{height:149px;padding:10px}
@@ -732,7 +734,7 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 /* Màn hình vừa: thanh bên thu lại, chữ nằm dưới hình. */
 @media (max-width:1279px){
   .side{width:92px;padding:14px 8px}.brand{padding:0;margin-bottom:12px}.brand img{width:34px;height:34px;margin:0 auto}
-  #role{padding:7px 4px;margin-bottom:8px;text-align:center;font-size:12px}#role small{font-size:11px}
+  #role{padding:0 4px 8px;margin-bottom:8px;text-align:center;font-size:12px}#role small{font-size:11px}
   .side nav a,.side-btn{flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:6px 4px;font-size:12px;line-height:1.25;text-align:center}
   #nav-waiting,#nav-issues{position:absolute;top:4px;right:16px;margin:0}
   #account{padding:8px 0 0;justify-items:center;text-align:center}.who{flex-direction:column;gap:2px;white-space:normal}
@@ -742,7 +744,7 @@ a.pill:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media (max-width:700px){
   body{flex-direction:column}
   .side{width:auto;flex-direction:row;align-items:center;gap:6px;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
-  .brand{display:none}#role{position:sticky;left:0;z-index:2;flex:none;margin:0;box-shadow:-10px 0 0 var(--card),-10px 8px 0 var(--card),-10px -8px 0 var(--card);padding:6px 10px;white-space:nowrap}
+  .brand{display:none}#role{position:sticky;left:0;z-index:2;flex:none;margin:0;border:0;border-right:1px solid var(--line);background:var(--card);box-shadow:-10px 0 0 var(--card),-10px 8px 0 var(--card),-10px -8px 0 var(--card);padding:6px 10px;white-space:nowrap}
   .side nav{display:flex;margin:0}.side nav a,.side-btn{min-height:48px;padding:4px 8px;white-space:nowrap}
   #account{border:0;margin:0;padding:0 6px}
   .stage{min-height:0}#top-actions{padding:8px 14px}
@@ -829,7 +831,7 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 .kho-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:4px}.kho-fields .full{grid-column:1/-1}
 .kho-stack{display:grid;gap:12px}
 .kho-hand-item{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1.5fr) minmax(0,.8fr);gap:8px;min-width:0;align-items:start}
-.order-item.kho-hand{grid-template-columns:56px minmax(0,1fr) auto;gap:8px 14px;align-items:start}.kho-hand>.info{align-self:center}.kho-hand>.no-pic:has(+.kho-hand-item){display:none}.kho-hand>.kho-hand-item{grid-column:1/3}
+.order-item.kho-hand{grid-template-columns:56px minmax(0,1fr) auto;gap:8px 14px;align-items:start}.kho-hand>.info{align-self:center}
 .kho-hand-item textarea{display:block;height:auto;min-height:38px;line-height:1.45;padding-top:8px;padding-bottom:8px;resize:none;overflow:hidden}
 .kho-hand-qty{display:flex;gap:8px;align-items:center}.kho-hand-qty>.in{width:92px;text-align:right}.kho-unit .in{width:74px;text-align:left}
 .kho-hand-more{grid-column:1/-1;display:grid;gap:6px}.kho-hand-more:not(:has(>:not(:empty))){display:none}
@@ -838,7 +840,7 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 .kho-add{display:grid;gap:6px;margin:4px 0 12px}
 .kho-found{display:grid;gap:4px}
 .kho-hit{display:flex;gap:12px;align-items:center;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;text-align:left;cursor:pointer}.kho-hit:hover{border-color:var(--navy);background:var(--navy-l)}
-.kho-hit .thumb{width:40px;height:40px}.kho-hit small{display:block}.kho-hit.new{color:var(--navy);font-weight:500;min-height:42px}.kho-hit>svg{width:17px;height:17px}
+.kho-hit .thumb{width:46px;height:46px}.kho-hit .thumb.none svg{display:none}.kho-hit small{display:block}.kho-hit.new{color:var(--navy);font-weight:500;min-height:42px}.kho-hit>svg{width:17px;height:17px}
 .kho-doc{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:14px 18px;margin-bottom:10px;display:grid;gap:10px}
 .kho-doc.off{background:none;box-shadow:none}.kho-doc.off .kho-lines,.kho-move.off{opacity:.6;text-decoration:line-through}
 .kho-doc-head{display:flex;gap:12px;align-items:flex-start}
@@ -872,7 +874,7 @@ dialog.big .kho-form{display:flex;flex-direction:column;min-height:100%}dialog.b
   .kho-hits a{flex-wrap:wrap;gap:4px 12px}.kho-hits .grow{flex:1 0 calc(100% - 60px)}.hit-at{width:auto;flex:1 0 50%}.tabs a{padding:0 9px;gap:5px}.kho-doc-head .grow{flex:1 1 190px}
   .phone-only{display:flex!important}.wide-only{display:none!important}
   .page:has(.kho-search){padding-top:12px}.page-head:has(.kho-search){gap:8px;margin-bottom:12px}.page-head .right:has(.kho-search){width:100%;flex-wrap:nowrap;gap:8px}.kho-search{flex:1;width:auto!important;min-width:0}.page-head .kho-search~.menu>summary{font-size:0;gap:0;width:44px;padding:0;justify-content:center}.page-head:has(.kho-search) .btn{flex:none}
-  .kho-row,.kho-row.pickable{grid-template-columns:24px auto minmax(0,1fr) auto auto;gap:0 10px;padding:8px 6px 8px 12px}.kho-row>input[type=checkbox]{width:22px;height:22px;grid-area:1/1/3/2}.kho-row>.thumb{grid-area:1/2/3/3;width:44px;height:44px}.kho-row>.no-pic{display:none}.kho-row>.info{grid-area:1/3/2/4}.kho-row .sub{display:none}
+  .kho-row,.kho-row.pickable{grid-template-columns:24px auto minmax(0,1fr) auto auto;gap:0 10px;padding:8px 6px 8px 12px}.kho-row>input[type=checkbox]{width:22px;height:22px;grid-area:1/1/3/2}.kho-row>.thumb{grid-area:1/2/3/3;width:46px;height:46px}.kho-row>.thumb.none svg{display:none}.kho-row>.no-pic{display:none}.kho-row>.info{grid-area:1/3/2/4}.kho-row .sub{display:none}
   .kho-row .kho-where,.kho-row.pickable .kho-where{grid-area:2/3/3/4}.kho-row .need-qty{grid-area:1/4/3/5;display:flex;flex-wrap:wrap;gap:0 4px;justify-content:flex-end;align-items:baseline;max-width:96px}.kho-row .need-qty b{font-size:20px}
   .kho-row .acts{grid-area:1/5/3/6}.kho-row .acts .act{font-size:0;gap:0;width:40px;height:44px;padding:0;justify-content:center}.kho-take{grid-area:3/3/4/6;display:none;margin:6px 6px 4px 0}.picked .kho-take{display:block}
   .kho-doc-head{flex-wrap:wrap}.kho-bar{flex-wrap:wrap;bottom:8px}
@@ -880,7 +882,7 @@ dialog.big .kho-form{display:flex;flex-direction:column;min-height:100%}dialog.b
   body:has(dialog.big[open]) #toasts{bottom:84px}
   dialog.big{width:100vw;max-width:100vw;height:100dvh;margin:0;border-radius:0}dialog.big .dlg-body{padding:4px 14px 18px}
   .slip-main .kho-fields,.with-slip .kho-fields{grid-template-columns:1fr 1fr}.slip-main .kho-fields>:first-child{grid-column:span 2}
-  .order-item.kho-hand{grid-template-columns:56px minmax(0,1fr);gap:8px 10px}.order-item.kho-edit{grid-template-columns:minmax(0,1fr);gap:6px}.kho-edit .kho-hand-qty{justify-content:flex-end}.kho-edit .kho-hand-qty>*{flex:none}.kho-hand>.no-pic{display:none}.kho-hand>.no-pic+.info{grid-column:1/-1}.kho-hand>.kho-hand-item,.kho-hand>.kho-hand-qty{grid-column:1/-1}
+  .order-item.kho-hand{grid-template-columns:56px minmax(0,1fr);gap:8px 10px}.order-item.kho-edit{grid-template-columns:minmax(0,1fr);gap:6px}.kho-edit .kho-hand-qty{justify-content:flex-end}.kho-edit .kho-hand-qty>*{flex:none}.kho-hand>.kho-hand-qty{grid-column:1/-1}
   .kho-hand-qty>.in,.kho-unit{flex:1}.kho-unit .in{width:100%}.slip-doubt .grow{flex-basis:calc(100% - 40px)}.slip-acts{width:100%;justify-content:flex-end}
 }
 /* Bản in phiếu xuất kho: chỉ in tờ phiếu, giấu phần còn lại của app. */

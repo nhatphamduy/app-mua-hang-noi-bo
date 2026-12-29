@@ -1,7 +1,7 @@
 // Các mảnh dùng chung của những trang kho.
 import { h, icon, iconBtn, toast, thumb, dmy, fold, openDialog, confirmBox, enterMovesDown, api, whenFree } from './util.js';
 import { newId } from './line-id.js';
-import { me, work } from './session.js';
+import { can, me, work } from './session.js';
 import { WORK } from './roles.js';
 
 /** Tên nhớ riêng cho từng vai trò: một máy có thể vừa gửi yêu cầu vừa xác nhận xuất, và hai việc là của hai người. */
@@ -20,8 +20,8 @@ export const chip = (on, label, n, onclick) => h('button', { type: 'button', cla
 /** label: tìm được những gì, ghi ngay trong ô. value: chữ tìm sẵn. */
 export const searchBox = (label, onInput, value = '') => h('div', { class: 'search kho-search', style: `width:${label.length * 8 + 62}px` }, icon('search'), h('input', { class: 'in', type: 'search', value, placeholder: label, 'aria-label': label, oninput: (e) => onInput(e.target.value) }));
 export const empty = (img, text, ...more) => h('div', { class: 'empty' }, icon(img), h('p', {}, text), more);
-/** Ảnh lấy theo mã. Không có ảnh thì để trống, không vẽ hình thay. */
-export const pic = (x) => (x.image ? thumb(x.image, '', x.name) : h('span', { class: 'no-pic' }));
+/** Ảnh lấy theo mã. Không có ảnh thì Thủ kho thấy chữ "Không có ảnh", vai trò khác để trống. */
+export const pic = (x) => (x.image || can.keep ? thumb(x.image, '', x.name) : h('span', { class: 'no-pic' }));
 export const ident = (x) => [h('div', { class: 'nm' }, x.name), h('div', { class: 'ident' }, x.brand && h('b', {}, x.brand), x.code && h('span', { class: 'code' }, x.code)), x.spec && h('div', { class: 'sub', title: x.spec }, x.spec)];
 export const field = (label, input, cls = '') => h('label', { class: `field ${cls}` }, h('span', {}, label), input);
 

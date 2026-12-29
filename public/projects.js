@@ -49,14 +49,14 @@ export async function projectsView(root, tools) {
     return h('article', { class: 'card' }, h('a', { class: 'card-main', href: projectLink(p.name) },
       h('div', { class: 'card-top' }, h('b', {}, p.name || NO_PROJECT), p.gone ? h('span', { class: 'pill' }, 'Đã xóa') : p.closed ? h('span', { class: 'pill good' }, 'Đã xong') : papers && latePill(duesOf(p.requests))),
       !p.name && h('small', {}, 'Hàng không thuộc dự án nào'),
-      images.length > 0 ? h('div', { class: 'strip' }, images.map((x) => thumb(x))) : papers && h('div', { class: 'strip' }, h('small', {}, p.requests.length ? 'Các món chưa có ảnh' : 'Chưa có phiếu nào')),
+      images.length > 0 ? h('div', { class: 'strip' }, images.map((x) => thumb(x))) : can.keep && p.rows.length > 0 ? h('div', { class: 'strip' }, thumb('')) : papers && h('div', { class: 'strip' }, h('small', {}, p.requests.length ? 'Các món chưa có ảnh' : 'Chưa có phiếu nào')),
       papers && progress(done, need),
       h('div', { class: 'card-foot' }, papers && h('small', {}, `${p.requests.length} phiếu · về ${done} / ${need} món${sum(p.requests, 'unpriced') ? ` · ${sum(p.requests, 'unpriced')} món chưa có giá` : ''}`), stockLine(p) && h('small', {}, stockLine(p)), cost > 0 && h('small', { class: 'cost' }, money(cost)))),
     p.wait && h('a', { class: `card-wait${isPast(p.wait.needAt) ? ' late' : ''}`, href: projectLink(p.name, 'xuat') }, icon('truck'), waitText(p.wait)));
   };
   /** Món đang tìm nằm ở dự án nào, còn bao nhiêu. */
   const HITS = 20;
-  const hit = (r) => h('a', { class: 'kho-hit', href: projectLink(r.project, 'kho', r.code || r.name) }, r.image && thumb(r.image, '', r.name),
+  const hit = (r) => h('a', { class: 'kho-hit', href: projectLink(r.project, 'kho', r.code || r.name) }, (r.image || can.keep) && thumb(r.image, '', r.name),
     h('span', { class: 'grow' }, h('b', {}, r.name), h('small', {}, [r.brand, r.code].filter(Boolean).join(' · '))),
     h('span', { class: 'hit-at' }, h('b', {}, r.project || NO_PROJECT), h('small', {}, r.places.join(', '))),
     h('strong', {}, `còn ${num(r.left)} ${unitOf(r.unit)}`, r.waiting > 0 && h('small', {}, `chờ xuất ${num(r.waiting)}`)));

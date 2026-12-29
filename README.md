@@ -67,7 +67,7 @@ Nút "Nạp dự án" ở trang danh sách dự án đọc lại file đó, cho 
 
 ## Vai trò
 
-Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệt. Khi chưa bật đăng nhập, vai trò chỉ đổi màn hình, không phải phân quyền. Đã bật đăng nhập thì mỗi người chỉ chọn được trong các vai trò quản trị cho tài khoản của họ. Vai trò đang dùng luôn hiện ở thanh bên, bấm vào đó để đổi.
+Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệt. Khi chưa bật đăng nhập, vai trò chỉ đổi màn hình, không phải phân quyền. Đã bật đăng nhập thì mỗi người chỉ chọn được trong các vai trò quản trị cho tài khoản của họ. Vai trò đang dùng luôn hiện ở thanh bên, chỉ để xem.
 
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
@@ -354,7 +354,7 @@ Máy khác cũng có thể dán link kết nối: người giữ thư mục lấ
 
 ## Kho
 
-Mọi việc kho nằm trong từng dự án: mở một dự án thì có ba thẻ Hàng còn, Nhập hàng, Xuất hàng, chỉ của dự án đó. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh thì để trống.
+Mọi việc kho nằm trong từng dự án: mở một dự án thì có ba thẻ Hàng còn, Nhập hàng, Xuất hàng, chỉ của dự án đó. Kho chỉ có số lượng, không có giá, không quét mã. Ảnh lấy theo mã hàng, món không có ảnh, hoặc file ảnh không còn trên máy, thì Thủ kho thấy ô ghi "Không có ảnh" (chỉ để hiện, không ghi vào dữ liệu).
 
 - **Danh sách dự án:** mỗi thẻ ghi số món còn trong kho và số yêu cầu xuất đang chờ kèm giờ cần sớm nhất. Ở vai trò Thủ kho, dự án có yêu cầu gấp nhất đứng trước. Gõ tên hay mã hàng vào ô Tìm thì app cho biết món đó đang ở dự án nào, còn bao nhiêu.
 - **Kho chung:** hàng không thuộc dự án nào, gồm tồn đầu lấy từ Google Sheet. Đứng cùng danh sách dự án, không xóa được.

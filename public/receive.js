@@ -193,7 +193,7 @@ export async function receiveDialog({ project: home }) {
     ...(asked && rest > 0 && offers.some((o) => o.on) ? [h('p', { class: 'muted' }, `Nhiều hơn số đang chờ ${num(rest)} ${unit}, phần này vẫn vào kho.`)] : []));
   });
   const nearBox = (x) => x.near.length > 0 && h('div', { class: 'slip-near' }, h('small', {}, 'Trong danh mục có món gần giống:'),
-    x.near.map((v) => h('button', { type: 'button', class: 'kho-hit', onclick: () => { x.from = v; x.near = []; for (const k of ['name', 'code']) x.read?.why.delete(k); draw(); } }, v.image && thumb(v.image, '', v.name), h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))))),
+    x.near.map((v) => h('button', { type: 'button', class: 'kho-hit', onclick: () => { x.from = v; x.near = []; for (const k of ['name', 'code']) x.read?.why.delete(k); draw(); } }, thumb(v.image, '', v.name), h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))))),
     textBtn('close', 'Không phải các món này', 'Giữ nguyên như đã đọc', () => { x.near = []; draw(); }));
   /** Bỏ món trong danh mục, ghi theo chữ đọc được trên phiếu. */
   const asRead = (x) => { if (x.typed.shaky) x.read.why.add('name'); byHand(x, x.typed); draw(); };
@@ -209,7 +209,7 @@ export async function receiveDialog({ project: home }) {
       // Ô nào đọc chưa chắc thì viền vàng ngay ở ô đó.
       for (const k of ['name', 'code', 'unit', 'qty']) x[k]?.classList.toggle('doubt', Boolean(x.read?.why.has(k)));
       const sure = x.read && x.from && !x.read.why.size;
-      return h('article', { class: `order-item kho-hand${x.read?.why.size ? ' unsure' : ''}` }, x.from ? pic(x.from) : h('span', { class: 'no-pic' }),
+      return h('article', { class: `order-item kho-hand${x.read?.why.size ? ' unsure' : ''}` }, pic(x.from || {}),
         x.from ? h('div', { class: 'info' }, ident(x.from)) : h('div', { class: 'kho-hand-item' }, x.name, x.code, x.brand),
         h('div', { class: 'kho-hand-qty' }, x.qty, h('span', { class: 'kho-unit' }, x.unit), sure && iconBtn('edit', 'Sửa tên, mã theo phiếu', () => asRead(x)), drop(x)),
         h('div', { class: 'kho-hand-more' }, readBox(x), x.read?.fresh && !x.read.why.size && !x.from && h('small', { class: 'muted' }, 'Mã mới, chưa có trong danh mục.'), x.links, nearBox(x)));
@@ -222,7 +222,7 @@ export async function receiveDialog({ project: home }) {
   // ---- Thêm bằng tay
   const found = h('div', { class: 'kho-found' });
   const find = h('input', { class: 'in', type: 'search', placeholder: 'Thêm món: gõ tên hoặc mã trên phiếu', 'aria-label': 'Thêm món: tìm theo tên hoặc mã', oninput: () => look() });
-  const hit = (v, tag, qty = '') => h('button', { type: 'button', class: 'kho-hit', onclick: () => { find.value = ''; add({ from: v, qty }); } }, v.image && thumb(v.image, '', v.name),
+  const hit = (v, tag, qty = '') => h('button', { type: 'button', class: 'kho-hit', onclick: () => { find.value = ''; add({ from: v, qty }); } }, thumb(v.image, '', v.name),
     h('span', { class: 'grow' }, h('b', {}, v.name), h('small', {}, [v.brand, v.code, v.spec].filter(Boolean).join(' · '))), tag && h('span', { class: 'pill warn' }, tag));
   /** Các món dự án này đang chờ mà chưa có trong bản nháp, mỗi món một lần. */
   const awaited = () => {

@@ -76,6 +76,7 @@ const PATHS = {
   up: 'm6 15 6-6 6 6',
   note: 'M5 4h14v11l-5 5H5zM14 20v-5h5',
   phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2',
+  'no-image': 'M8 5h12v11M4 8v11h13M4 16l5-5 5 5M3 3l18 18',
   // Hình minh họa theo loại, dùng khi món chưa có ảnh.
   'm-wire': 'M12 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM12 7.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM12 18h9M21 16v4',
   'm-lamp': 'M3 9h18v5H3zM6 14v2M12 14v3M18 14v2M7 11.5h10M8 5v1M12 4v2M16 5v1',
@@ -112,12 +113,15 @@ export function icon(name) {
   return svg;
 }
 
-/** Ảnh của món. Chưa có ảnh thì vẽ hình theo loại; ảnh tên "dong-" là cùng dòng nhưng khác mã, "mau-" chỉ là ảnh loại sản phẩm. */
+/** Hình thay ảnh, có chữ. Chỉ để hiện: không ghi vào dữ liệu, nên món vẫn được tính là chưa có ảnh. */
+const noImage = (cls) => h('span', { class: `thumb ${cls} none` }, icon('no-image'), h('span', {}, 'Không có ảnh'));
+/** Ảnh của món. Chưa có ảnh thì vẽ hình theo loại, riêng Thủ kho thấy chữ "Không có ảnh"; ảnh tên "dong-" là cùng dòng nhưng khác mã, "mau-" chỉ là ảnh loại sản phẩm. */
 export const thumb = (image, cls = '', name = '') => {
+  if (!image && caller.saysNoImage()) return noImage(cls);
   if (!image) return h('span', { class: `thumb ${cls}${name ? ' drawn' : ''}`, title: name && 'Chưa có ảnh thật' }, icon(name ? kindOf(name) : 'image'));
   const [mark, title] = image.startsWith('dong-') ? ['Cùng dòng', 'Ảnh cùng dòng, có thể khác chi tiết'] : image.startsWith('mau-') ? ['Minh họa', 'Ảnh minh họa loại sản phẩm, không phải đúng món này'] : [];
   const box = h('span', { class: `thumb ${cls}`, title }, h('img', { src: `/images/${image}`, alt: '', loading: 'lazy',
-    // File ảnh không còn trên máy: vẽ hình theo loại như món chưa có ảnh, thay cho biểu tượng ảnh hỏng.
+    // File ảnh không còn trên máy: hiện như món chưa có ảnh, thay cho biểu tượng ảnh hỏng.
     onerror: () => { const drawn = thumb('', cls, name); drawn.title = 'File ảnh không còn trên máy này'; box.replaceWith(drawn); } }), mark && h('i', {}, mark));
   return box;
 };
@@ -206,7 +210,7 @@ function askDeletePassword(message) {
 }
 
 /** hidesPrice: trang đang ở vai trò không được thấy giá, xem session.js. */
-export const caller = { hidesPrice: () => false };
+export const caller = { hidesPrice: () => false, saysNoImage: () => false };
 const onHost = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 /** Mất kết nối: ở máy chạy app thì app đã tắt, ở máy khác thì thường là mạng. */
 const lost = () => Object.assign(new Error(onHost() ? 'Không kết nối được với app. Hãy kiểm tra cửa sổ chạy app còn mở không.' : 'Không kết nối được với máy chạy app. Hãy kiểm tra mạng của máy này và xem máy chạy app còn bật không.'), { status: 0 });

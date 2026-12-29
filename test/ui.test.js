@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const make = () => Object.assign(new EventTarget(), { append() {}, setAttribute() {}, click() { this.dispatchEvent(new Event('click', { cancelable: true })); } });
 globalThis.document = { createElement: () => make() };
 globalThis.location = { hash: '#/' };
-const { h, chooseFile } = await import('../public/util.js');
+const { h, chooseFile, thumb, caller } = await import('../public/util.js');
 const tick = (ms = 5) => new Promise((r) => { setTimeout(r, ms); });
 
 test('bấm nhanh hai lần thì việc chỉ chạy một lần, xong rồi mới bấm lại được', async () => {
@@ -40,4 +40,23 @@ test('đóng cửa sổ chọn file mà không chọn gì thì vẫn có trả l
   const many = chooseFile('.xlsx', { multiple: true });
   input.dispatchEvent(new Event('cancel'));
   assert.deepEqual(await many, []);
+});
+
+test('món không có ảnh: Thủ kho thấy chữ "Không có ảnh", kể cả khi file ảnh không còn; vai trò khác như cũ', () => {
+  const old = document.createElement;
+  const node = (tag) => ({ tag, kids: [], append(...x) { this.kids.push(...x); }, setAttribute() {}, replaceWith(x) { this.now = x; }, addEventListener(k, f) { this[k] = f; } });
+  document.createElement = node;
+  document.createElementNS = (_, tag) => node(tag);
+  const all = (n) => [n, ...(n.kids || []).flatMap(all)];
+  const says = (n) => all(n).some((x) => (typeof x === 'string' ? x : x.textContent || '').includes('Không có ảnh'));
+  try {
+    assert.equal(says(thumb('', '', 'Aptomat')), false);
+    caller.saysNoImage = () => true;
+    for (const name of ['', 'Aptomat']) assert.equal(says(thumb('', '', name)), true);
+    const real = thumb('co-anh.jpg', '', 'Aptomat');
+    assert.equal(says(real), false, 'có ảnh thì hiện ảnh');
+    const img = all(real).find((x) => x.tag === 'img');
+    (img.error || img.onerror)();
+    assert.equal(says(real.now), true, 'ảnh tải không được');
+  } finally { document.createElement = old; delete document.createElementNS; caller.saysNoImage = () => false; }
 });

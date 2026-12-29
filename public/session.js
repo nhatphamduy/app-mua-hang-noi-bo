@@ -18,6 +18,8 @@ export const work = {
 };
 // Mọi lời gọi tới máy chủ nói rõ trang đang ở vai trò Thủ kho, để máy chủ không gửi giá về.
 caller.hidesPrice = () => !can.price;
+// Thủ kho nhìn ảnh để tìm hàng, nên món thiếu ảnh phải nói rõ là không có.
+caller.saysNoImage = () => can.keep;
 /** Người này lập hay sửa phiếu được không, không tính vai trò đang chọn. Dùng cho việc app tự làm ở nền. */
 export const mayEdit = () => work.allowed.some((r) => r !== 'stock');
 export const can = {
