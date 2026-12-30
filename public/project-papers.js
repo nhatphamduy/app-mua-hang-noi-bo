@@ -16,9 +16,9 @@ export const sum = (list, key) => list.reduce((n, r) => n + r[key], 0);
 export const costOfAll = (list) => costText({ cost: sum(list, 'cost'), unpriced: sum(list, 'unpriced') });
 export const progress = (done, need) => h('div', { class: 'progress', role: 'img', 'aria-label': `Đã về ${done} trên ${need} món` }, h('i', { style: `width:${need ? (done / need) * 100 : 0}%` }));
 
-/** Hỏi một cái tên, mặc định là tên dự án. submit báo lỗi thì hộp thoại vẫn mở. */
-export function askName(title, action, value, submit, props = {}) {
-  const input = h('input', { class: 'in', value, required: true, maxlength: 300, 'aria-label': 'Tên dự án', placeholder: 'Tên dự án', ...props });
+/** Hỏi một cái tên, mặc định là tên dự án. submit báo lỗi thì hộp thoại vẫn mở. note: câu giải thích dưới ô nhập. */
+export function askName(title, action, value, submit, props = {}, note = '') {
+  const input = h('input', { class: 'in', value, required: true, maxlength: 300, 'aria-label': 'Tên dự án', placeholder: 'Tên dự án', oninput: () => { err.textContent = ''; }, ...props });
   const err = h('span', { class: 'err', role: 'alert' });
   const dlg = openDialog(title, 'small', h('form', {
     onsubmit: async (e) => {
@@ -26,7 +26,7 @@ export function askName(title, action, value, submit, props = {}) {
       if (input.required && !input.value.trim()) return;
       try { await submit(input.value.trim()); dlg.close(); } catch (x) { err.textContent = x.message; }
     },
-  }, input, h('div', { class: 'ask-foot' }, err, h('button', { class: 'btn primary' }, action))));
+  }, input, note && h('p', { class: 'muted ask-note' }, note), h('div', { class: 'ask-foot' }, err, h('button', { class: 'btn primary' }, action))));
   input.focus();
   input.select();
 }

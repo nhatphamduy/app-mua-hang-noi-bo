@@ -1269,6 +1269,9 @@ test('đăng nhập và duyệt: tắt thì như cũ, bật thì đúng quyền,
     assert.equal(r.approval.state, 'approved');
     await engineer('POST', `/api/requests/${old.id}/receive`, { lines: [{ uid: r.lines[0].uid, qty: 2 }] });
     assert.equal((await read()).approval.state, 'approved', 'ghi nhận hàng không làm phiếu thành đã sửa');
+    assert.equal((await engineer('PUT', '/api/projects/name', { name: r.header.project, newName: `${r.header.project} mới` })).status, 200);
+    r = await read();
+    assert.deepEqual([r.header.project.endsWith(' mới'), r.approval.state], [true, 'approved'], 'đổi tên dự án không làm phiếu thành đã sửa');
     r = (await engineer('PUT', `/api/requests/${old.id}`, { ...r, lines: r.lines.map((l) => ({ ...l, qty: 9 })) })).data;
     assert.equal(r.approval.state, 'changed');
     assert.equal((await buyer('GET', '/api/to-buy')).data.find((l) => l.requestId === old.id).approval.state, 'changed');

@@ -4,7 +4,7 @@
 export const WORK = [
   ['request', 'Người đề nghị', 'pen', '#/', 'Lập dự án, lập phiếu, gửi mua hàng, theo dõi, ghi "Đã nhận" và yêu cầu xuất kho.'],
   ['buy', 'Người mua hàng', 'cart', '#/to-buy', 'Mở phiếu, tạo đơn đặt hàng, đánh dấu "Đặt" và "Về", yêu cầu xuất kho.'],
-  ['stock', 'Thủ kho', 'box', '#/', 'Nhập hàng, xem hàng còn, xác nhận xuất trong từng dự án; tạo và xóa dự án. Không thấy giá, không thấy phiếu mua.'],
+  ['stock', 'Thủ kho', 'box', '#/', 'Nhập hàng, xem hàng còn, xác nhận xuất trong từng dự án; tạo, đổi tên và xóa dự án. Không thấy giá, không thấy phiếu mua.'],
 ];
 export const homeOf = (role) => WORK.find(([k]) => k === role)?.[3] || '#/';
 

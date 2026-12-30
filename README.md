@@ -41,7 +41,7 @@ File gỡ tắt app, rồi chỉ xóa thư mục app, lối tắt và bản Node
 
 ## Dự án và phiếu
 
-Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào là theo tên dự án ghi trong phiếu, nên đổi tên dự án thì mọi phiếu của nó đổi theo. Trạng thái phiếu (Chưa mua, Đang mua, Đã đủ) tự tính từ dấu "Đặt", "Về" của người mua hàng. Chỉ xóa được dự án không còn phiếu.
+Mỗi dự án chứa nhiều phiếu mua hàng. Phiếu thuộc dự án nào là theo tên dự án ghi trong phiếu, nên đổi tên dự án thì mọi phiếu của nó đổi theo, cùng số tồn, phiếu nhập, phiếu xuất và ảnh phiếu Zalo đang chờ. Phiếu đã duyệt vẫn là đã duyệt. Máy khác còn mở theo tên cũ thì app tự chuyển sang tên mới. Trạng thái phiếu (Chưa mua, Đang mua, Đã đủ) tự tính từ dấu "Đặt", "Về" của người mua hàng. Chỉ xóa được dự án không còn phiếu.
 
 Các mục của app nằm ở thanh bên trái. Mỗi trang, mỗi thẻ chỉ để sẵn các nút dùng nhiều; việc ít dùng hơn (đổi tên, tạo bản sao, chuyển dự án, xóa...) nằm trong nút "Khác".
 
@@ -72,7 +72,7 @@ Chọn ở Cài đặt > Vai trò. App nhớ vai trò trên từng trình duyệ
 - **Người đề nghị:** lập phiếu, xuất Excel.
 - **Cả hai:** tạo phiếu trong dự án bằng nút "Phiếu mới". Phiếu chưa có món nào luôn mở ở màn hình lập phiếu.
 - **Người mua hàng:** không nhập kho; mở phiếu Excel, đánh dấu "Đặt" và "Về", ghi số lượng và ngày về thực tế. "Đặt" ghi "Đã đặt" vào ghi chú của món; "Về" ghi vào cột Thực tế xuất và Ngày giao thực tế. Xuất lại rồi gửi về, người đề nghị mở file là thấy.
-- **Thủ kho:** nhập hàng về, xác nhận xuất, xem hàng còn của từng dự án; tạo, xóa và khôi phục dự án. Không thấy giá, phiếu mua, Cần mua, Đơn hàng và lịch sử mua. Không sửa danh mục thiết bị, kể cả khi tài khoản có thêm quyền khác: muốn làm thì đổi vai trò.
+- **Thủ kho:** nhập hàng về, xác nhận xuất, xem hàng còn của từng dự án; tạo, đổi tên, xóa và khôi phục dự án. Không thấy giá, phiếu mua, Cần mua, Đơn hàng và lịch sử mua. Không sửa danh mục thiết bị, kể cả khi tài khoản có thêm quyền khác: muốn làm thì đổi vai trò.
 
 ### Thủ kho không thấy giá
 
@@ -164,7 +164,7 @@ Mặc định app không cần đăng nhập. Bật trong mục Cài đặt, tr�
 
 - **Người đề nghị:** lập và sửa phiếu, danh mục, gửi duyệt.
 - **Người mua hàng:** như trên, thêm đánh dấu đặt ở mục Cần mua.
-- **Thủ kho:** nhập kho, xác nhận xuất, hủy phiếu kho; tạo, xóa, khôi phục dự án. Chỉ có quyền này thì không sửa được phiếu mua, không mở được Cần mua và Đơn hàng, và máy chủ không trả giá.
+- **Thủ kho:** nhập kho, xác nhận xuất, hủy phiếu kho; tạo, đổi tên, xóa, khôi phục dự án. Chỉ có quyền này thì không sửa được phiếu mua, không mở được Cần mua và Đơn hàng, và máy chủ không trả giá.
 - **Duyệt:** xem mọi phiếu, duyệt hoặc trả lại kèm lý do. Chỉ có quyền này thì không sửa được phiếu.
 - **Quản trị:** tài khoản, sao lưu, link kho, khóa AI, công tắc cho AI đọc dữ liệu, nhật ký AI, xóa hẳn phiếu.
 

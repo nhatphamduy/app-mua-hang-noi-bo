@@ -808,6 +808,7 @@ dialog.script textarea { width: 100%; margin: 12px 0; font: 12px/1.5 monospace; 
 }
 
 /* Kho: hàng còn, nhập hàng, xuất hàng */
+.ask-note{margin:8px 0 0}
 .kho-list{margin-top:14px}
 .kho-row{display:grid;grid-template-columns:56px minmax(0,1.3fr) minmax(0,1fr) 130px auto;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh);padding:10px 16px;margin-bottom:8px}
 .kho-row.pickable{grid-template-columns:22px 56px minmax(0,1.3fr) minmax(0,1fr) 120px 104px auto;cursor:pointer}.kho-row.pickable:hover{border-color:var(--navy)}

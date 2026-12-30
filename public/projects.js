@@ -101,16 +101,22 @@ export async function projectView(root, name, tab, { role, newRequest, openFile,
   const ctx = { name, role, find, add: guard(() => newRequest('', null, ctx.name)) };
   const read1 = async (first) => {
     const [{ projects, kho }, full, docs, outs] = await Promise.all([load(first), can.papers ? api('GET', `/api/projects/requests?name=${q}`) : [], api('GET', `/api/kho/in?project=${q}`), api('GET', `/api/kho/out?project=${q}`)]);
-    const project = projects.find((p) => projectKey(p.name) === projectKey(name)) || { name, closed: false, requests: [], rows: [], wait: null };
+    const found = projects.find((p) => projectKey(p.name) === projectKey(name));
+    // Dự án vừa đổi tên ở máy khác, hay mở bằng địa chỉ cũ: sang trang theo tên mới.
+    const now = !found && kho.renamed?.[projectKey(name)];
+    if (now) { toast(`Dự án này đã đổi tên thành ${now}`); location.replace(projectLink(now, tab)); return false; }
+    const project = found || { name, closed: false, requests: [], rows: [], wait: null };
     Object.assign(ctx, { project, projects, name: project.name, gone: Boolean(project.gone), rows: project.rows, full, docs, outs, sheets: kho.sheets.filter((s) => s.on && !kho.opened.some((o) => o.source === s.id)) });
+    return true;
   };
-  ctx.reload = async () => { await read1(); draw(); };
+  ctx.reload = async () => { if (await read1()) draw(); };
 
   const receive = guard(async () => { if (!await receiveDialog({ project: ctx.name })) return; if (at === 'nhap') await ctx.reload(); else location.hash = projectLink(ctx.name, 'nhap'); });
   const rename = () => askName('Đổi tên dự án', 'Lưu', ctx.name, async (to) => {
-    await api('PUT', '/api/projects', { name: ctx.name, newName: to });
-    location.replace(projectLink(to));
-  });
+    await api('PUT', '/api/projects/name', { name: ctx.name, newName: to });
+    if (to !== ctx.name) toast(`Đã đổi tên thành ${to}`);
+    location.replace(projectLink(to, tab));
+  }, {}, can.papers ? 'Phiếu mua, số tồn và phiếu nhập, xuất của dự án đổi theo tên mới.' : 'Số tồn và phiếu nhập, xuất của dự án đổi theo tên mới.');
   const close = guard(async () => {
     await api('PUT', '/api/projects', { name: ctx.name, closed: !ctx.project.closed });
     await ctx.reload();
@@ -124,7 +130,7 @@ export async function projectView(root, name, tab, { role, newRequest, openFile,
     toast('Đã khôi phục dự án');
   });
   const remove = guard(async () => {
-    await read1();
+    if (!await read1()) return;
     const { requests: list, rows, wait } = ctx.project;
     const states = Object.entries(REQUEST_STATUS).map(([s, label]) => [list.filter((r) => shownStatus(r) === s).length, label]).filter(([n]) => n).map(([n, label]) => `${n} ${label.toLowerCase()}`).join(', ');
     const message = h('div', { class: 'kho-stack' }, h('p', {}, h('b', {}, ctx.name)),
@@ -138,8 +144,7 @@ export async function projectView(root, name, tab, { role, newRequest, openFile,
     location.hash = '#/';
   });
 
-  await read1(read);
-  if (!here()) return;
+  if (!await read1(read) || !here()) return;
   const papers = can.papers && !ctx.gone && Boolean(ctx.name || ctx.project.requests.length);
   const at = TABS[tab] && (tab !== 'phieu' || papers) ? tab : papers ? 'phieu' : 'kho';
   const part = TABS[at][1](ctx);
@@ -155,7 +160,7 @@ export async function projectView(root, name, tab, { role, newRequest, openFile,
       h('div', { class: 'right' }, part.tools,
         ctx.gone && can.ask && h('button', { type: 'button', class: 'btn', onclick: restore }, icon('history'), 'Khôi phục dự án'),
         !ctx.gone && moreMenu([can.edit && textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile(ctx.name))),
-          ...(part.more || []), ...(ctx.name ? [can.edit && textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), can.edit && textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), can.ask && textBtn('trash', 'Xóa dự án', 'Xóa dự án', remove, 'del')] : [])].filter(Boolean), { cls: `btn${can.edit || (can.ask && ctx.name) ? '' : ' phone-only'}` }),
+          ...(part.more || []), ...(ctx.name ? [can.ask && textBtn('edit', 'Đổi tên', 'Đổi tên dự án', rename), can.edit && textBtn('check', project.closed ? 'Mở lại' : 'Đánh dấu xong', project.closed ? 'Mở lại dự án' : 'Đánh dấu xong dự án', close), can.ask && textBtn('trash', 'Xóa dự án', 'Xóa dự án', remove, 'del')] : [])].filter(Boolean), { cls: `btn${can.edit || (can.ask && ctx.name) ? '' : ' phone-only'}` }),
         !ctx.gone && can.store && h('button', { type: 'button', class: 'btn primary', title: 'Nhập hàng nhà cung cấp vừa giao', onclick: receive }, icon('truck'), 'Nhập hàng'),
         at === 'phieu' && can.edit && h('button', { type: 'button', class: 'btn primary', onclick: ctx.add }, icon('plus'), 'Phiếu mới')));
     bar.replaceChildren(...Object.entries(TABS).filter(([k]) => k !== 'phieu' || papers).map(([k, [label]]) => h('a', { href: projectLink(ctx.name, k), class: k === at ? 'on' : '', 'aria-current': k === at ? 'page' : null }, label, counts[k] > 0 && h('b', { class: k === 'xuat' ? 'wait' : '', title: k === 'xuat' ? 'Yêu cầu đang chờ xuất' : null }, counts[k]))));

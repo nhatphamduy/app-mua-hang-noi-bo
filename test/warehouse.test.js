@@ -376,6 +376,47 @@ test('dự án chỉ có hàng trong kho vẫn đổi tên, đánh dấu xong đ
   assert.equal((await own.api('PUT', '/api/projects', { name: 'Không có', closed: true })).status, 404);
 });
 
+test('Thủ kho đổi tên dự án: phiếu mua, tồn, phiếu nhập, yêu cầu xuất đi theo; máy còn mở theo tên cũ vẫn ghi đúng dự án', async () => {
+  const own = await open();
+  const kho = own.call({ 'X-Vai-Tro': 'stock' });
+  const rename = (name, newName) => kho('PUT', '/api/projects/name', { name, newName });
+  const put = (project, code) => kho('POST', '/api/kho/in', { by: 'Kho', role: 'stock', supplier: 'NCC', day: TODAY, lines: [{ project, name: 'Món', code, unit: 'Cái', qty: 4 }] });
+  const r = await sent(own.api, 'Máy Cũ', [line('Van', 'TN-1', 5)]);
+  const binned = await sent(own.api, 'Máy Cũ', [line('Bỏ', 'TN-9', 1)]);
+  await own.api('DELETE', `/api/requests/${binned.id}`);
+  await put('Máy Cũ', 'TN-2');
+  const { rows: [row] } = (await kho('GET', '/api/kho')).data;
+  await kho('POST', '/api/kho/out', { ...ASK, project: 'Máy Cũ', lines: [{ id: row.id, qty: 1 }] });
+  await kho('POST', '/api/projects', { name: 'Máy Kia' });
+  assert.deepEqual([(await rename('Máy Cũ', 'may kia')).status, (await rename('Máy Cũ', ' ')).status, (await rename('Không có', 'X')).status], [409, 400, 404]);
+  assert.equal((await rename('Máy Cũ', 'Máy Mới')).status, 200);
+  assert.equal((await own.api('GET', `/api/requests/${r.id}`)).data.header.project, 'Máy Mới');
+  let now = (await kho('GET', '/api/kho')).data;
+  assert.deepEqual([now.rows.map((x) => [x.project, x.left, x.waiting]), now.waits.map((w) => w.project), now.renamed], [[['Máy Mới', 4, 1]], ['Máy Mới'], { 'may cu': 'Máy Mới' }]);
+  const [doc] = (await kho('GET', '/api/kho/out?project=may%20moi')).data;
+  assert.deepEqual([doc.project, doc.lines[0].project], ['Máy Mới', 'Máy Mới']);
+  assert.deepEqual((await kho('GET', '/api/kho/in?project=may%20moi')).data.map((d) => d.lines[0].project), ['Máy Mới']);
+  // Cửa sổ nhập, yêu cầu xuất đang mở theo tên cũ, rồi dự án đổi tên lần nữa.
+  await rename('Máy Mới', 'Máy Mới 2');
+  assert.equal((await put('Máy Cũ', 'TN-3')).status, 200);
+  await kho('POST', '/api/kho/out', { ...ASK, project: 'Máy Mới', lines: [{ id: (await kho('GET', '/api/kho')).data.rows[0].id, qty: 1 }] });
+  now = (await kho('GET', '/api/kho')).data;
+  assert.deepEqual([[...new Set(now.rows.map((x) => x.project))], now.projects.map((p) => p.name)], [['Máy Mới 2'], ['Máy Mới 2']]);
+  // Phiếu trong thùng rác khôi phục về đúng dự án, không sinh lại tên cũ.
+  await own.api('POST', `/api/trash/${binned.id}/restore`, {});
+  assert.equal((await own.api('GET', `/api/requests/${binned.id}`)).data.header.project, 'Máy Mới 2');
+  // Có dự án mới mang lại tên cũ thì tên đó là của dự án mới, kể cả sau khi dự án ấy bị xóa.
+  await kho('POST', '/api/projects', { name: 'Máy Cũ' });
+  await put('Máy Cũ', 'TN-4');
+  assert.equal((await kho('GET', '/api/kho')).data.rows.find((x) => x.code === 'TN-4').project, 'Máy Cũ');
+  await kho('DELETE', '/api/projects', { name: 'Máy Cũ' });
+  assert.deepEqual((await kho('GET', '/api/kho')).data.renamed, { 'may moi': 'Máy Mới 2' });
+  // Đổi về tên cũ được; sửa dấu, hoa thường của chính tên đó cũng được.
+  assert.equal((await rename('Máy Mới 2', 'Máy Mới')).status, 200);
+  assert.equal((await rename('Máy Mới', 'MÁY MỚI')).status, 200);
+  assert.deepEqual((await kho('GET', '/api/kho')).data.renamed, { 'may moi 2': 'MÁY MỚI' });
+});
+
 test('phiếu xuất kho đúng mẫu của công ty', async () => {
   await hand('Máy F', 'PX-1', 3, '2026-02-01');
   await hand('Máy F', 'PX-1', 3, '2026-02-08');
@@ -510,9 +551,12 @@ test('bật đăng nhập: máy chủ không trả giá cho tài khoản Thủ k
   assert.equal((await by.denghi('POST', `/api/kho/out/${asks.denghi.data.id}/cancel`, {})).status, 403, 'đã xuất thì chỉ thủ kho hủy');
   assert.equal((await by.mua('POST', `/api/kho/in/${docs[0].id}/cancel`, {})).status, 403);
   assert.equal((await by.mua('POST', '/api/kho/open', { source: 'kho1' })).status, 403);
-  // Dự án: Thủ kho tạo, xóa, khôi phục được như người lập phiếu; người chỉ duyệt thì không. Đổi tên, đánh dấu xong, nạp file, xóa hẳn vẫn như cũ.
+  // Dự án: Thủ kho tạo, đổi tên, xóa, khôi phục được như người lập phiếu; người chỉ duyệt thì không. Đánh dấu xong, nạp file, xóa hẳn vẫn như cũ.
   assert.deepEqual([(await by.kho('POST', '/api/projects', { name: 'Kho tạo' })).status, (await by.duyet('POST', '/api/projects', { name: 'Duyệt tạo' })).status], [200, 403]);
   assert.equal((await by.kho('PUT', '/api/projects', { name: 'Kho tạo', closed: true })).status, 403);
+  assert.deepEqual([(await by.duyet('PUT', '/api/projects/name', { name: 'Kho tạo', newName: 'Khác' })).status, (await by.kho('PUT', '/api/projects/name', { name: 'Kho tạo', newName: 'Kho đổi', closed: true })).status], [403, 200]);
+  assert.equal((await by.kho('PUT', '/api/projects/name', { name: 'Kho đổi', newName: 'Máy giá' })).status, 409, 'trùng tên dự án khác');
+  assert.equal((await by.mua('GET', '/api/projects')).data.find((p) => p.name === 'Kho đổi').closed, false, 'đổi tên không đánh dấu xong được');
   assert.equal((await by.duyet('DELETE', '/api/projects', { name: 'Kho tạo' })).status, 403);
   const gone = await by.kho('DELETE', '/api/projects', { name: 'Máy giá', withRequests: true });
   assert.deepEqual([gone.status, leaks(gone.data)], [200, []]);

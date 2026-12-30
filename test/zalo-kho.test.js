@@ -177,6 +177,11 @@ test('nhiều màn hình: chỉ một máy mở; đang bận thì chờ; đóng 
   // S1 mất hẳn (sập máy) thì máy khác mở được.
   now += 60_000; assert.equal(slips.screen(S2), null);
   now += 40_000; assert.equal(slips.screen(S2), c);
+  // Bot đã đưa danh sách theo số: đổi tên thì số đó vẫn chỉ đúng dự án.
+  const [asked] = slips.waiting();
+  slips.asked(asked.id, ['P', 'Khác', '']);
+  slips.moveProject('khac', 'Khác 2');
+  assert.deepEqual(slips.waiting().find((x) => x.id === asked.id).options, ['P', 'Khác 2', '']);
   slips.moveProject('p', null);
   assert.deepEqual(slips.waiting().map((x) => x.project), [null, null, '']);
 });

@@ -132,8 +132,8 @@ const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 // Gọi được khi chưa đăng nhập.
 const OPEN = new Set(['GET /api/app', 'POST /api/updates/auto', 'GET /api/auth', 'POST /api/auth/login', 'POST /api/auth/setup', 'POST /api/auth/logout']);
-/** Việc với dự án mà Thủ kho cũng làm được: tạo, xóa, khôi phục. Đổi tên và đánh dấu xong thì sửa cả phiếu mua nên không gồm. */
-const KEEPER_PROJECTS = /^((POST|DELETE) \/api\/projects|POST \/api\/trash\/projects\/\d+\/restore)$/;
+/** Việc với dự án mà Thủ kho cũng làm được: tạo, đổi tên, xóa, khôi phục. Đánh dấu xong thì phiếu mua ngừng chờ hàng nên không gồm. */
+const KEEPER_PROJECTS = /^((POST|DELETE) \/api\/projects|PUT \/api\/projects\/name|POST \/api\/trash\/projects\/\d+\/restore)$/;
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
   if (/^\/api\/(backups|users|stocks|stop|network|ai\/log|sync|updates\/apply|zalo|zalo-kho)(\/|$)/.test(pathname)) return 'admin';
@@ -650,6 +650,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['GET', /^\/api\/projects$/, () => store.projects()],
     ['POST', /^\/api\/projects$/, async (req) => { store.createProject(await readJson(req)); return store.projects(); }],
     ['PUT', /^\/api\/projects$/, async (req) => { store.updateProject(await readJson(req)); return store.projects(); }],
+    ['PUT', /^\/api\/projects\/name$/, async (req) => { const { name, newName } = await readJson(req); store.updateProject({ name, newName: String(newName ?? '') }); return store.projects(); }],
     ['DELETE', /^\/api\/projects$/, async (req) => { store.deleteProject(await readJson(req)); return store.projects(); }],
     ['GET', /^\/api\/projects\/requests$/, (req) => store.projectRequests(URL.parse(req.url, 'http://x').searchParams.get('name') || '')],
     // Nạp dự án từ file "Xuất dữ liệu". Không có mode thì chỉ xem trước, không ghi gì.
@@ -705,7 +706,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     // Máy khác mở app bằng địa chỉ nào. Chỗ của file cài đặt chỉ cho xem trên chính máy đang chạy app.
     ['GET', /^\/api\/network$/, (req) => ({ ...reachOf(listening()), login: auth.enabled(), here: isLocal(req), ...(isLocal(req) && { file: path.join(dataDir, CONFIG_FILE) }) })],
     // Kho: hàng về, yêu cầu xuất, hàng còn. Không có giá.
-    ['GET', /^\/api\/kho$/, () => ({ rows: warehouse.rows(), projects: store.stockProjects(), waits: warehouse.waits(), opened: warehouse.opened(), sheets: stockList.list().map(({ id, name, on }) => ({ id, name, on })) })],
+    ['GET', /^\/api\/kho$/, () => ({ rows: warehouse.rows(), projects: store.stockProjects(), renamed: store.renamedProjects(), waits: warehouse.waits(), opened: warehouse.opened(), sheets: stockList.list().map(({ id, name, on }) => ({ id, name, on })) })],
     ['GET', /^\/api\/kho\/waiting$/, () => ({ waiting: warehouse.waiting(), mark: `${boot}.${store.turn()}` })],
     ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
     ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
