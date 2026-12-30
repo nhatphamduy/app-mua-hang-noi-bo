@@ -59,7 +59,7 @@ export function writer() {
 }
 /**
  * Hộp thoại có biểu mẫu: gửi được thì đóng và trả về kết quả, lỗi thì báo ngay trong hộp.
- * unsaved(): trả về câu hỏi khi đóng sẽ mất phần đang làm dở, trống thì đóng luôn.
+ * unsaved(): trả về câu hỏi khi đóng sẽ mất phần đang làm dở, trống thì đóng luôn. Muốn đổi cả tên hộp và chữ trên nút thì trả về { title, message, action }.
  */
 export function formDialog(title, cls, action, make, submit, { unsaved } = {}) {
   return new Promise((resolve) => {
@@ -78,7 +78,7 @@ export function formDialog(title, cls, action, make, submit, { unsaved } = {}) {
     // Không có dòng này thì con trỏ nằm ở nút Đóng, gõ vào không ra gì. Điện thoại thì để yên, kẻo bàn phím che nửa màn hình.
     if (matchMedia('(pointer: fine)').matches) [...form.querySelectorAll('input:not([type=checkbox]),textarea')].find((x) => !x.value)?.focus();
     if (!unsaved) return;
-    const leave = async () => { const ask = unsaved(); if (!ask || await confirmBox('Bỏ bản nháp này?', ask, 'Bỏ', { cancel: 'Ở lại' })) dlg.close(); };
+    const leave = async () => { const ask = unsaved(); const { title: head = 'Bỏ bản nháp này?', message = ask, action: yes = 'Bỏ' } = ask || {}; if (!ask || await confirmBox(head, message, yes, { cancel: 'Ở lại' })) dlg.close(); };
     dlg.querySelector('.dlg-head .icon').replaceWith(iconBtn('close', 'Đóng', leave));
     dlg.addEventListener('cancel', (e) => { if (e.target !== dlg) return; e.preventDefault(); leave(); });
   });

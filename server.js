@@ -20,6 +20,7 @@ import { createAnswers } from './lib/zalo-answers.js';
 import { createLedger } from './lib/zalo-ledger.js';
 import { createAsk } from './lib/zalo-ask.js';
 import { usageOf } from './lib/zalo-usage.js';
+import { HELLO as KEEPER_HELLO, SMALL as SMALL_SLIP, createKeeperChat } from './lib/zalo-kho.js';
 import { createLookup } from './lib/ai-data.js';
 import { hidePrice } from './lib/price-view.js';
 import { buildIssue, buildStockList } from './lib/issue-form.js';
@@ -29,7 +30,7 @@ import { readTable, slipLines } from './lib/import.js';
 import { buildProject, readProject } from './lib/project-file.js';
 import { buildReport } from './lib/report.js';
 import { COMPANY, REQUEST_TYPES, RECENT_DAYS } from './lib/form.js';
-import { webImage, ImageError } from './lib/web-image.js';
+import { webFile, webImage, ImageError } from './lib/web-image.js';
 import { filterBuying, groupItems } from './public/group-items.js';
 import { isDuplicate, matchLine, mergeLine } from './public/match.js';
 import { membersOf, sameSlot, setKey } from './public/sets.js';
@@ -48,7 +49,7 @@ const DEFAULT_STOCK_LINK = 'https://docs.google.com/spreadsheets/d/1FC8vLaGWC6g6
 const PUBLIC = path.join(ROOT, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.webp': 'image/webp', '.pdf': 'application/pdf',
 };
 const MAX_BODY = 8 * 1024 * 1024;
 // File cả dự án có kèm ảnh nên lớn hơn.
@@ -135,7 +136,9 @@ const OPEN = new Set(['GET /api/app', 'POST /api/updates/auto', 'GET /api/auth',
 const KEEPER_PROJECTS = /^((POST|DELETE) \/api\/projects|POST \/api\/trash\/projects\/\d+\/restore)$/;
 /** Quyền cần có: '' là ai đăng nhập cũng được, 'edit' là người đề nghị hoặc người mua. Quản trị làm được mọi việc trừ duyệt. */
 function needOf(method, pathname) {
-  if (/^\/api\/(backups|users|stocks|stop|network|ai\/log|sync|updates\/apply|zalo)(\/|$)/.test(pathname)) return 'admin';
+  if (/^\/api\/(backups|users|stocks|stop|network|ai\/log|sync|updates\/apply|zalo|zalo-kho)(\/|$)/.test(pathname)) return 'admin';
+  // Ảnh phiếu gửi qua Zalo: có thể in giá của nhà cung cấp, và chỉ thủ kho mới cần.
+  if (/^\/api\/kho\/slips(\/|$)/.test(pathname)) return 'stock';
   if (method === 'GET' || pathname === '/api/auth/password' || pathname === '/api/updates/seen' || /\/approval$/.test(pathname)) return '';
   if (['PUT /api/ai', 'PUT /api/ai/data'].includes(`${method} ${pathname}`) || (method === 'DELETE' && pathname.startsWith('/api/trash/')) || /^\/api\/departments(\/|$)/.test(pathname)) return 'admin';
   if (/\/receive$/.test(pathname)) return 'request';
@@ -427,6 +430,12 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       pushSoon();
     };
   }
+  /** Các dự án chưa xong, có phiếu mới nhất đứng trước. */
+  function openProjects() {
+    const closed = new Set(store.projects().filter((p) => p.closed).map((p) => projectKey(p.name)));
+    const names = [...store.allRequests().toSorted((a, b) => b.id - a.id).map((r) => r.header.project), ...store.projects().map((p) => p.name)].filter(Boolean);
+    return [...new Map(names.filter((n) => !closed.has(projectKey(n))).map((n) => [projectKey(n), n])).values()];
+  }
   const zaloChat = createZaloChat({
     ledger: createLedger({ history: store.history, toBuy: store.toBuy, requests: store.allRequests, receipts: store.receipts, getStock: () => stockNow(), today: localDay }),
     nicks, arrive: arriveBy, titled: known.titled,
@@ -453,11 +462,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       pushSoon();
     },
     usage: (name) => usageOf({ history: store.history(), project: name, today: localDay() }),
-    projects() {
-      const closed = new Set(store.projects().filter((p) => p.closed).map((p) => projectKey(p.name)));
-      const names = [...store.allRequests().toSorted((a, b) => b.id - a.id).map((r) => r.header.project), ...store.projects().map((p) => p.name)].filter(Boolean);
-      return [...new Map(names.filter((n) => !closed.has(projectKey(n))).map((n) => [projectKey(n), n])).values()];
-    },
+    projects: openProjects,
     /** Ảnh món gửi vào Zalo. Zalo chỉ nhận JPEG, PNG, WebP tới 10 MB. */
     async imageOf(name) {
       const type = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }[path.extname(name).toLowerCase()];
@@ -484,6 +489,7 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
   });
   const zalo = createZalo({
     getMeta: store.getMeta, setMeta: store.setMeta, fetchImpl, ...zaloOptions,
+    taken: (id) => (zaloKho.botId() === id ? 'Nhận phiếu cho Thủ kho' : ''),
     morning: zaloAsk.morning,
     async onMessage(message, to, owner) {
       // Đang nhắn qua Zalo cũng là đang dùng app: app không tự khởi động lại giữa chừng.
@@ -493,13 +499,48 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       try { await zaloChat(message, to); } finally { usedAt = Date.now(); }
     },
   });
+  // ---- Bot thứ hai, dành cho thủ kho: ảnh phiếu gửi vào thì chờ trong app, trang của Thủ kho tự mở ra nhập.
+  const { slips } = store;
+  /** Dự án còn dùng, không kể dự án trong thùng rác. */
+  const allProjects = () => [...new Map([...openProjects(), ...store.projects().map((p) => p.name)].map((n) => [projectKey(n), n])).values()];
+  const keeperChat = createKeeperChat({
+    slips, known: allProjects, clock: zaloOptions.clock, gather: zaloOptions.delays?.slips,
+    /** Dự án đang chờ hàng về đứng trước. */
+    projects() {
+      const due = new Set(warehouse.coming().map((x) => projectKey(x.project)));
+      return openProjects().sort((a, b) => due.has(projectKey(b)) - due.has(projectKey(a)));
+    },
+    download: (link, max) => webFile(link, { fetchImpl, ...zaloOptions.web, max }),
+    readFile: (x) => readFile(slips.fileOf(x)),
+    reach: (id) => zaloKho.reach(id),
+  });
+  const zaloKho = createZalo({
+    getMeta: store.getMeta, setMeta: store.setMeta, fetchImpl, ...zaloOptions,
+    meta: 'zaloKho', hello: KEEPER_HELLO, many: true, most: 200,
+    taken: (id) => (zalo.botId() === id ? 'Đặt hàng qua Zalo' : ''),
+    async onMessage(message, to, owner) {
+      usedAt = Date.now();
+      // Đã bật đăng nhập thì tài khoản lấy mã ghép phải còn dùng và còn quyền giữ kho.
+      const user = auth.enabled() && auth.users().find((u) => u.id === owner.userId && u.active);
+      if (auth.enabled() && !(user && may(user, 'stock'))) { await to.say('App đã bật đăng nhập. Hãy mở Cài đặt > Zalo thủ kho trong app và ghép lại tài khoản này.'); return; }
+      await keeperChat.message(message, to, owner);
+    },
+  });
+  const keeperTimer = setInterval(() => keeperChat.remind().catch((e) => console.error('Zalo kho:', e.message)), zaloOptions.delays?.remind || 60_000).unref();
+  const zaloKhoView = (req) => {
+    const { pairing, owner, morning, photos, ...x } = zaloKho.status();
+    const last = slips.latest();
+    return { ...x, pairing: auth.enabled() || isLocal(req) ? pairing : null, last: last && { at: last.at, w: last.w, h: last.h, pdf: last.pdf, small: Boolean(last.w) && Math.max(last.w, last.h) < SMALL_SLIP } };
+  };
+  const slipView = (screen) => (x) => ({ id: x.id, project: x.project, at: x.at, sender: x.sender, pdf: x.pdf, small: Boolean(x.w) && Math.max(x.w, x.h) < SMALL_SLIP, parked: x.parked, held: slips.holderOf(x.id) === screen ? 'here' : slips.holderOf(x.id) ? 'other' : '' });
+  const screenOf = (v) => { if (!/^[0-9a-f]{16,64}$/.test(v || '')) throw new HttpError(400, 'Thiếu mã màn hình.'); return v; };
   const cleanMine = (x) => Object.fromEntries(['requester', 'position', 'department', 'checker', 'approver'].map((k) => [k, String(x?.[k] ?? '').trim().slice(0, 200)]).filter(([, v]) => v));
   /** Nối Zalo cho phép điều khiển app từ xa: chưa bật đăng nhập thì chỉ làm được trên chính máy đang chạy app. */
-  const zaloSet = async (req, work) => {
+  const zaloSet = async (req, work, bot = zalo) => {
     const input = await readJson(req);
     if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.');
     await work(input);
-    return zalo.status();
+    return bot === zalo ? zalo.status() : zaloKhoView(req);
   };
 
   const routes = [
@@ -669,7 +710,32 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['GET', /^\/api\/kho\/coming$/, () => warehouse.coming()],
     ['GET', /^\/api\/kho\/moves$/, (req) => warehouse.moves(URL.parse(req.url, 'http://x').searchParams.get('id') || '')],
     ['GET', /^\/api\/kho\/in$/, (req) => warehouse.inDocs(URL.parse(req.url, 'http://x').searchParams.get('project'))],
-    ['POST', /^\/api\/kho\/in$/, async (req) => ({ id: await khoWrite(req, (input) => warehouse.receive({ ...input, photos: photosOf(input.photos) }, keeperOf(req, input), localDay())) })],
+    // zalo: nhập từ phiếu gửi qua Zalo nào. Phiếu đó đã nhập ở máy khác thì dừng, để khỏi nhập hai lần.
+    ['POST', /^\/api\/kho\/in$/, async (req) => ({ id: await khoWrite(req, (input) => {
+      if (input.zalo) slips.need(Number(input.zalo));
+      const id = warehouse.receive({ ...input, photos: photosOf(input.photos) }, keeperOf(req, input), localDay());
+      if (input.zalo) slips.done(Number(input.zalo), id);
+      return id;
+    }) })],
+    // Trang của Thủ kho hỏi vài giây một lần: có phiếu nào đang chờ, và màn hình này có nên mở phiếu nào không.
+    ['GET', /^\/api\/kho\/slips$/, (req) => {
+      const q = URL.parse(req.url, 'http://x').searchParams;
+      const screen = screenOf(q.get('screen'));
+      const open = slips.screen(screen, { idle: Math.max(0, Number(q.get('idle')) || 0), busy: q.has('busy'), hidden: q.has('hidden'), hold: Number(q.get('hold')) || null });
+      return { on: zaloKho.on(), open, list: slips.waiting().map(slipView(screen)) };
+    }],
+    ['POST', /^\/api\/kho\/slips\/(\d+)\/take$/, async (req, id) => { const { screen } = await readJson(req); return slipView(screen)(slips.take(Number(id), screenOf(screen))); }],
+    ['POST', /^\/api\/kho\/slips\/(\d+)\/leave$/, async (req, id) => { const { screen } = await readJson(req); slips.leave(Number(id), screenOf(screen)); return { ok: true }; }],
+    ['POST', /^\/api\/kho\/slips\/bye$/, async (req) => { slips.bye(screenOf((await readJson(req)).screen)); return { ok: true }; }],
+    ['POST', /^\/api\/kho\/slips\/(\d+)\/project$/, async (req, id) => {
+      const { project } = await readJson(req);
+      const key = projectKey(String(project ?? ''));
+      const name = key ? allProjects().find((n) => projectKey(n) === key) : '';
+      if (name === undefined) throw new HttpError(404, 'Không tìm thấy dự án này.');
+      slips.place(Number(id), name);
+      return { project: name };
+    }],
+    ['DELETE', /^\/api\/kho\/slips\/(\d+)$/, (req, id) => { slips.off(Number(id)); return { ok: true }; }],
     ['POST', /^\/api\/kho\/photo$/, takeImage],
     // Đọc file Excel, CSV của nhà cung cấp để điền sẵn cửa sổ nhập hàng. Chỉ trả tên, mã, hãng, quy cách, đơn vị, số lượng; không trả giá.
     ['POST', /^\/api\/kho\/read$/, async (req) => { const table = await tableIn(req); return slipLines(table); }],
@@ -781,6 +847,10 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
     ['PUT', /^\/api\/zalo\/morning$/, (req) => zaloSet(req, ({ on }) => zalo.setMorning(on === true))],
     ['PUT', /^\/api\/zalo\/photos$/, (req) => zaloSet(req, ({ on }) => zalo.setPhotos(on === true))],
     ['DELETE', /^\/api\/zalo\/pair$/, (req) => { if (!auth.enabled() && !isLocal(req)) throw new HttpError(403, 'Chỉ cài đặt được Zalo trên chính máy đang chạy app.'); zaloChat.clear(); zalo.unpair(); return zalo.status(); }],
+    ['GET', /^\/api\/zalo-kho$/, (req) => zaloKhoView(req)],
+    ['PUT', /^\/api\/zalo-kho$/, (req) => zaloSet(req, ({ key }) => (key ? zaloKho.connect(key) : zaloKho.forget()), zaloKho)],
+    ['POST', /^\/api\/zalo-kho\/pair$/, (req) => zaloSet(req, () => zaloKho.pair({ userId: req.user?.id ?? null }), zaloKho)],
+    ['POST', /^\/api\/zalo-kho\/unpair$/, (req) => zaloSet(req, ({ at }) => zaloKho.unpair(String(at || '')), zaloKho)],
     ['GET', /^\/api\/history$/, () => store.history()],
     ['GET', /^\/api\/kits$/, () => store.kits()],
     ['POST', /^\/api\/kits$/, async (req) => { store.createKit(await readJson(req)); return store.kits(); }],
@@ -861,6 +931,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
         await sendExcel(res, wb, name);
         return;
       }
+      const slip = /^\/api\/kho\/slips\/(\d+)\/file$/.exec(pathname);
+      if (req.method === 'GET' && slip) { sendFile(req, res, slips.fileOf(slips.need(Number(slip[1])))); return; }
       const issue = /^\/api\/kho\/out\/(\d+)\/excel$/.exec(pathname);
       if (req.method === 'GET' && issue) {
         const doc = warehouse.outDoc(Number(issue[1]));
@@ -904,8 +976,8 @@ export function createApp({ dataDir = path.join(ROOT, 'data'), fetchImpl, shared
       sendJson(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'App gặp lỗi. Xem chi tiết ở cửa sổ đang chạy app.', ...(e.needPassword && { needPassword: true }) });
     }
   });
-  server.on('listening', () => zalo.start());
-  server.on('close', () => { clearTimeout(pushTimer); zalo.stop(); store.close(); });
+  server.on('listening', () => { zalo.start(); zaloKho.start(); });
+  server.on('close', () => { clearTimeout(pushTimer); clearInterval(keeperTimer); zalo.stop(); zaloKho.stop(); keeperChat.stop(); store.close(); });
   server.backup = store.backup;
   server.sync = store.sync;
   /**

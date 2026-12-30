@@ -4,6 +4,7 @@ import { deviceDialog, findDevice, loadCatalog } from './catalog.js';
 import { setChatReading } from './ai.js';
 import { me, can, work, ROLES, askForm, setupLogin, changePassword } from './session.js';
 import { WORK, homeOf } from './roles.js';
+import { zaloKhoSection } from './settings-zalo-kho.js';
 
 const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`; };
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`);
@@ -405,7 +406,7 @@ const stopSection = () => section('Tắt app', h('p', {}, 'App chạy ẩn trên
 export async function settingsView(root, focus) {
   const parts = [
     ['vai-tro', 'user', 'Vai trò', roleSection, work.allowed.length > 0], ['tai-khoan', 'key', 'Tài khoản', () => accountSection(() => settingsView(root, 'tai-khoan')), true], ['may-khac', 'phone', 'Cho máy khác dùng', networkSection, can.admin], ['bo-phan', 'box', 'Bộ phận', departmentsSection, can.admin], ['kho', 'link', 'Kho Google Sheet', stocksSection, can.admin], ['chung', 'copy', 'Danh sách chung', syncSection, can.admin],
-    ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
+    ['ai', 'spark', 'AI đọc dữ liệu', aiSection, can.admin], ['zalo', 'phone', 'Zalo', zaloSection, can.admin], ['zalo-kho', 'truck', 'Zalo thủ kho', () => zaloKhoSection({ section, guard, when }), can.admin], ['kiem-tra', 'check', 'Kiểm tra dữ liệu', checkSection, can.edit], ['sao-luu', 'history', 'Sao lưu', backupSection, can.admin],
     ['thung-rac', 'trash', 'Thùng rác', trashSection, can.ask], ['tat-app', 'close', 'Tắt app', stopSection, me.canStop],
   ].filter((x) => x[4]);
   // Hiện ngay phần đang mở, các phần khác tải dần ở nền để bấm sang là có.

@@ -473,7 +473,7 @@ test('bật đăng nhập: máy chủ không trả giá cho tài khoản Thủ k
     assert.deepEqual(leaks(data), [], `lộ giá ở ${url}`);
   }
   // Mọi địa chỉ GET trong server.js phải có mặt ở trên hoặc trong danh sách không liên quan tới giá, để địa chỉ thêm sau không bị quên.
-  const known = [...PLACES(at), ...BUYING(at)].map((u) => u.split('?')[0].replace(/\d+/g, '1')).concat(['app', 'auth', 'network', 'users', 'requests/1/approval', 'config', 'pending-images', 'variants/lost-images', 'departments', 'brands', 'devices/arrange', 'orders/next', 'backups', 'sync', 'shared', 'updates', 'ai', 'ai/log', 'zalo', 'kho/waiting', 'kho/moves'].map((x) => `/api/${x}`));
+  const known = [...PLACES(at), ...BUYING(at)].map((u) => u.split('?')[0].replace(/\d+/g, '1')).concat(['app', 'auth', 'network', 'users', 'requests/1/approval', 'config', 'pending-images', 'variants/lost-images', 'departments', 'brands', 'devices/arrange', 'orders/next', 'backups', 'sync', 'shared', 'updates', 'ai', 'ai/log', 'zalo', 'zalo-kho', 'kho/slips', 'kho/waiting', 'kho/moves'].map((x) => `/api/${x}`));
   const declared = [...readFileSync(new URL('../server.js', import.meta.url), 'utf8').matchAll(/\['GET', \/\^(\S+?)\$\/,/g)].map((m) => m[1].replaceAll('\\/', '/').replaceAll('(\\d+)', '1'));
   assert.ok(declared.length > 25);
   assert.deepEqual(declared.filter((u) => !known.includes(u)), [], 'địa chỉ mới chưa được xét có lộ giá không');

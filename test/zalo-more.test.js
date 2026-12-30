@@ -110,6 +110,8 @@ test('Zalo: tắt app rồi mở lại vẫn trả lời tiếp được phiếu
   await a.join();
   await a.z.tell('2 contactor, 3 rơ le');
   await a.z.tell('2');
+  // App ghi phiếu nháp ngay sau khi trả lời; máy chậm thì chờ ghi xong rồi mới tắt.
+  await wait(150);
   await a.close();
   const b = await open({ dataDir: a.dataDir });
   try {

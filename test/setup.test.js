@@ -90,7 +90,7 @@ test('app không gửi link có khóa về trang ở bất kỳ đâu', async (t
   assert.match((await call('PUT', '/api/sync', { folder: 'https://example.com' })).text, /phải là link Web app/);
   const replies = [await call('PUT', '/api/sync', { folder: LINK }), await call('POST', '/api/sync', {}), await call('PUT', '/api/sync', { folder: '' }), await call('POST', '/api/sync/script', { folder: 'https://drive.google.com/drive/folders/1abcdefghijklmnopqrstuvwxyz123456' })];
   assert.deepEqual(replies.map((x) => x.status), [200, 200, 400, 409]);
-  for (const url of ['sync', 'shared', 'updates', 'config', 'app', 'auth', 'backups', 'stock', 'catalog', 'ai', 'ai/log', 'zalo', 'projects', 'requests', 'trash', 'departments', 'pending-images']) replies.push(await call('GET', `/api/${url}`));
+  for (const url of ['sync', 'shared', 'updates', 'config', 'app', 'auth', 'backups', 'stock', 'catalog', 'ai', 'ai/log', 'zalo', 'zalo-kho', 'projects', 'requests', 'trash', 'departments', 'pending-images']) replies.push(await call('GET', `/api/${url}`));
   for (const x of replies) assert.doesNotMatch(x.text, /AKfy_test|khoa-thu|script\.google\.com/);
   assert.equal(server.sync.status().folder, LINK, 'lưu ô trống không ngắt');
   assert.deepEqual(JSON.parse((await call('GET', '/api/shared')).text), { connected: true });

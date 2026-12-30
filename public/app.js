@@ -13,6 +13,7 @@ import { approvalBox, approveView, reviewView } from './approve.js';
 import { toBuyView } from './tobuy.js';
 import { settingsView } from './settings.js';
 import { countIssues } from './warehouse.js';
+import { watchSlips } from './slip-inbox.js';
 import { sendBox } from './send.js';
 import { trackView } from './track.js';
 import { loadDepartments } from './departments.js';
@@ -221,6 +222,7 @@ addEventListener('hashchange', route);
 startAtHome();
 await route();
 setInterval(countIssues, ISSUES_MS);
+watchSlips();
 // Điện thoại vừa mở khóa, hay vừa quay lại tab này, thì lấy số mới ngay.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) countIssues(); });
 

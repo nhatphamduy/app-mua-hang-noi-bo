@@ -259,7 +259,24 @@ Phiếu lập qua Zalo ở trạng thái "Đang soạn" như phiếu AI soạn, 
 - Gói miễn phí của Zalo Bot cho gửi 3.000 tin mỗi tháng, mỗi file và mỗi ảnh tính là một tin. Cài đặt > Zalo tắt được phần kèm ảnh. Mỗi máy cần một bot riêng: hai máy dùng chung một khóa thì tin sẽ chia ngẫu nhiên giữa hai máy.
 - Phiếu nháp giữ trên máy tối đa 3 giờ, tắt app mở lại vẫn trả lời tiếp được. Ngắt Zalo hoặc ghép lại thì xóa ngay. Tài liệu của Zalo không nói tin gửi lúc app tắt có được giữ lại hay không.
 
-Mã ở `lib/zalo.js` (nối với Zalo, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-order.js` (đọc câu đặt hàng), `lib/zalo-table.js` (bảng dán từ Excel), `lib/zalo-words.js` (câu trả lời ngắn), `lib/zalo-read.js` (mua lại, hàng về, xem phiếu), `lib/zalo-ledger.js` (tra phiếu cũ, nhắc kho và hàng đang chờ), `lib/zalo-answers.js` (giá, tồn kho), `lib/find.js` (tìm mã theo lời nói), `lib/zalo-ask.js` (câu hỏi nhanh), `lib/zalo-usage.js` (món hay mua). Bộ hội thoại mẫu để chấm bot ở `test/zalo-talk.test.js`: thêm câu mới vào đó mỗi khi bot trả lời chưa đúng.
+### Bot thứ hai cho Thủ kho
+
+Thủ kho chụp phiếu giao hàng gửi vào một Zalo Bot riêng. Bot hỏi phiếu của dự án nào, rồi trang đang mở ở vai trò Thủ kho tự mở cửa sổ Nhập hàng của dự án đó, có sẵn ảnh và đọc luôn như khi tải ảnh lên. Thủ kho vẫn kiểm tra rồi bấm Xác nhận; bot không ghi gì vào kho.
+
+1. Tạo thêm một bot như bước 1 ở trên, khác với bot đặt hàng. Mở Cài đặt > Zalo thủ kho, dán khóa.
+2. Bấm "Lấy mã ghép", thủ kho nhắn mã đó cho bot từ điện thoại của mình. Ghép được nhiều thủ kho, mỗi người một mã.
+3. Ở máy của kho, mở app và để vai trò Thủ kho.
+
+- Mỗi ảnh là một phiếu. Gửi liền nhiều ảnh thì bot hỏi dự án cho từng ảnh, gửi kèm lại ảnh đang hỏi. Phiếu nhiều trang thì gửi trang đầu, các trang sau thêm bằng nút "Tải ảnh" trong cửa sổ Nhập hàng.
+- Trả lời bằng số trong danh sách hoặc bằng tên. Tên thiếu dấu, thiếu chữ, sai một hai chữ, viết tắt chữ đầu ("mdg2") đều được; chỉ một dự án khớp thì bot nhắc lại tên rồi mở, nhiều dự án giống nhau thì đưa ra để chọn. Bot không tạo dự án mới. Viết sẵn tên dự án trong lời nhắn kèm ảnh thì bot không hỏi.
+- "đổi sang máy B" chuyển phiếu vừa chọn sang dự án khác, kể cả khi cửa sổ đang mở, miễn là chưa Xác nhận. "bỏ" là bỏ phiếu đang hỏi. "Kho chung" là hàng không thuộc dự án nào. Không trả lời thì sau 15 phút bot nhắc một lần.
+- Đang nhập dở phiếu khác thì app không chen ngang, xong mới mở phiếu tiếp. Nhiều máy cùng mở thì chỉ máy vừa dùng gần nhất mở. Không máy nào mở thì phiếu chờ ở trang Dự án. Đóng cửa sổ mà chưa nhập thì phiếu trở về danh sách chờ, không tự mở lại.
+- Ảnh đi qua máy chủ của Zalo, không gửi sang Google. Ảnh chờ nằm ở `data/phieu-zalo`, nhập xong hoặc bỏ thì app xóa. Nhận ảnh JPG, PNG, WebP và file PDF tới 25 MB; HEIC của iPhone thì không.
+- Tài liệu Zalo không ghi ảnh bot nhận được có cỡ bao nhiêu. Cài đặt > Zalo thủ kho hiện cỡ ảnh nhận gần nhất; cạnh dài dưới 1200 điểm thì bot nhắc gửi lại dạng Tệp.
+
+Mã ở `lib/zalo-kho.js` (cuộc chat), `lib/slip-inbox.js` (phiếu chờ, màn hình nào mở phiếu nào), `lib/project-name.js` (dò tên dự án), `public/slip-inbox.js` (tự mở cửa sổ).
+
+Mã của bot đặt hàng ở `lib/zalo.js` (nối với Zalo, dùng chung cho cả hai bot, ghép tài khoản) và `lib/zalo-chat.js` (cuộc chat), `lib/zalo-order.js` (đọc câu đặt hàng), `lib/zalo-table.js` (bảng dán từ Excel), `lib/zalo-words.js` (câu trả lời ngắn), `lib/zalo-read.js` (mua lại, hàng về, xem phiếu), `lib/zalo-ledger.js` (tra phiếu cũ, nhắc kho và hàng đang chờ), `lib/zalo-answers.js` (giá, tồn kho), `lib/find.js` (tìm mã theo lời nói), `lib/zalo-ask.js` (câu hỏi nhanh), `lib/zalo-usage.js` (món hay mua). Bộ hội thoại mẫu để chấm bot ở `test/zalo-talk.test.js`: thêm câu mới vào đó mỗi khi bot trả lời chưa đúng.
 
 ## Kiểm tra dữ liệu
 

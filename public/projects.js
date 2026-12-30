@@ -5,6 +5,7 @@ import { latePill } from './tobuy.js';
 import { can } from './session.js';
 import { unitOf } from './units.js';
 import { receiptsTab, receiveDialog } from './receive.js';
+import { slipPanel } from './slip-inbox.js';
 import { countIssues, isPast, issuesTab, stockTab, waitText } from './warehouse.js';
 import { askName, costOfAll, papersTab, progress, sum, textOf } from './project-papers.js';
 import { NO_PROJECT, chip, empty, guard, has, num, onKho, searchBox } from './kho-parts.js';
@@ -84,7 +85,7 @@ export async function projectsView(root, tools) {
         can.edit && moreMenu([textBtn('sheet', role === 'buy' ? 'Mở phiếu Excel' : 'Mở file Excel', 'Tạo phiếu từ file, hoặc cập nhật phiếu đã có', guard(() => openFile())),
           textBtn('upload', 'Nạp dự án', 'Nạp lại một dự án từ file "Xuất dữ liệu"', guard(async () => { const name = await loadProject(); if (name === null) return; if (name) location.hash = projectLink(name); else await projectsView(root, tools); }))], { cls: 'btn' }),
         role !== 'buy' && can.ask && h('button', { type: 'button', class: 'btn primary', onclick: add }, icon('plus'), 'Dự án mới'))),
-    chips, hits, cards));
+    slipPanel(), chips, hits, cards));
   draw();
   onKho(cards, guard(async () => { ({ projects, kho } = await load()); draw(); }));
 }
@@ -161,7 +162,7 @@ export async function projectView(root, name, tab, { role, newRequest, openFile,
     part.draw();
   };
   draw();
-  root.replaceChildren(h('div', { class: 'page' }, head, bar, part.node));
+  root.replaceChildren(h('div', { class: 'page' }, head, bar, at === 'nhap' && slipPanel(ctx.name), part.node));
   // Máy khác vừa nhập, vừa gửi yêu cầu xuất: lấy số mới. Thẻ phiếu mua giữ như trước, chỉ đọc lại khi mở trang.
   if (at !== 'phieu') onKho(bar, guard(ctx.reload));
 }

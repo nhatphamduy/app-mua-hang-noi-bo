@@ -85,10 +85,12 @@ export function receiptsTab(ctx) {
 /**
  * Cửa sổ nhập hàng. Mọi thứ trong này là bản nháp trên trình duyệt; bấm Xác nhận thì mới ghi, một lần cho cả phiếu.
  * project: hàng vào dự án nào, trống là Kho chung. Trả về true nếu đã nhập.
+ * slip: phiếu gửi qua Zalo, { id, file, from: chữ ghi ai gửi lúc nào, move(): hỏi dự án khác, onMove(hàm): gọi hàm đó khi phiếu đổi dự án }. Ảnh được nạp và đọc ngay khi mở.
  */
-export async function receiveDialog({ project: home }) {
+export async function receiveDialog({ project, slip: sent = null }) {
+  let home = project;
   let [coming, docs, { company = '' }] = await Promise.all([api('GET', '/api/kho/coming'), api('GET', '/api/kho/in'), api('GET', '/api/config'), loadCatalog()]);
-  const at = projectKey(home);
+  let at = projectKey(home);
 
   const who = myName();
   const write = writer();
@@ -365,7 +367,8 @@ export async function receiveDialog({ project: home }) {
     checkPo();
     showLinks();
   };
-  const main = h('div', { class: 'slip-main', oninput: (e) => { if (e.target !== find) changed(); } },
+  const sentBox = h('div', { class: 'zslip-from', hidden: !sent });
+  const main = h('div', { class: 'slip-main', oninput: (e) => { if (e.target !== find) changed(); } }, sentBox,
     h('div', { class: 'kho-fields' }, field('Nhà cung cấp', supplier), field('Số phiếu giao', slip), field('Ngày về', day), who.input && field('Người nhập', who.input), field('Ghi chú', note)), headBox, paper, poBox,
     h('div', { class: 'slip-pick' }, pick, h('small', { class: 'muted' }, 'Ảnh chụp, PDF, Excel, CSV. App tự điền các dòng để bạn kiểm tra, không gửi phiếu đi đâu. Ảnh cần rõ và trọn tờ phiếu.')), reading,
     box, h('div', { class: 'kho-add' }, h('div', { class: 'search' }, icon('search'), find), found),
@@ -373,8 +376,20 @@ export async function receiveDialog({ project: home }) {
   const body = h('div', { class: 'slip-body', onpaste: (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); take(files); } } }, slipBox, main);
   const form = () => body;
 
+  /** Đổi sang dự án khác mà giữ nguyên các dòng đã điền. */
+  const moveTo = (to) => {
+    home = to;
+    at = projectKey(to);
+    for (const x of extra) x.picks.clear();
+    form().closest('dialog').querySelector('.dlg-head h2').textContent = heading();
+    drawSent();
+    checkPo();
+    draw();
+  };
+  const heading = () => `Nhập hàng vào ${home || NO_PROJECT}`;
+  const drawSent = () => { if (sent) sentBox.replaceChildren(icon('image'), h('span', { class: 'grow' }, `${sent.from}. Nhập vào `, h('b', {}, home || NO_PROJECT)), textBtn('box', 'Đổi dự án', 'Phiếu này của dự án khác', guard(sent.move))); };
   const started = () => extra.length > 0 || photos.length > 0;
-  const asked = formDialog(`Nhập hàng vào ${home || NO_PROJECT}`, 'big', { icon: 'check', label: 'Xác nhận nhập hàng' }, () => body, async () => {
+  const asked = formDialog(heading(), 'big', { icon: 'check', label: 'Xác nhận nhập hàng' }, () => body, async () => {
     if (busy()) throw new Error('App đang đọc ảnh. Chờ đọc xong hoặc bấm Thôi đọc.');
     if (headDoubt.size) throw new Error('Nhà cung cấp hoặc số phiếu đọc chưa chắc. So với phiếu rồi bấm "Đã xem, đúng" ở phần đầu.');
     const doubt = extra.filter((x) => x.read?.why.size).length;
@@ -385,16 +400,17 @@ export async function receiveDialog({ project: home }) {
     if (!lines.length) throw new Error('Chưa có món nào để nhập.');
     for (const p of photos) p.name ||= await storeImage(p.file, PHOTO);
     try {
-      await write('/api/kho/in', { ...who.value, supplier: supplier.value, slip: slip.value, photos: photos.map((p) => p.name), again, day: day.value, note: note.value, lines });
+      await write('/api/kho/in', { ...who.value, supplier: supplier.value, slip: slip.value, photos: photos.map((p) => p.name), again, day: day.value, note: note.value, lines, ...(sent && { zalo: sent.id }) });
     } catch (e) {
       // Có người vừa nhập phiếu này hoặc vừa ghi vào phiếu mua: lấy lại số mới để bản nháp còn dùng được.
       if (e.status === 409) { [coming, docs] = await Promise.all([api('GET', '/api/kho/coming'), api('GET', '/api/kho/in')]); checkPaper(); showLinks(); }
       throw e;
     }
     return true;
-  }, { unsaved: () => started() && `Bản nháp có ${extra.length} dòng và ${photos.length} ảnh, chưa ghi vào kho.` });
+  }, { unsaved: () => (sent ? { title: 'Để phiếu này lại sau?', message: 'Chưa ghi gì vào kho. Phiếu trở về danh sách chờ, các dòng đã sửa thì không giữ lại.', action: 'Để lại sau' } : started() && `Bản nháp có ${extra.length} dòng và ${photos.length} ảnh, chưa ghi vào kho.`) });
   draw();
   drawPhotos();
+  if (sent) { drawSent(); sent.onMove(moveTo); take([sent.file]); }
   const ok = await asked;
   reader.stop();
   for (const p of photos) URL.revokeObjectURL(p.url);
